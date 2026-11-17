@@ -1,0 +1,127 @@
+using System.Diagnostics;
+using System.Globalization;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Thambi.Core;
+using Thambi.Core.Input;
+using Thambi.Core.Library;
+using Thambi.Core.Routing;
+
+namespace Thambi.App.Pages;
+
+/// <summary>Keys, shortcut, study mode, model, voice speed, memory files. Every change is saved at once.</summary>
+public sealed partial class SettingsPage : Page
+{
+    private static readonly (string Id, string Title)[] Models =
+    [
+        (ModelRouter.AutoModeIdentifier, "Auto (Haiku, Sonnet for hard questions)"),
+        (ModelRouter.HaikuModelId, "Haiku 5.5 (fast, cheapest)"),
+        (ModelRouter.SonnetModelId, "Sonnet 5.5 (best reasoning)"),
+    ];
+    private static readonly StudyMode[] Modes = [StudyMode.Write, StudyMode.Read, StudyMode.Restricted];
+
+    private bool _loading = true;
+
+    public SettingsPage()
+    {
+        InitializeComponent();
+        var settings = App.Host.Settings.Current;
+
+        foreach (var option in PushToTalkShortcut.MenuOrder) ShortcutBox.Items.Add(option.MenuTitle());
+        ShortcutBox.SelectedIndex = PushToTalkShortcut.MenuOrder.ToList().IndexOf(settings.Shortcut);
+
+        foreach (var mode in Modes) ModeButtons.Items.Add(mode.Title());
+        ModeButtons.SelectedIndex = Array.IndexOf(Modes, settings.StudyMode);
+        ModeExplanation.Text = settings.StudyMode.Explanation();
+
+        foreach (var model in Models) ModelBox.Items.Add(model.Title);
+        ModelBox.SelectedIndex = Math.Max(0, Array.FindIndex(Models, m => m.Id == settings.SelectedModel));
+
+        SpeedSlider.Value = settings.VoiceSpeed;
+        SpeedText.Text = settings.VoiceSpeed.ToString("0.00", CultureInfo.InvariantCulture) + "×";
+        OnDeviceToggle.IsOn = settings.QuestionSpeechOnDevice;
+        BuddyToggle.IsOn = settings.ShowBuddy;
+        ShowKeyStates();
+        _loading = false;
+    }
+
+    private void ShowKeyStates()
+    {
+        // Whether a key is saved, never the key itself.
+        OpenRouterState.Text = App.Host.HasOpenRouterKey ? "saved" : "not saved";
+        AssemblyAIState.Text = App.Host.HasAssemblyAIKey ? "saved" : "not saved: questions are heard on this PC";
+    }
+
+    private void SaveKey(SecretKind kind, PasswordBox box)
+    {
+        var value = box.Password.Trim();
+        box.Password = "";
+        if (value.Length == 0) return;
+        try { App.Host.Secrets.Write(kind, value); }
+        catch (InvalidOperationException) { (kind == SecretKind.OpenRouter ? OpenRouterState : AssemblyAIState).Text = "could not be saved"; return; }
+        ShowKeyStates();
+    }
+
+    private void OnSaveOpenRouter(object sender, RoutedEventArgs e) => SaveKey(SecretKind.OpenRouter, OpenRouterBox);
+    private void OnSaveAssemblyAI(object sender, RoutedEventArgs e) => SaveKey(SecretKind.AssemblyAI, AssemblyAIBox);
+
+    private void OnRemoveOpenRouter(object sender, RoutedEventArgs e)
+    {
+        App.Host.Secrets.Delete(SecretKind.OpenRouter);
+        ShowKeyStates();
+    }
+
+    private void OnRemoveAssemblyAI(object sender, RoutedEventArgs e)
+    {
+        App.Host.Secrets.Delete(SecretKind.AssemblyAI);
+        ShowKeyStates();
+    }
+
+    private void OnOnDeviceToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Host.Settings.Update(s => s with { QuestionSpeechOnDevice = OnDeviceToggle.IsOn });
+    }
+
+    private void OnShortcutChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ShortcutBox.SelectedIndex < 0) return;
+        var option = PushToTalkShortcut.MenuOrder[ShortcutBox.SelectedIndex];
+        App.Host.Settings.Update(s => s with { Shortcut = option });
+    }
+
+    private void OnModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ModeButtons.SelectedIndex < 0) return;
+        var mode = Modes[ModeButtons.SelectedIndex];
+        ModeExplanation.Text = mode.Explanation();
+        if (_loading) return;
+        App.Host.Settings.Update(s => s with { StudyMode = mode });
+    }
+
+    private void OnModelChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ModelBox.SelectedIndex < 0) return;
+        var id = Models[ModelBox.SelectedIndex].Id;
+        App.Host.Settings.Update(s => s with { SelectedModel = id });
+    }
+
+    private void OnSpeedChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (SpeedText is not null) SpeedText.Text = e.NewValue.ToString("0.00", CultureInfo.InvariantCulture) + "×";
+        if (_loading) return;
+        App.Host.Settings.Update(s => s with { VoiceSpeed = e.NewValue });
+    }
+
+    private void OnBuddyToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Host.Settings.Update(s => s with { ShowBuddy = BuddyToggle.IsOn });
+    }
+
+    private static void Open(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+
+    private void OnEditMemory(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("notepad.exe", $"\"{App.Host.Paths.MemoryFile}\"") { UseShellExecute = false });
+    private void OnEditDictionary(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("notepad.exe", $"\"{App.Host.Paths.DictionaryFile}\"") { UseShellExecute = false });
+    private void OnOpenFolder(object sender, RoutedEventArgs e) => Open(App.Host.Paths.Root);
+}

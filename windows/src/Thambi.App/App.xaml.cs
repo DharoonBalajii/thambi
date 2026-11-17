@@ -1,0 +1,73 @@
+using Microsoft.UI.Xaml;
+using Thambi.Platform.Windows.Hosting;
+
+namespace Thambi.App;
+
+/// <summary>
+/// Starts Thambi: one copy only, the services (ThambiHost), then the study window. Closing the
+/// window keeps Thambi running in the notification area; "Quit Thambi" in the tray menu ends it.
+/// </summary>
+public partial class App : Application
+{
+    private const string InstanceMutexName = "Local\\Thambi.StudyBuddy.Instance";
+    private const string ShowEventName = "Local\\Thambi.StudyBuddy.Show";
+
+    private Mutex? _instanceMutex;
+    private EventWaitHandle? _showEvent;
+    private MainWindow? _window;
+
+    public static ThambiHost Host { get; private set; } = null!;
+
+    public App()
+    {
+        InitializeComponent();
+        UnhandledException += (_, e) =>
+        {
+            // Type names only: exception messages can carry text from the screen or the answer.
+            Host?.Log.Warn($"Unhandled UI exception: {e.Exception.GetType().Name}");
+        };
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        // A second launch just shows the first copy's window.
+        _instanceMutex = new Mutex(initiallyOwned: true, InstanceMutexName, out var isFirst);
+        _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        if (!isFirst)
+        {
+            _showEvent.Set();
+            Exit();
+            return;
+        }
+
+#if THAMBI_UNPACKAGED
+        // Development: a .env next to where `dotnet run` started is imported into Credential Manager, then deleted.
+        Host = new ThambiHost(developmentFolder: Environment.CurrentDirectory);
+#else
+        Host = new ThambiHost();
+#endif
+        _window = new MainWindow(Host);
+        var dispatcher = _window.DispatcherQueue;
+
+        Host.OpenRequested += typed => dispatcher.TryEnqueue(() => _window.ShowAndFocus(typed));
+        Host.QuitRequested += () => dispatcher.TryEnqueue(Quit);
+        Host.NotesReady += notes => dispatcher.TryEnqueue(() => _window.ShowNotes(notes));
+        Host.QuestionHeard += text => dispatcher.TryEnqueue(() => _window.ShowHeardQuestion(text));
+        Host.Notice += text => dispatcher.TryEnqueue(() => _window.ShowNotice(text));
+
+        var showEvent = _showEvent;
+        ThreadPool.RegisterWaitForSingleObject(showEvent, (_, _) => dispatcher.TryEnqueue(() => _window.ShowAndFocus(false)), null, Timeout.Infinite, executeOnlyOnce: false);
+
+        _window.ShowAndFocus(false);
+    }
+
+    private void Quit()
+    {
+        _window?.CloseForReal();
+        Host.Dispose();
+        _instanceMutex?.ReleaseMutex();
+        _instanceMutex?.Dispose();
+        _showEvent?.Dispose();
+        Exit();
+    }
+}

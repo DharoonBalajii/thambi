@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Talks to the world: OpenRouter, AssemblyAI, the local voice server, the library on disk,
+       and draws the overlay. Portable (plain .NET 10), so it is tested on any OS. -->
+  <PropertyGroup>
+    <TargetFramework>$(ThambiPortableTarget)</TargetFramework>
+    <RootNamespace>Thambi.Services</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Thambi.Core\Thambi.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="PdfPig" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Thambi.Services.Tests" />
+  </ItemGroup>
+</Project>

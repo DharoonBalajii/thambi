@@ -1,0 +1,58 @@
+<Page
+    x:Class="Thambi.App.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer Padding="32,16,32,32">
+        <StackPanel MaxWidth="680" HorizontalAlignment="Left" Spacing="6">
+            <TextBlock Text="Settings" Style="{StaticResource ThambiPageTitleStyle}" />
+
+            <TextBlock Text="Keys" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Keys are kept in Windows Credential Manager for this account on this PC only. Thambi never shows, logs or uploads them anywhere except to the service they belong to." />
+            <Grid ColumnSpacing="8" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <PasswordBox x:Name="OpenRouterBox" Header="OpenRouter key (answers)" PlaceholderText="sk-or-…" />
+                <Button Grid.Column="1" Content="Save" Click="OnSaveOpenRouter" VerticalAlignment="Bottom" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                <Button Grid.Column="2" Content="Remove" Click="OnRemoveOpenRouter" VerticalAlignment="Bottom" />
+            </Grid>
+            <TextBlock x:Name="OpenRouterState" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
+            <Grid ColumnSpacing="8" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <PasswordBox x:Name="AssemblyAIBox" Header="AssemblyAI key (hearing you; optional)" />
+                <Button Grid.Column="1" Content="Save" Click="OnSaveAssemblyAI" VerticalAlignment="Bottom" />
+                <Button Grid.Column="2" Content="Remove" Click="OnRemoveAssemblyAI" VerticalAlignment="Bottom" />
+            </Grid>
+            <TextBlock x:Name="AssemblyAIState" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
+            <ToggleSwitch x:Name="OnDeviceToggle" Header="Hear questions on this PC instead (free, less accurate)" Toggled="OnOnDeviceToggled" />
+
+            <TextBlock Text="Shortcut" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <ComboBox x:Name="ShortcutBox" Header="Hold to talk" SelectionChanged="OnShortcutChanged" MinWidth="260" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Pressing any other key while holding cancels the question, so Ctrl + Alt + Del and AltGr letters never ask anything. Shortcuts do not reach windows running as administrator." />
+
+            <TextBlock Text="Study mode" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <RadioButtons x:Name="ModeButtons" SelectionChanged="OnModeChanged" />
+            <TextBlock x:Name="ModeExplanation" Style="{StaticResource ThambiHintStyle}" />
+
+            <TextBlock Text="Answers" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <ComboBox x:Name="ModelBox" Header="Model" SelectionChanged="OnModelChanged" MinWidth="260" />
+            <Slider x:Name="SpeedSlider" Header="Voice speed" Minimum="0.5" Maximum="1.5" StepFrequency="0.05" ValueChanged="OnSpeedChanged" MaxWidth="320" HorizontalAlignment="Left" />
+            <TextBlock x:Name="SpeedText" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
+
+            <TextBlock Text="What Thambi remembers" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Memory changes only when you say &quot;remember…&quot; or &quot;forget…&quot;. The dictionary keeps names and course words spelled right. Both are plain text files you can edit." />
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                <Button Content="Edit memory" Click="OnEditMemory" />
+                <Button Content="Edit dictionary" Click="OnEditDictionary" />
+                <Button Content="Open data folder" Click="OnOpenFolder" />
+            </StackPanel>
+            <ToggleSwitch x:Name="BuddyToggle" Header="Show Thambi next to the pointer" Toggled="OnBuddyToggled" Margin="0,12,0,0" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

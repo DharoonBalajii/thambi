@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Pure rules and the ask flow. No package references and no OS calls: everything here is
+       unit-tested on any machine with `dotnet test`. -->
+  <PropertyGroup>
+    <TargetFramework>$(ThambiPortableTarget)</TargetFramework>
+    <RootNamespace>Thambi.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Thambi.Core.Tests" />
+  </ItemGroup>
+</Project>

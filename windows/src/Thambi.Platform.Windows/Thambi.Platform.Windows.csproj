@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Win32 and WinRT behind Core's interfaces. Builds on any OS (EnableWindowsTargeting) so the
+       interop is at least compile-checked off Windows; it only runs on Windows 10 2004+. -->
+  <PropertyGroup>
+    <TargetFramework>$(ThambiWindowsTarget)</TargetFramework>
+    <SupportedOSPlatformVersion>$(ThambiWindowsMinVersion)</SupportedOSPlatformVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>Thambi.Platform.Windows</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio.Wasapi" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Thambi.Core\Thambi.Core.csproj" />
+    <ProjectReference Include="..\Thambi.Services\Thambi.Services.csproj" />
+  </ItemGroup>
+</Project>
