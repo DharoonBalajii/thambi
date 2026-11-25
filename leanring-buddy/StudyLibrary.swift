@@ -116,7 +116,7 @@ nonisolated struct StudyPassage: Codable, Equatable, Sendable {
 }
 
 /// One passage chosen for a question, with its number in the answer's sources.
-nonisolated struct StudySource: Identifiable, Equatable, Sendable {
+nonisolated struct StudySource: Codable, Identifiable, Equatable, Sendable {
     var number: Int
     var materialID: UUID
     var materialTitle: String

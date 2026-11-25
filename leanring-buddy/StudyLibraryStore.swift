@@ -277,6 +277,9 @@ final class StudyLibraryStore: ObservableObject {
     @Published private(set) var importItems: [ImportItem] = []
     @Published private(set) var isLoaded = false
 
+    /// A note to show when the Notes page opens (from ⌘K).
+    @Published var noteToOpen: UUID?
+
     private var passagesByMaterial: [UUID: [StudyPassage]] = [:]
     private var searchIndex = StudyLibrary.SearchIndex(passages: [])
 

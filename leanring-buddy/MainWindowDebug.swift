@@ -10,6 +10,7 @@
 #if DEBUG
 import AppKit
 import Foundation
+import SwiftUI
 
 @MainActor
 enum MainWindowDebug {
@@ -46,6 +47,22 @@ enum MainWindowDebug {
         guard let outputDirectory = defaults.string(forKey: "ThambiDebugWindowOutput") else { return }
         let outputURL = URL(fileURLWithPath: outputDirectory, isDirectory: true)
         try? FileManager.default.createDirectory(at: outputURL, withIntermediateDirectories: true)
+        if defaults.bool(forKey: "ThambiDebugFormulas") {
+            let view = NSHostingView(rootView: VStack(alignment: .leading, spacing: 14) {
+                ForEach([#"x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"#, #"\sum_{i=1}^{n} i^2 = \frac{n(n+1)(2n+1)}{6}"#, #"f(x) = \begin{cases} x^2 & x > 0 \\ -x & x \le 0 \end{cases}"#,
+                         #"A = \begin{pmatrix} a_{11} & a_{12} \\ a_{21} & a_{22} \end{pmatrix}, \quad \det A = \begin{vmatrix} a & b \\ c & d \end{vmatrix}"#,
+                         #"\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}, \quad \lim_{x \to 0} \frac{\sin x}{x} = 1"#, #"\vec{F} = m\vec{a}, \quad \hat{y} = \bar{x}_1 + \sqrt[3]{27}, \quad P(A \mid B) = \frac{P(B \mid A)P(A)}{P(B)}"#,
+                         #"\left( 1 + \frac{1}{n} \right)^n \to e, \quad \binom{n}{k} = \frac{n!}{k!(n-k)!}"#, #"\begin{aligned} T(n) &= 2T(n/2) + n \\ &= O(n \log n) \end{aligned}"#], id: \.self) { FormulaView(latex: $0) }
+            }.padding(24).frame(width: 720).background(DS.Colors.background))
+            view.frame = NSRect(origin: .zero, size: view.fittingSize)
+            view.layoutSubtreeIfNeeded()
+            if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: outputURL.appendingPathComponent("formulas.png"))
+            }
+            NSApp.terminate(nil)
+            return
+        }
         let library = controller.debugLibrary
         let chat = controller.debugChat
 
@@ -145,7 +162,7 @@ enum MainWindowDebug {
             }
             report += "token log: see console lines starting with 📚\n"
             try? report.write(to: outputURL.appendingPathComponent("report.txt"), atomically: true, encoding: .utf8)
-            try? await Task.sleep(nanoseconds: 800_000_000)
+            try? await Task.sleep(nanoseconds: 800_000_000 + UInt64(defaults.integer(forKey: "ThambiDebugWait")) * 1_000_000_000)
             controller.debugSnapshot(to: outputURL.appendingPathComponent("window.png"))
             NSApp.terminate(nil)
         }

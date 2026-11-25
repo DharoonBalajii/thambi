@@ -89,6 +89,32 @@ enum MainWindowPage: Hashable {
     case today, ask, library, notes, practice, plan, friends, admin
 
     static let ordered: [MainWindowPage] = [.today, .ask, .library, .notes, .practice, .plan, .friends, .admin]
+
+    var title: String {
+        switch self {
+        case .today: return "Today"
+        case .ask: return "Ask"
+        case .library: return "Library"
+        case .notes: return "Notes"
+        case .practice: return "Practice"
+        case .plan: return "Plan"
+        case .friends: return "Friends"
+        case .admin: return "Admin"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .today: return "sun.max"
+        case .ask: return "text.bubble"
+        case .library: return "books.vertical"
+        case .notes: return "note.text"
+        case .practice: return "rectangle.on.rectangle.angled"
+        case .plan: return "calendar"
+        case .friends: return "person.2"
+        case .admin: return "chart.bar"
+        }
+    }
 }
 
 struct MainWindowView: View {
@@ -105,10 +131,12 @@ struct MainWindowView: View {
     @State private var pendingAdd: [URL]?
     @State private var needsConsent = !ThambiPrivacy.hasAcceptedCurrentVersion
     @State private var legalDocument: ThambiPrivacy.Document?
+    @State private var showsPalette = false
+    @State private var paletteSource: StudySource?
 
     var body: some View {
         HStack(spacing: 0) {
-            MainSidebar(library: library, chat: chat, practice: practice, social: social, progress: progress, focusTimer: focusTimer, page: $page, onAdd: chooseFilesToAdd)
+            MainSidebar(library: library, chat: chat, practice: practice, social: social, progress: progress, focusTimer: focusTimer, page: $page, onSearch: openPalette, onAdd: chooseFilesToAdd)
                 .frame(width: 228)
             Rectangle().fill(DS.Colors.borderSubtle).frame(width: 1)
             Group {
@@ -128,7 +156,17 @@ struct MainWindowView: View {
         }
         .background(DS.Colors.background)
         .background(pageShortcuts)
+        .overlay(alignment: .top) {
+            if showsPalette {
+                ZStack(alignment: .top) {
+                    Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture { showsPalette = false }.accessibilityHidden(true)
+                    CommandPalette(items: paletteItems, findPassages: palettePassages) { showsPalette = false }
+                        .padding(.top, 96)
+                }
+            }
+        }
         .ignoresSafeArea(.container, edges: .top)
+        .sheet(item: $paletteSource) { source in SourcePageSheet(source: source, library: library) { paletteSource = nil } }
         .onAppear { practice.loadIfNeeded() }
         .sheet(isPresented: $needsConsent) { ConsentSheet { needsConsent = false } }
         .sheet(item: $legalDocument) { document in LegalDocumentSheet(document: document) { legalDocument = nil } }
@@ -139,6 +177,11 @@ struct MainWindowView: View {
             loadDroppedURLs(providers)
             return true
         }
+        #if DEBUG
+        .task {
+            if UserDefaults.standard.bool(forKey: "ThambiDebugPalette") { try? await Task.sleep(nanoseconds: 2_000_000_000); openPalette() }
+        }
+        #endif
         .sheet(isPresented: Binding(get: { pendingAdd != nil }, set: { if !$0 { pendingAdd = nil } })) {
             AddMaterialsSheet(
                 urls: pendingAdd ?? [],
@@ -161,9 +204,63 @@ struct MainWindowView: View {
                 Button("") { page = target }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
             }
+            Button("") { if showsPalette { showsPalette = false } else { openPalette() } }
+                .keyboardShortcut("k", modifiers: .command)
         }
         .opacity(0)
         .accessibilityHidden(true)
+    }
+
+    // MARK: ⌘K
+
+    private func openPalette() {
+        StudyConversationStore.shared.loadIfNeeded()
+        insights.loadIfNeeded()
+        showsPalette = true
+    }
+
+    private var paletteItems: [PaletteItem] {
+        var items: [PaletteItem] = []
+        func add(_ group: PaletteItem.Group, _ icon: String, _ title: String, _ detail: String = "", keywords: String = "", id: String? = nil, _ run: @escaping () -> Void) {
+            items.append(PaletteItem(id: id ?? "\(group.rawValue)-\(title)-\(items.count)", group: group, icon: icon, title: title, detail: detail, keywords: keywords, run: run))
+        }
+        for (index, entry) in MainWindowPage.ordered.enumerated() { add(.actions, entry.icon, entry.title, "⌘\(index + 1)", id: "page-\(index)") { page = entry } }
+        add(.actions, "plus", "Add materials", keywords: "import upload file pdf") { chooseFilesToAdd() }
+        add(.actions, "square.and.pencil", "New conversation", keywords: "chat clear ask") { chat.clear(); page = .ask }
+        add(.actions, "rectangle.on.rectangle.angled", "Review cards", keywords: "flashcards due") { practice.wantsReview = true; page = .practice }
+        add(.actions, "questionmark.bubble", "Start a quiz", keywords: "test practice") { practice.startQuiz(subject: chat.subjectScope); page = .practice }
+        add(.actions, "person.wave.2", "Explain a topic back", keywords: "teach") { insights.startTeachBack(topic: "", subject: chat.subjectScope); page = .practice }
+        add(.actions, "timer", "Focus for 25 minutes", keywords: "pomodoro timer") { focusTimer.start(minutes: 25, subject: chat.subjectScope) }
+        for subject in library.subjects where subject != StudyLibraryStore.notesSubject { add(.actions, "folder", "Ask in \(subject)", keywords: subject) { chat.subjectScope = subject; page = .ask } }
+        for material in library.materials {
+            if material.kind == .note {
+                add(.notes, "note.text", material.title) { library.noteToOpen = material.id; page = .notes }
+            } else {
+                add(.materials, "doc.text", material.title, material.subject) { library.openOriginal(material) }
+            }
+        }
+        for conversation in StudyConversationStore.shared.conversations {
+            add(.conversations, "bubble.left.and.bubble.right", conversation.title, conversation.subject ?? "", id: conversation.id.uuidString) { chat.open(conversation); page = .ask }
+        }
+        for card in practice.cards { add(.cards, "rectangle.on.rectangle", card.front, card.back, id: card.id.uuidString) { chat.subjectScope = card.subject; page = .practice } }
+        return items
+    }
+
+    private func palettePassages(_ query: String) async -> [PaletteItem] {
+        let found = await library.sources(for: query, limit: 5)
+        // Looser than for an answer: showing a passage is free.
+        let words = query.lowercased().split(separator: " ").map(String.init)
+        let shown = found.sources.filter { source in found.isRelevant ? source.score > 0.3 : words.allSatisfy { source.text.lowercased().contains($0) } }
+        return shown.map { source in
+            PaletteItem(id: "passage-\(source.number)-\(source.materialID)", group: .passages, icon: "text.quote", title: StudyPalette.snippet(query, in: source.text), detail: source.placeLabel) {
+                guard let material = library.materials.first(where: { $0.id == source.materialID }) else { return }
+                switch material.kind {
+                case .pdf, .image: paletteSource = source
+                case .note: library.noteToOpen = material.id; page = .notes
+                default: library.openOriginal(material)
+                }
+            }
+        }
     }
 
     private func chooseFilesToAdd() {
@@ -203,6 +300,7 @@ private struct MainSidebar: View {
     @ObservedObject var progress: StudyProgressStore
     @ObservedObject var focusTimer: StudyFocusTimer
     @Binding var page: MainWindowPage
+    let onSearch: () -> Void
     let onAdd: () -> Void
 
     var body: some View {
@@ -212,6 +310,11 @@ private struct MainSidebar: View {
                 Text("Thambi")
                     .font(DS.font(15, .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
+                Spacer()
+                Button(action: onSearch) {
+                    Image(systemName: "magnifyingglass").font(DS.font(13)).foregroundColor(DS.Colors.textSecondary).frame(width: 26, height: 26).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).pointerCursor().help("Search everything (⌘K)").accessibilityLabel("Search everything")
             }
             .padding(.horizontal, 16)
             .padding(.top, 50)
@@ -458,6 +561,8 @@ private struct AskPage: View {
     @ObservedObject var chat: StudyChatModel
     let onAdd: () -> Void
 
+    @ObservedObject private var conversations = StudyConversationStore.shared
+    @State private var showsHistory = false
     @State private var question = ""
     @FocusState private var isComposerFocused: Bool
 
@@ -466,6 +571,13 @@ private struct AskPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: "Ask", subtitle: subtitle) {
+                WindowButton(title: "History", systemImage: "clock.arrow.circlepath") { showsHistory = true }
+                    .popover(isPresented: $showsHistory, arrowEdge: .bottom) {
+                        ConversationList(store: conversations, currentID: chat.conversationID) { conversation in
+                            showsHistory = false
+                            chat.open(conversation)
+                        }
+                    }
                 if !chat.messages.isEmpty {
                     WindowButton(title: "New conversation", action: chat.clear)
                 }
@@ -502,6 +614,7 @@ private struct AskPage: View {
         }
         .onAppear {
             isComposerFocused = true
+            conversations.loadIfNeeded()
             if question.isEmpty, let suggested = chat.suggestedQuestion { question = suggested }
             chat.suggestedQuestion = nil
         }
@@ -714,7 +827,7 @@ private struct ChatMessageView: View {
         HStack(spacing: 8) {
             WindowButton(title: didCopy ? "Copied" : "Copy", systemImage: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(NotesMarkdown.plainText(from: message.text), forType: .string)
+                NSPasteboard.general.setString(NotesMarkdown.plainText(from: StudyMath.readable(message.text)), forType: .string)
                 didCopy = true
             }
             if message.savedNotePath != nil {
@@ -818,7 +931,18 @@ struct AnswerTextView: View {
 
     private enum Segment: Hashable {
         case markdown(String)
+        case formula(String)
         case code(String)
+    }
+
+    /// Text with its formulas set apart.
+    private func withFormulas(_ markdown: String) -> [Segment] {
+        StudyMath.pieces(of: markdown).map { piece in
+            switch piece {
+            case .text(let text): return .markdown(text)
+            case .formula(let latex): return .formula(latex)
+            }
+        }
     }
 
     private var segments: [Segment] {
@@ -829,7 +953,7 @@ struct AnswerTextView: View {
             if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
                 let joined = buffer.joined(separator: "\n")
                 if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    result.append(isInCode ? .code(joined) : .markdown(joined))
+                    result.append(contentsOf: isInCode ? [.code(joined)] : withFormulas(joined))
                 }
                 buffer = []
                 isInCode.toggle()
@@ -838,7 +962,7 @@ struct AnswerTextView: View {
             buffer.append(line)
         }
         let rest = buffer.joined(separator: "\n")
-        if !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { result.append(isInCode ? .code(rest) : .markdown(rest)) }
+        if !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { result.append(contentsOf: isInCode ? [.code(rest)] : withFormulas(rest)) }
         return result
     }
 
@@ -853,6 +977,8 @@ struct AnswerTextView: View {
                         }
                     }
                     .foregroundColor(DS.Colors.textPrimary)
+                case .formula(let latex):
+                    FormulaView(latex: latex)
                 case .code(let code):
                     ScrollView(.horizontal, showsIndicators: false) {
                         Text(code)
@@ -1332,9 +1458,11 @@ private struct NotesPage: View {
             }
         }
         .onAppear {
+            openRequestedNote()
             // Open on the newest note rather than an empty editor.
             if selectedNoteID == nil, !isDirty, let newest = library.notes.first { select(newest) }
         }
+        .onChange(of: library.noteToOpen) { _ in openRequestedNote() }
         .onChange(of: library.notes.first?.id) { _ in
             if selectedNoteID == nil, !isDirty, let newest = library.notes.first { select(newest) }
         }
@@ -1438,6 +1566,15 @@ private struct NotesPage: View {
                 .onChange(of: draftText) { _ in isDirty = true }
         }
         .background(DS.Colors.background)
+    }
+
+    private func openRequestedNote() {
+        guard let id = library.noteToOpen else { return }
+        library.noteToOpen = nil
+        if let note = library.notes.first(where: { $0.id == id }) {
+            showsLecture = false
+            select(note)
+        }
     }
 
     private func select(_ note: StudyMaterial) {

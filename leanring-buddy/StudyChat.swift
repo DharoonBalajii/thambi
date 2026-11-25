@@ -8,8 +8,8 @@
 //  • Finding the passages is free and happens on this Mac. The question and those few passages
 //    (about ₹0.01 of reading) go to the AI service; nothing else in the library is sent.
 //  • No screenshot is taken here, which keeps a written question at about ₹0.03.
-//  • The conversation lives in memory only; close the window and it is gone. Save an answer as
-//    a note (Write mode) to keep it.
+//  • Conversations are kept on this Mac (StudyConversations.swift) unless the student turns that
+//    off. Nothing is kept by the AI service on Thambi's behalf.
 //
 
 import Combine
@@ -51,6 +51,10 @@ final class StudyChatModel: ObservableObject {
 
     private let library: StudyLibraryStore
     private let claudeAPI = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ClickyModelRouter.haikuModelID, purpose: .typed)
+    private let conversations = StudyConversationStore.shared
+    /// The conversation on screen; a new one gets a new file.
+    @Published private(set) var conversationID = UUID()
+    private var conversationStartedAt = Date()
     private var answerTask: Task<Void, Never>?
     private var currentAnswerID: UUID?
     private var modeObserver: NSObjectProtocol?
@@ -74,7 +78,7 @@ final class StudyChatModel: ObservableObject {
     - use markdown: short paragraphs, bullet points for steps or lists, **bold** for key terms, `code` for code. headings only for long answers. no tables wider than four columns.
     - keep it as short as the question allows. a definition is two or three sentences; "explain in detail" or "make notes" can be long.
     - if they ask for exam help, show how marks are usually earned: definition, diagram in words if needed, example, key points.
-    - write formulas plainly (like v = u + at) unless they ask for LaTeX.
+    - write formulas in latex: $...$ inside a line, and $$...$$ on a line of its own for a formula worth setting out. plain words need none.
     - never invent page numbers, sources or quotes.
     - if something is ambiguous, answer the most likely meaning and say what you assumed.
     """
@@ -99,7 +103,10 @@ final class StudyChatModel: ObservableObject {
         answerTask = Task { [weak self] in
             guard let self else { return }
             // A stopped answer finishing late must not mark a newer one as done.
-            defer { if self.currentAnswerID == answerID { self.isAnswering = false } }
+            defer {
+                if self.currentAnswerID == answerID { self.isAnswering = false }
+                self.keepConversation()
+            }
             // English notes can't be searched with Tamil or Hindi words, so those become English
             // search words first (one tiny call, well under a paisa). If that fails, search as typed.
             var searchText = question
@@ -185,6 +192,36 @@ final class StudyChatModel: ObservableObject {
     func clear() {
         stop()
         messages.removeAll()
+        conversationID = UUID()
+        conversationStartedAt = Date()
+    }
+
+    // MARK: Kept conversations
+
+    private func keepConversation() {
+        let kept = messages.filter { !$0.isStreaming && $0.errorText == nil && !$0.text.isEmpty }
+        // A question that failed on its own isn't worth keeping.
+        guard kept.contains(where: { $0.role == .thambi }) else { return }
+        conversations.save(SavedConversation(
+            id: conversationID, subject: kept.last(where: { $0.role == .student })?.subjectScope, createdAt: conversationStartedAt, updatedAt: Date(),
+            messages: kept.map {
+                SavedConversation.Message(isStudent: $0.role == .student, text: $0.text, sources: $0.sources, citedNumbers: $0.citedNumbers,
+                                          subject: $0.subjectScope, format: $0.format, costRupees: $0.costRupees, savedNotePath: $0.savedNotePath)
+            }))
+    }
+
+    /// Puts an earlier conversation back on screen; the next question carries on from it.
+    func open(_ conversation: SavedConversation) {
+        guard conversation.id != conversationID || messages.isEmpty else { return }
+        stop()
+        conversationID = conversation.id
+        conversationStartedAt = conversation.createdAt
+        subjectScope = conversation.subject.flatMap { subject in library.subjects.contains(subject) ? subject : nil }
+        messages = conversation.messages.map { message in
+            StudyChatMessage(role: message.isStudent ? .student : .thambi, text: message.text, sources: message.sources, citedNumbers: message.citedNumbers,
+                             savedNotePath: message.savedNotePath.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil },
+                             subjectScope: message.subject, format: message.format ?? .normal, costRupees: message.costRupees)
+        }
     }
 
     /// The last answer again, from scratch (with the marks now chosen, if the question names none).
@@ -212,6 +249,7 @@ final class StudyChatModel: ObservableObject {
         }
         if let url = library.saveNote(title: String(question.prefix(60)), markdown: markdown, replacing: answer.savedNotePath) {
             messages[answerIndex].savedNotePath = url.path
+            keepConversation()
         }
     }
 

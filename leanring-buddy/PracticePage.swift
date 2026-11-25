@@ -135,8 +135,8 @@ struct PracticePage: View {
                         ForEach(cards.sorted { $0.due < $1.due }) { card in
                             HStack(spacing: 12) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(card.front).font(DS.font(13, .medium)).foregroundColor(DS.Colors.textPrimary).lineLimit(1)
-                                    Text(card.back).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary).lineLimit(1)
+                                    Text(StudyMath.withInlineFormulas(card.front)).font(DS.font(13, .medium)).foregroundColor(DS.Colors.textPrimary).lineLimit(1)
+                                    Text(StudyMath.withInlineFormulas(card.back)).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary).lineLimit(1)
                                 }
                                 Spacer(minLength: 8)
                                 Text(card.subject).font(DS.font(12)).foregroundColor(DS.Colors.textSecondary).lineLimit(1)
@@ -223,14 +223,14 @@ private struct ReviewView: View {
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundColor(DS.Colors.textTertiary)
                 VStack(spacing: 16) {
-                    Text(card.front)
+                    Text(StudyMath.withInlineFormulas(card.front))
                         .font(DS.font(22, .semibold))
                         .foregroundColor(DS.Colors.textPrimary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     if showsAnswer {
                         Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
-                        Text(card.back)
+                        Text(StudyMath.withInlineFormulas(card.back))
                             .font(DS.font(16))
                             .foregroundColor(DS.Colors.textSecondary)
                             .multilineTextAlignment(.center)
@@ -332,7 +332,7 @@ private struct QuizView: View {
                     Spacer()
                     Text(quiz.title).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary)
                 }
-                Text(question.question)
+                Text(StudyMath.withInlineFormulas(question.question))
                     .font(DS.font(20, .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -392,7 +392,7 @@ private struct QuizView: View {
     private func expectedAnswer(_ question: StudyQuizQuestion, quiz: StudyPracticeStore.QuizSession) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Expected answer").font(DS.font(12, .medium)).foregroundColor(DS.Colors.textTertiary)
-            Text(question.answer)
+            Text(StudyMath.withInlineFormulas(question.answer))
                 .font(DS.font(14))
                 .foregroundColor(DS.Colors.textPrimary)
                 .textSelection(.enabled)

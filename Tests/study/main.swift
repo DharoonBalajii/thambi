@@ -289,5 +289,51 @@ check(LectureText.estimatedRupees(lecture) > 0.2 && LectureText.estimatedRupees(
 let lectureDoc = LectureText.document(title: "OS 4", notes: "## Deadlock (0:00)", segments: [LectureSegment(start: 0, text: "hello")])
 check(lectureDoc.hasPrefix("# OS 4\n\n## Deadlock (0:00)\n\n## Transcript\n\n[0:00] hello"), "lecture note")
 
+// MARK: Equations
+func lin(_ latex: String) -> String { StudyMath.linear(StudyMath.parse(latex)) }
+check(lin("E = mc^2") == "E = mc²", "inline power, got \(lin("E = mc^2"))")
+check(lin("\\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}") == "(−b ± √(b² − 4ac))/2a", "quadratic, got \(lin("\\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}"))")
+check(lin("x_{i+1}^{2}") == "xᵢ₊₁²", "sub and sup, got \(lin("x_{i+1}^{2}"))")
+check(lin("\\sum_{i=1}^{n} i") == "∑ᵢ₌₁ⁿi", "sum, got \(lin("\\sum_{i=1}^{n} i"))")
+check(lin("\\sin\\theta \\leq 1") == "sin θ ≤ 1", "function names, got \(lin("\\sin\\theta \\leq 1"))")
+check(lin("\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}") == "(a, b; c, d)", "matrix, got \(lin("\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}"))")
+check(lin("\\vec{F} = m\\vec{a}") == "F\u{20D7} = ma\u{20D7}", "vectors")
+check(lin("\\left( \\frac{1}{2} \\right)^n") == "(1/2)ⁿ", "brackets, got \(lin("\\left( \\frac{1}{2} \\right)^n"))")
+check(lin("O(n \\log n)") == "O(nlog n)" || lin("O(n \\log n)") == "O(n log n)", "big O, got \(lin("O(n \\log n)"))")
+check(lin("90^\\circ") == "90°", "degrees, got \(lin("90^\\circ"))")
+check(StudyMath.parse("\\sum_{i=1}^n") == .script(.text("∑", .symbol), sub: .row([.text("i", .variable), .text("=", .symbol), .text("1", .upright)]), sup: .text("n", .variable), stacked: true), "sum limits stack")
+if case .matrix(let rows, let l, _) = StudyMath.parse("f(x) = \\begin{cases} x & x > 0 \\\\ -x & x \\le 0 \\end{cases}").lastMatrix { check(rows.count == 2 && rows[0].count == 2 && l == "{", "cases") } else { check(false, "cases") }
+check(lin("\\unknownthing{x}") == "unknownthingx", "unknown commands stay readable")
+for broken in ["\\frac{1", "x^", "\\left(", "\\begin{matrix} a &", "}}}{{{", "\\", "\\right)", "\\end{x}", "_^_^", "\\sqrt[", String(repeating: "{", count: 500), String(repeating: "\\frac{", count: 300)] { _ = lin(broken) }
+check(true, "broken formulas don't hang")
+check(StudyMath.pieces(of: "So\n$$a+b$$\nand \\[c\\] end") == [.text("So\n"), .formula("a+b"), .text("\nand "), .formula("c"), .text(" end")], "formulas on their own")
+check(StudyMath.withInlineFormulas("The value $x^2$ and \\(y_1\\).") == "The value x² and y₁.", "inline formulas, got \(StudyMath.withInlineFormulas("The value $x^2$ and \\(y_1\\)."))")
+check(StudyMath.withInlineFormulas("It costs $5 to $10 a month, or $20.") == "It costs $5 to $10 a month, or $20.", "money stays")
+check(StudyMath.withInlineFormulas("Run `echo $HOME and $PATH` now") == "Run `echo $HOME and $PATH` now", "code stays")
+check(StudyMath.withInlineFormulas("time is $O(n)$ and $n$") == "time is O(n) and n", "short formulas")
+check(StudyMath.readable("a $$\\frac{1}{2}$$ b") == "a \n1/2\n b", "readable, got \(StudyMath.readable("a $$\\frac{1}{2}$$ b"))")
+extension MathNode { var lastMatrix: MathNode { if case .row(let nodes) = self, let last = nodes.last { return last }; return self } }
+
+// MARK: ⌘K and conversations
+check(StudyPalette.score("plan", title: "Plan") == 100 && StudyPalette.score("pla", title: "Plan") > StudyPalette.score("pla", title: "Explain a topic"), "exact and start first")
+check(StudyPalette.score("sys", title: "Operating systems") > StudyPalette.score("tems", title: "Operating systems") && StudyPalette.score("tems", title: "Operating systems") > 0, "word start beats middle")
+check(StudyPalette.score("os", title: "Operating Systems") > 0 && StudyPalette.score("zq", title: "Operating Systems") == 0, "initials")
+check(StudyPalette.score("unit process", title: "Processes unit 2") > 0 && StudyPalette.score("", title: "x") == 0, "words in any order")
+check(StudyPalette.score("செயல்", title: "செயல்முறை குறிப்புகள்") > 80, "tamil titles")
+func convo(_ q: String, daysAgo: Int = 0, subject: String? = nil) -> SavedConversation {
+    SavedConversation(subject: subject, updatedAt: cal.date(byAdding: .day, value: -daysAgo, to: remindNow)!, messages: [.init(isStudent: true, text: q), .init(isStudent: false, text: "An answer about semaphores",
+        sources: [StudySource(number: 1, materialID: UUID(), materialTitle: "Book", subject: "OS", page: 2, text: String(repeating: "x", count: 5_000), score: 1), StudySource(number: 2, materialID: UUID(), materialTitle: "B", subject: "OS", page: 1, text: "y", score: 1)], citedNumbers: [1])])
+}
+let keptConvo = StudyConversationRules.prepared(convo("What is a semaphore?"))
+check(keptConvo.messages[1].sources.map(\.number) == [1] && keptConvo.messages[1].sources[0].text.count == 1_200 && keptConvo.title == "What is a semaphore?", "only cited passages kept")
+check((try? JSONDecoder().decode(SavedConversation.self, from: JSONEncoder().encode(keptConvo))) == keptConvo, "conversation round trip")
+let convos = [convo("old", daysAgo: 20), convo("paging", daysAgo: 1), convo("threads", subject: "OS"), convo("locks", daysAgo: 3)]
+check(StudyConversationRules.grouped(StudyConversationRules.search("", in: convos), now: remindNow, calendar: cal).map(\.title) == ["Today", "Yesterday", "This week", "Earlier"], "conversations by day")
+check(StudyConversationRules.search("SEMAPHORES paging", in: convos).map(\.title) == ["paging"] && StudyConversationRules.search("os threads", in: convos).count == 1, "conversation search")
+check(StudyConversationRules.overflow((0..<305).map { convo("q\($0)", daysAgo: $0) }).count == 5, "oldest conversations go")
+
+check(StudyPalette.snippet("deadlock", in: "Some long words come before this. A deadlock is a set of processes.").hasPrefix("…before this. A deadlock is") || StudyPalette.snippet("deadlock", in: "Some long words come before this. A deadlock is a set of processes.").contains("A deadlock is a set"), "snippet around the match")
+check(StudyPalette.snippet("zzz", in: "Short text") == "Short text", "snippet without a match")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)
