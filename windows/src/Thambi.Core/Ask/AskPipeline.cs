@@ -1,0 +1,381 @@
+using Thambi.Core.Ai;
+using Thambi.Core.Drawing;
+using Thambi.Core.Library;
+using Thambi.Core.Memory;
+using Thambi.Core.Notes;
+using Thambi.Core.Pointing;
+using Thambi.Core.Routing;
+using Thambi.Core.Speech;
+using Thambi.Core.Tags;
+
+namespace Thambi.Core.Ask;
+
+/// <summary>What one question produced (for the study window and for tests).</summary>
+public sealed record AskOutcome(
+    string SpokenText,
+    string? Notes,
+    int PointTargetCount,
+    int MarkCount,
+    int LibrarySourceCount,
+    string ModelId,
+    TokenUsage Usage,
+    bool MemoryChanged,
+    bool DictionaryChanged);
+
+/// <summary>A typed study-window answer: markdown with [n] citations and the sources they point to.</summary>
+public sealed record StudyChatOutcome(string AnswerMarkdown, IReadOnlyList<StudySource> Sources, IReadOnlyList<int> CitedNumbers, TokenUsage Usage);
+
+/// <summary>
+/// The ask flow: the port of CompanionManager.sendTranscriptToClaudeWithScreenshot. Platform-free,
+/// so the order of events below is unit-tested with fakes:
+///   screenshot of every monitor → busy-areas maps (in parallel with the model call) → model
+///   routing → memory, marks and library passages → one streamed answer → tags pulled out
+///   (drawing, [STEP]/[MARK], memory, dictionary, notes, [POINT]) → the answer cut into pieces,
+///   each carrying what happens when the voice reaches it → spoken → marks cleared, notes shown.
+/// A new question cancels the one in flight.
+/// </summary>
+public sealed class AskPipeline
+{
+    public const int QuestionScreenshotMaxDimension = 1152;
+    public const int MaximumHistoryExchanges = 10;
+    public const int MaximumHistoryAnswerCharacters = 600;
+    public static readonly TimeSpan MarksLingerAfterSpeech = TimeSpan.FromSeconds(7);
+
+    private readonly IScreenCapturer _capturer;
+    private readonly IBusynessMapBuilder _busynessMaps;
+    private readonly IAnswerModel _model;
+    private readonly ISpeechOutput _speech;
+    private readonly IOverlayPresenter _overlay;
+    private readonly IStudyLibrarySearch _library;
+    private readonly ITextFileStore _memory;
+    private readonly ITextFileStore _dictionary;
+    private readonly IAskSettings _settings;
+    private readonly INotesPresenter _notes;
+    private readonly IThambiLog _log;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+
+    private readonly object _gate = new();
+    private CancellationTokenSource? _current;
+    private CancellationTokenSource? _marksClear;
+    private readonly List<ConversationTurn> _history = [];
+
+    public AskPipeline(
+        IScreenCapturer capturer, IBusynessMapBuilder busynessMaps, IAnswerModel model, ISpeechOutput speech,
+        IOverlayPresenter overlay, IStudyLibrarySearch library, ITextFileStore memory, ITextFileStore dictionary,
+        IAskSettings settings, INotesPresenter notes, IThambiLog? log = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    {
+        _capturer = capturer;
+        _busynessMaps = busynessMaps;
+        _model = model;
+        _speech = speech;
+        _overlay = overlay;
+        _library = library;
+        _memory = memory;
+        _dictionary = dictionary;
+        _settings = settings;
+        _notes = notes;
+        _log = log ?? NullLog.Instance;
+        _delay = delay ?? Task.Delay;
+    }
+
+    public bool IsAnswerInProgress { get; private set; }
+    public IReadOnlyList<ConversationTurn> History { get { lock (_gate) return _history.ToArray(); } }
+
+    /// <summary>Stop button, Escape, or a new press of the keys.</summary>
+    public void Stop()
+    {
+        lock (_gate)
+        {
+            _current?.Cancel();
+            _current = null;
+        }
+        _speech.Stop();
+        IsAnswerInProgress = false;
+        // The stopped ask's own finally no longer owns the overlay (_current is cleared above),
+        // so reset it here or the buddy would stay on "speaking".
+        ClearMarksNow();
+        _overlay.SetStatus(BuddyStatus.Idle);
+        _overlay.ReturnToCursor();
+    }
+
+    /// <summary>A spoken (or Ctrl + Alt + T typed) question about the screen. Returns null when cancelled.</summary>
+    public async Task<AskOutcome?> AskAsync(string transcript, CancellationToken externalCancellation = default)
+    {
+        var question = transcript.Trim();
+        if (question.Length == 0) return null;
+
+        CancellationTokenSource cancellation;
+        lock (_gate)
+        {
+            _current?.Cancel();
+            _current = cancellation = CancellationTokenSource.CreateLinkedTokenSource(externalCancellation);
+        }
+        var token = cancellation.Token;
+        _speech.Stop();
+        ClearMarksNow();
+        IsAnswerInProgress = true;
+        _overlay.SetStatus(BuddyStatus.Thinking);
+
+        try
+        {
+            return await AnswerAsync(question, token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+            return null; // the user spoke again, pressed Escape or Stop: an interruption, not an error
+        }
+        catch (Exception error)
+        {
+            _log.Warn($"Ask failed: {error.GetType().Name}");
+            if (!token.IsCancellationRequested)
+            {
+                try { await _speech.SpeakAsync([new SpeechChunk(Prompts.ErrorFallbackSentence, Prompts.ErrorFallbackSentence, 0, null)], token).ConfigureAwait(false); }
+                catch (Exception) { /* the voice itself is down; the status shows idle */ }
+            }
+            return null;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                if (_current == cancellation)
+                {
+                    _current = null;
+                    IsAnswerInProgress = false;
+                    _overlay.SetStatus(BuddyStatus.Idle);
+                    _overlay.ReturnToCursor();
+                }
+            }
+            cancellation.Dispose();
+        }
+    }
+
+    private async Task<AskOutcome> AnswerAsync(string transcript, CancellationToken token)
+    {
+        // 1. See: every monitor, cursor monitor first. Busy-areas maps are built while the model thinks.
+        var captures = await _capturer.CaptureAllAsync(QuestionScreenshotMaxDimension, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        var mapsTask = Task.Run(() => captures.Select(capture => SafeBuild(capture)).ToArray(), token);
+        var images = captures.Select(c => new LabeledImage(c.ImageData, c.LabelForModel)).ToArray();
+
+        // 2. Think: model, instructions, memory, library.
+        var decision = ModelRouter.ChooseModel(transcript, _settings.SelectedModel);
+        _log.Info($"Model routing: {decision.ModelId} ({decision.Reason})");
+        var memoryFile = _memory.Load();
+        var userAskedForDrawing = DrawingRules.UserAskedToDraw(transcript);
+        var studyMode = _settings.StudyMode;
+        var systemPrompt = Prompts.VoiceSystemPrompt + TimedTags.MarkPromptSection + Prompts.ControlPromptSection + MemoryRules.PromptSection(memoryFile);
+
+        string? librarySection = null;
+        string? subjectMemory = null;
+        var librarySourceCount = 0;
+        if (!_library.IsEmpty || studyMode.UsesOnlyMaterials())
+        {
+            var (sources, isRelevant) = await _library.FindSourcesAsync(transcript, null, 4, token).ConfigureAwait(false);
+            if (isRelevant || studyMode.UsesOnlyMaterials())
+            {
+                librarySection = StudyLibrary.PromptSection(sources, studyMode, isSpoken: true);
+                subjectMemory = _library.SubjectMemoryFor(null, sources);
+                librarySourceCount = sources.Count;
+                _log.Info($"Library: {sources.Count} passage(s){(subjectMemory is null ? "" : ", subject kept in memory")}");
+            }
+        }
+        token.ThrowIfCancellationRequested();
+
+        var extraInstructions = new List<string>();
+        if (userAskedForDrawing) extraInstructions.Add(Prompts.DrawingNotAvailableSection);
+        if (TimedTags.UserAskedToMark(transcript) && !userAskedForDrawing) extraInstructions.Add(TimedTags.MarkRequestSection);
+
+        List<ConversationTurn> history;
+        lock (_gate) history = _history.ToList();
+
+        var answer = await _model.StreamAsync(new AnswerRequest
+        {
+            Model = decision.ModelId,
+            SystemPrompt = systemPrompt,
+            UserPrompt = transcript,
+            Images = images,
+            History = history,
+            SubjectMemoryText = subjectMemory,
+            DocumentText = librarySection,
+            // Passages picked for one question change every time: caching them only adds the surcharge.
+            CachesDocumentText = false,
+            ExtraInstructions = extraInstructions.Count == 0 ? null : string.Join("\n\n", extraInstructions),
+        }, null, token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        _log.Info($"Tokens: {answer.Usage.Summary} ({StudyCost.Label(answer.Usage.Rupees)})");
+
+        // 3. Read the answer. Nothing below is spoken unless it survives every gate.
+        var raw = answer.Text.Replace("[OPERATE]", "", StringComparison.Ordinal);
+        var drawing = DrawingRules.ExtractDrawing(raw);
+        if (drawing.Source is not null) _log.Info("Drawing dropped: the Windows build cannot show drawings yet");
+        var timed = TimedTags.Extract(TimedTags.WithoutLeakedReasoning(drawing.SpokenText));
+
+        // Memory and dictionary change only when the user's own words asked for it.
+        var memoryTags = MemoryRules.ExtractTags(timed.Text);
+        var dictionaryTags = DictionaryRules.ExtractTags(memoryTags.Text);
+        var dictionaryChanged = false;
+        if (dictionaryTags.Learn.Count > 0)
+        {
+            var before = _dictionary.Load();
+            var after = DictionaryRules.Adding(dictionaryTags.Learn.Take(3), before, allowCorrections: DictionaryRules.UserAskedToTeach(transcript));
+            if (DictionaryRules.Parse(after) is var parsedAfter && !SameEntries(DictionaryRules.Parse(before), parsedAfter))
+            {
+                _dictionary.Save(after);
+                dictionaryChanged = true;
+            }
+        }
+        var updatedMemory = memoryFile;
+        if (memoryTags.Forget.Count > 0 && MemoryRules.UserAskedToForget(transcript)) updatedMemory = MemoryRules.Removing(memoryTags.Forget, updatedMemory);
+        if (memoryTags.Remember.Count > 0 && MemoryRules.UserAskedToRemember(transcript)) updatedMemory = MemoryRules.Adding(memoryTags.Remember, updatedMemory);
+        var memoryChanged = updatedMemory != memoryFile;
+        if (memoryChanged) _memory.Save(updatedMemory);
+
+        // Notes: never spoken; shown only if the user said "write" (or asked for a draft), in Write mode.
+        var notes = NotesRules.ExtractNotes(dictionaryTags.Text);
+        var askedForWriting = NotesRules.UserAskedToWrite(transcript) || NotesRules.UserAskedToDraft(transcript);
+        var notesToShow = askedForWriting && studyMode.MayWrite() ? notes.Notes : null;
+        if (notes.Notes is not null && notesToShow is null) _log.Info("Notes dropped: the question didn't ask to write, or the mode doesn't allow it");
+
+        var pointing = PointTagParser.Parse(notes.SpokenText);
+        var spokenText = TimedTags.Stripped(pointing.SpokenText);
+        var marks = new Dictionary<int, ScreenMark>();
+        for (var i = 0; i < timed.Events.Count; i++)
+            if (timed.Events[i] is TimedEvent.Mark { Tag: var tag } && ScreenMapping.Resolve(tag, captures) is { } mark) marks[i] = mark;
+
+        // 4. Point: each target fires when the voice reaches its sentence.
+        var maps = await mapsTask.ConfigureAwait(false);
+        var speaking = false;
+        void MarkSpeaking()
+        {
+            if (speaking) return;
+            speaking = true;
+            _overlay.SetStatus(BuddyStatus.Speaking);
+        }
+        void FireEvent(int index)
+        {
+            if (index < timed.Events.Count && timed.Events[index] is TimedEvent.Mark && marks.TryGetValue(index, out var mark))
+                _overlay.ShowMark(mark, captures[mark.MonitorIndex]);
+            // [STEP] reveals the next part of a drawing: nothing to reveal until drawings are ported.
+        }
+
+        var segments = new List<SpokenSegment>();
+        var targetCount = 0;
+        foreach (var segment in pointing.SpeechSegments)
+        {
+            var resolved = segment.Target is null ? null : ScreenMapping.Resolve(segment.Target, captures, maps);
+            if (resolved is not null) targetCount++;
+            var pieces = TimedTags.Split(segment.Text);
+            if (pieces.Count == 0) pieces = [new TimedPiece(segment.Text, [])];
+            for (var p = 0; p < pieces.Count; p++)
+            {
+                var target = p == 0 ? resolved : null;
+                var events = pieces[p].EventIndexes;
+                segments.Add(new SpokenSegment(pieces[p].Text, () =>
+                {
+                    MarkSpeaking();
+                    if (target is not null) _overlay.PointAt(target, captures[target.MonitorIndex]);
+                    foreach (var index in events) FireEvent(index);
+                }));
+            }
+        }
+        _log.Info($"Pointing: {targetCount} target(s), {marks.Count} mark(s) synced to the voice");
+
+        lock (_gate)
+        {
+            var remembered = (notesToShow is null ? spokenText : spokenText + "\n[NOTES]\n" + notesToShow + "\n[/NOTES]");
+            _history.Add(new ConversationTurn(transcript, ShortenedForHistory(remembered)));
+            if (_history.Count > MaximumHistoryExchanges) _history.RemoveRange(0, _history.Count - MaximumHistoryExchanges);
+        }
+
+        // 5. Speak.
+        if (spokenText.Trim().Length == 0)
+        {
+            // A tag-only answer: point and mark straight away instead of waiting for a voice.
+            foreach (var segment in segments) segment.OnStartedSpeaking?.Invoke();
+        }
+        else
+        {
+            var chunks = SpeechChunker.MakeChunks(segments);
+            await _speech.SpeakAsync(chunks, token).ConfigureAwait(false);
+        }
+        token.ThrowIfCancellationRequested();
+
+        // Marks stay a little while after the voice stops, long enough to look once more.
+        ClearMarksSoon();
+        if (notesToShow is not null) _notes.ShowNotes(notesToShow);
+
+        return new AskOutcome(spokenText, notesToShow, targetCount, marks.Count, librarySourceCount, decision.ModelId, answer.Usage, memoryChanged, dictionaryChanged);
+    }
+
+    /// <summary>A typed question in the study window: no screenshot, answered in markdown with numbered sources.</summary>
+    public async Task<StudyChatOutcome> StudyChatAsync(string typedQuestion, string? subjectScope, CancellationToken token = default)
+    {
+        var question = Prompts.PreparedTypedQuestion(typedQuestion) ?? throw new ArgumentException("Empty question", nameof(typedQuestion));
+        var studyMode = _settings.StudyMode;
+        var (sources, _) = await _library.FindSourcesAsync(question, subjectScope, 6, token).ConfigureAwait(false);
+        var section = StudyLibrary.PromptSection(sources, studyMode, isSpoken: false);
+        var subjectMemory = _library.SubjectMemoryFor(subjectScope, sources);
+        var writeRule = studyMode.MayWrite()
+            ? ""
+            : "\n- study mode is " + studyMode.Title().ToLowerInvariant() + ": explain and give hints; do not write finished notes, assignments or essays for them to hand in.";
+        var system = Prompts.StudyChatSystemPrompt + writeRule + MemoryRules.PromptSection(_memory.Load());
+        var decision = ModelRouter.ChooseModel(question, _settings.SelectedModel);
+        var answer = await _model.StreamAsync(new AnswerRequest
+        {
+            Model = decision.ModelId,
+            SystemPrompt = system,
+            UserPrompt = question,
+            SubjectMemoryText = subjectMemory,
+            DocumentText = section,
+            CachesDocumentText = false,
+        }, null, token).ConfigureAwait(false);
+        var cleaned = StudyLibrary.WithoutUnknownCitations(TimedTags.WithoutLeakedReasoning(answer.Text), sources.Count);
+        return new StudyChatOutcome(cleaned, sources, StudyLibrary.CitedSourceNumbers(cleaned, sources.Count), answer.Usage);
+    }
+
+    public static string ShortenedForHistory(string answer) =>
+        answer.Length <= MaximumHistoryAnswerCharacters ? answer : answer[..MaximumHistoryAnswerCharacters] + " ... (shortened)";
+
+    private ScreenBusynessMap? SafeBuild(ScreenCapture capture)
+    {
+        try { return _busynessMaps.Build(capture); }
+        catch (Exception error)
+        {
+            _log.Warn($"Busy-areas map failed: {error.GetType().Name}");
+            return null; // pointing falls back to the simple up-left placement
+        }
+    }
+
+    private static bool SameEntries(DictionaryRules.Entries a, DictionaryRules.Entries b) =>
+        a.Terms.SequenceEqual(b.Terms) && a.Corrections.SequenceEqual(b.Corrections);
+
+    private void ClearMarksNow()
+    {
+        lock (_gate)
+        {
+            _marksClear?.Cancel();
+            _marksClear = null;
+        }
+        _overlay.ClearMarks();
+    }
+
+    private void ClearMarksSoon()
+    {
+        CancellationTokenSource source;
+        lock (_gate)
+        {
+            _marksClear?.Cancel();
+            _marksClear = source = new CancellationTokenSource();
+        }
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _delay(MarksLingerAfterSpeech, source.Token).ConfigureAwait(false);
+                if (!source.IsCancellationRequested) _overlay.ClearMarks();
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+}

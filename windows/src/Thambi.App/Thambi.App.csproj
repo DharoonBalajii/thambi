@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The study window (WinUI 3, Windows App SDK 1.8). Builds only on Windows: the XAML compiler is
+       a Windows tool. Everything this project uses is in Thambi.Platform.Windows (ThambiHost),
+       which does build and compile-check on any OS. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(ThambiWindowsTarget)</TargetFramework>
+    <TargetPlatformMinVersion>$(ThambiWindowsMinVersion)</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>$(ThambiWindowsMinVersion)</SupportedOSPlatformVersion>
+    <RootNamespace>Thambi.App</RootNamespace>
+    <AssemblyName>Thambi</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Thambi.ico</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- XAML-generated code has not been compiled yet (no Windows machine was available when this
+         was written). Turn this back on once `dotnet build` is clean on Windows: WINDOWS-CHECKLIST.md. -->
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- `dotnet run -p:ThambiUnpackaged=true` runs without installing an MSIX (development). -->
+  <PropertyGroup Condition="'$(ThambiUnpackaged)' == 'true'">
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <DefineConstants>$(DefineConstants);THAMBI_UNPACKAGED</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\*.png;Assets\Thambi.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Thambi.Platform.Windows\Thambi.Platform.Windows.csproj" />
+  </ItemGroup>
+
+  <!-- Lets Visual Studio deploy and debug the single-project MSIX. -->
+  <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)' != 'true' and '$(EnableMsixTooling)' == 'true'">
+    <ProjectCapability Include="Msix" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)' != 'true' and '$(EnableMsixTooling)' == 'true'">
+    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
+  </PropertyGroup>
+</Project>

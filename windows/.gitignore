@@ -1,0 +1,16 @@
+# Build output
+bin/
+obj/
+artifacts/
+AppPackages/
+BundleArtifacts/
+*.user
+*.suo
+.vs/
+TestResults/
+
+# Keys never go into git. Put them in .env (see .env.example); Thambi imports them into
+# Windows Credential Manager on first launch and then deletes the file.
+.env
+*.env
+!.env.example

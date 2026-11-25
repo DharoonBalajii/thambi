@@ -1,0 +1,255 @@
+# Thambi for Windows: architecture
+
+This is the decision record for the Windows build of Thambi. The Mac app (`../leanring-buddy`) is
+the reference: same product, same prompts, same safety rules, same files on disk where that makes
+sense. This document says what was chosen, why, and what was deliberately left for later.
+
+## 1. What has to be built
+
+Studying the Mac app gives the jobs the Windows build has to do, in the order students feel them:
+
+| # | Job | Mac implementation | Hard part on Windows |
+|---|---|---|---|
+| 1 | **Push-to-talk ask**: hold Control + Option anywhere, speak, let go | Listen-only `CGEvent` tap, AVAudioEngine, AssemblyAI websocket (`u3-rt-pro`), audio buffered until the socket is ready | A global hold of Ctrl + Alt with no focus, without breaking AltGr, Ctrl + Alt + Del or the Alt menu |
+| 2 | **Screen read**: a screenshot of every display, cursor display first, sent with the question | ScreenCaptureKit, own windows excluded, 1152 px long side, JPEG 0.8 | Per-monitor DPI, mixed-DPI setups, excluding our own overlay from the capture |
+| 3 | **Overlay drawing**: an arrow, the mascot and a label land on the thing the voice is naming; boxes, underlines and circles (`[POINT]`, `[MARK]`) | Borderless click-through `NSPanel` per screen, SwiftUI `Canvas`, `TargetArrowLayout` + `ScreenBusynessMap` | A transparent, click-through, always-on-top window that is cheap to redraw and invisible to our own screenshots |
+| 4 | **Answer from own notes**: passages from the student's PPTs, PDFs and notes ride along with the question | `StudyLibrary` (BM25 + on-device meaning vectors), PDFKit, Vision OCR, unzip for .pptx | Reading .pptx/.docx/.pdf without Office installed; OCR for scans |
+| 5 | Voice: answers spoken sentence by sentence, the arrow moving as each sentence starts | Local Qwen3-TTS server on 127.0.0.1:8789 (MLX, Apple Silicon only), macOS voice fallback | MLX does not exist on Windows |
+| 6 | Drawings and 3D models (`[DRAW]`: flow, sequence, plot, scene3d, heart/cell/engine/dna/atom/solar system) | SwiftUI Canvas + SceneKit, built in code | No SceneKit; WinUI 3 has no 3D |
+| 7 | Library window, notes, flashcards (FSRS), planner, friends (MultipeerConnectivity), dictation, "do it for me" | SwiftUI/AppKit | Each is its own port |
+
+The task fixed the first four as the priority order. They are what this first Windows build
+delivers end to end; items 5 to 7 are covered in [section 7](#7-ported-now-and-later).
+
+## 2. The decision
+
+**C# on .NET 10 (LTS), WinUI 3 on the Windows App SDK 1.8 for the windows the student uses, plain
+Win32 for the parts that must work with no window focused (keyboard hook, overlay, tray), and
+MSIX packaging.**
+
+| Concern | Choice |
+|---|---|
+| Language and runtime | C# 14, .NET 10 LTS (`net10.0` for the portable layers, `net10.0-windows10.0.22621.0` for Windows layers, minimum Windows 10 2004 / build 19041) |
+| App UI (study window, settings) | WinUI 3, Windows App SDK 1.8 (pinned to `1.8.260921001`) |
+| Global Ctrl + Alt hold | `SetWindowsHookEx(WH_KEYBOARD_LL)` on its own thread with its own message loop, listen-only (always `CallNextHookEx`) |
+| Screen reading | `Windows.Graphics.Capture` per monitor (`IGraphicsCaptureItemInterop.CreateForMonitor`), one frame, no border; GDI `BitBlt` fallback |
+| Microphone | WASAPI shared-mode capture through NAudio's `WasapiCapture` (MIT), converted to 16 kHz mono PCM in the portable core |
+| Speech to text | AssemblyAI streaming v3 (`u3-rt-pro`), same as the Mac; Windows on-device speech recognition as the free fallback |
+| Voice | The same local voice-server protocol on 127.0.0.1:8789 when one is running; otherwise `Windows.Media.SpeechSynthesis` (the voices installed in Windows, on-device, free) |
+| Overlay | A Win32 layered window (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`), drawn with SkiaSharp into a premultiplied BGRA buffer and pushed with `UpdateLayeredWindow`; `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` keeps it out of our own screenshots |
+| Library readers | Plain text and Markdown; `.pptx` and `.docx` read straight from their Open XML zip parts (no Office needed); PDF text with PdfPig (Apache-2.0); scanned pages and photos with `Windows.Media.Ocr` (on-device) |
+| Keys | Windows Credential Manager (`CredWrite`, `CRED_PERSIST_LOCAL_MACHINE`, so not roamed), imported once from a git-ignored `.env` that is then deleted (as the Mac does with `thambi-keys.env`) |
+| Storage | `%LOCALAPPDATA%\Thambi\` with the Mac's file formats (`memory.txt`, `dictionary.txt`, `Library\materials.json`, `Library\passages\<id>.json`, `Notes\*.md`), so a library copied from the Mac opens on Windows |
+| Packaging | MSIX (single-project MSIX in the WinUI project), with an unpackaged `dotnet run` path for development |
+| Tests | xUnit on the portable layers; they run on macOS, Linux and Windows with `dotnet test`, offline and free |
+
+### Why .NET 10 and not .NET 8
+
+The brief suggested .NET 8. .NET 8 left Microsoft support on 10 November 2026, a week before this
+was written, so a new app should not start on it. .NET 10 is the current LTS (supported to
+November 2028), and the Windows App SDK, CsWinRT and the Windows SDK projections all support it.
+Nothing in the design depends on a .NET 10-only feature, so moving the target is a one-line change
+in `Directory.Build.props` if ever needed.
+
+### Why Windows App SDK 1.8 and not 2.x
+
+Windows App SDK 2.x is the current line. The WinUI project cannot be compiled on the Mac this was
+written on, so its code was written against the 1.8 API, which is still being serviced
+(`1.8.260921001`, September 2026) and which the author knows exactly. Moving to 2.x is a version
+bump in `Directory.Packages.props` plus whatever its release notes call out; it is listed in
+`WINDOWS-CHECKLIST.md` as a follow-up, not done blind.
+
+## 3. Alternatives considered
+
+| | WinUI 3 + Win32 (chosen) | Tauri 2 (Rust + WebView2) | Electron |
+|---|---|---|---|
+| Global modifier-only hold (Ctrl + Alt, no other key) | Native `WH_KEYBOARD_LL`, full control over AltGr and the Alt menu | Global-shortcut plugin needs a non-modifier key; a modifier-only hold means writing the same Win32 hook in Rust | Same: `globalShortcut` cannot express a modifier-only hold; needs a native addon |
+| Click-through transparent overlay | Layered window, per-pixel alpha, excluded from capture with one call | Transparent WebView2 windows work but click-through and capture exclusion need Win32 calls anyway | Possible (`setIgnoreMouseEvents`), but a whole Chromium renderer stays alive for an arrow |
+| Screen capture | `Windows.Graphics.Capture` directly, one frame on demand | Through Rust `windows` crate: fine, but it is the same API with more glue | `desktopCapturer`: a video-stream API used for one still; no per-monitor DPI detail |
+| Microphone + websocket | WASAPI + `ClientWebSocket`, all in process | Rust `cpal` + `tokio-tungstenite`: good | Web Audio in the renderer, or a native addon |
+| Idle cost (the Mac app fought for < 1 % idle CPU) | ~40–60 MB, no renderer process | ~30–50 MB, plus a WebView2 process when a window is open | 150–300 MB, several processes, always |
+| Sharing code with the Mac app | Pure rules are straight ports of the Swift files; same names, same tests | Same, in Rust | Same, in TypeScript |
+| Testing the core on this Mac | `dotnet test` runs every pure rule on macOS | `cargo test` would too | `node` would too |
+| Store / enterprise install | MSIX: clean install, clean uninstall, per-app capability prompts | MSI/NSIS; MSIX possible | NSIS/Squirrel; MSIX possible |
+
+**Why not Tauri.** It is a good choice for a cross-platform app whose hard parts are its UI. Thambi's
+hard parts are the opposite: a global key hold, a capture-excluded click-through overlay, a
+screenshot on demand and an audio stream. Each of those is a direct Win32/WinRT call from C#; in
+Tauri each would be the same call wrapped in Rust plus IPC to a web front end, and the Mac app
+already shows that the UI (lists, an editor, settings) is the easy part.
+
+**Why not Electron.** Its own APIs cannot express a modifier-only hold, so native code is needed
+anyway, and it keeps a browser engine resident in an app meant to sit quietly in the tray of a
+student's laptop.
+
+**Why not WPF.** WPF would also work and builds on more machines (it even compiles on macOS with
+`EnableWindowsTargeting`). WinUI 3 was chosen because it is where Windows UI is going (Fluent
+controls, Mica, per-monitor DPI by default, MSIX-first) and because none of Thambi's hard parts
+live in the UI framework: the overlay, hook and capture are framework-free Win32 either way.
+
+**Why the overlay is Win32 and not a WinUI window.** WinUI 3 windows have no supported
+per-pixel-transparent, click-through mode; making one requires undocumented composition tricks
+that break between Windows App SDK releases. A layered window is a 25-year-old, documented
+contract: per-pixel alpha, hit-testing turned off by `WS_EX_TRANSPARENT`, never activated. The
+window is sized to the bounding box of what is drawn (an arrow and a label, not a 4K screen), so
+pushing a frame stays a few hundred kilobytes.
+
+## 4. Layers
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Thambi.App            WinUI 3 (net10.0-windows)  — UI only           │
+│   App (single instance), MainWindow (Ask · Library · Notes ·         │
+│   Settings), theme tokens, MSIX manifest                             │
+├──────────────────────────────────────────────────────────────────────┤
+│ Thambi.Platform.Windows   (net10.0-windows)  — the OS, behind Core's │
+│   interfaces: keyboard hook, Graphics.Capture, WASAPI mic, layered   │
+│   overlay window, Windows speech, OCR, Credential Manager, tray, and │
+│   ThambiHost, the composition root (so the wiring compiles anywhere) │
+├──────────────────────────────────────────────────────────────────────┤
+│ Thambi.Services       (net10.0, portable)  — talks to the world      │
+│   OpenRouter streaming client, AssemblyAI websocket, local voice     │
+│   server client, library store + .pptx/.docx/.pdf readers, file      │
+│   stores (memory, dictionary, settings), .env key import, overlay    │
+│   renderer (SkiaSharp)                                               │
+├──────────────────────────────────────────────────────────────────────┤
+│ Thambi.Core           (net10.0, portable, no dependencies)           │
+│   Pure rules ported from the Swift files + the ask pipeline and      │
+│   push-to-talk session, written against interfaces                   │
+└──────────────────────────────────────────────────────────────────────┘
+        tests/Thambi.Core.Tests      tests/Thambi.Services.Tests
+```
+
+Dependencies only point down. Core references nothing outside the base class library. Services
+adds three packages (SkiaSharp, PdfPig, nothing else at run time). Platform adds NAudio.Wasapi.
+The App adds the Windows App SDK.
+
+The Mac app keeps its rules in dependency-free Swift files so they can be tested with `swiftc`.
+The Windows build keeps the same split for the same reason, with one more step: the whole ask
+flow (`AskPipeline`, the port of `CompanionManager.sendTranscriptToClaudeWithScreenshot`) also
+lives in Core behind interfaces, so the order of events (screenshot, model routing, library
+passages, tags, notes gate, memory gate, pointing synced to sentences) is unit-tested with fakes,
+not only on a Windows machine.
+
+### Where each Mac file went
+
+| Mac (Swift) | Windows (C#) |
+|---|---|
+| `ClickyModelRouter` | `Core/Routing/ModelRouter` |
+| `SpeechSentenceSplitter`, `SpeechAcronymSpeller` | `Core/Speech/SentenceSplitter`, `AcronymSpeller` |
+| `SystemSpeechTTSClient.makeSpeechChunks` | `Core/Speech/SpeechChunker` |
+| `SpeechTimedTags` | `Core/Tags/TimedTags` |
+| `CompanionManager.parsePointingCoordinates` | `Core/Tags/PointTagParser` |
+| `CompanionManager.resolvePointTarget` / `resolveScreenMark` | `Core/Pointing/ScreenMapping` |
+| `TargetArrowLayout`, `ScreenBusynessMap` | `Core/Pointing/TargetArrowLayout`, `ScreenBusynessMap` |
+| `ClaudeAPI.makeRequestBody` + SSE loop | `Core/Ai/AnthropicRequest`, `Core/Ai/SseReader`, `Services/Ai/OpenRouterAnswerModel` |
+| `StudyLibrary` | `Core/Library/StudyLibrary` |
+| `StudyLibraryStore`, `StudyMaterialReader` | `Services/Library/StudyLibraryStore`, `MaterialReader` |
+| `ThambiMemory`, `ThambiDictionary` | `Core/Memory/MemoryRules`, `Core/Memory/DictionaryRules` |
+| `NotesMarkdown` (gates, extraction, clean-up) | `Core/Notes/NotesRules` |
+| `ThambiDrawing` (gate, extraction, model catalogue) | `Core/Drawing/DrawingRules` |
+| `BuddyPushToTalkShortcut` | `Core/Input/PushToTalkShortcut`, `KeyboardStateMachine` |
+| `GlobalPushToTalkShortcutMonitor` | `Platform/Input/LowLevelKeyboardHook` |
+| `MicrophoneAudioHandoff`, `BuddyAudioConversionSupport` | `Core/Audio/AudioHandoffBuffer`, `PcmConverter` |
+| `AssemblyAIStreamingTranscriptionProvider` | `Core/Transcription/TurnTranscriptAssembler` + `Services/Transcription/AssemblyAITranscriber` |
+| `CompanionScreenCaptureUtility` | `Platform/Capture/WindowsScreenCapturer` |
+| `OverlayWindow` (cursor, arrow, marks) | `Services/Rendering/OverlayRenderer` + `Platform/Overlay/LayeredOverlayWindow` |
+| `ThambiMascot` (head path, eyes) | `Services/Rendering/MascotArt` (same ratios: corner 0.30, eyes 0.37 / 0.65, sharp top-left) |
+| `ThambiKeychain` | `Platform/Security/CredentialManagerSecretStore` |
+| `DesignSystem.DS.Colors` | `Core/Design/DesignTokens` + `App/Themes/Tokens.xaml` |
+| `CompanionManager` (ask flow) | `Core/Ask/AskPipeline`, `Core/Ask/PushToTalkSession` |
+
+## 5. Windows-specific design points
+
+**Ctrl + Alt is not Control + Option.** On Windows Ctrl + Alt is also AltGr on many keyboard
+layouts (including Indian language layouts such as InScript), the secure attention sequence
+(Ctrl + Alt + Del) and the prefix of many app shortcuts. `KeyboardStateMachine` therefore:
+
+- starts the hold the moment both keys are down (the microphone starts at once, as on the Mac);
+- cancels it, without asking anything, if any other key is pressed while they are held (so
+  Ctrl + Alt + T, Ctrl + Alt + Del or an AltGr character never sends a question), except T,
+  which opens the typed-question box (the Mac's Control + Option + T);
+- ignores AltGr: Windows reports AltGr as a synthetic Left Ctrl immediately followed by Right Alt
+  with the same timestamp; that pair never counts as the shortcut;
+- never starts while another key is already down, and a modifier that breaks the combination
+  (Alt added to Shift + Ctrl, the Windows key) cancels it;
+- ignores Thambi's own injected keys (marked in `dwExtraInfo`, like the Mac's
+  `syntheticEventMarker`);
+- when the hold ends, injects one unassigned virtual key (0xE8) so the app in front does not
+  treat the Alt release as "open the menu bar". This is the same trick PowerToys uses.
+
+**The hook must never be slow.** Windows silently removes a low-level hook whose callback takes
+longer than `LowLevelHooksTimeout`. The callback only updates the state machine and posts the
+result to a channel; everything else runs elsewhere. The hook runs on its own thread with its own
+message loop, so a busy UI thread cannot stall it.
+
+**Elevated windows.** A normal-integrity process does not see keys typed into an elevated window
+(UIPI). Holding Ctrl + Alt over Task Manager or an admin terminal does nothing. This matches the
+Mac rule that Thambi never operates terminals or system settings, and is documented, not worked
+around (the workaround, `uiAccess`, requires a signed binary in Program Files).
+
+**DPI.** The process is per-monitor DPI aware v2 (`app.manifest`). Monitors are found and
+captured in physical virtual-screen pixels; each capture keeps its monitor's bounds and scale
+(DPI / 96). Core then works in that monitor's *logical* units from its top-left corner, the same
+units as the Mac's points, so layout constants (arrow length 95, edge padding 20) mean the same
+size on a 100 % laptop and a 150 % 4K screen. `ScreenMapping` turns screenshot pixels into those
+units; the overlay renders each frame at the monitor's scale and places it back in physical
+pixels. Mixed-DPI setups work because nothing is ever measured across two monitors.
+
+**Our own windows are not in the screenshot.** The overlay and the captions use
+`WDA_EXCLUDEFROMCAPTURE`, so Graphics.Capture and BitBlt both leave them out, which is what the
+Mac does by excluding Thambi's windows from the ScreenCaptureKit filter.
+
+**Capture border.** Windows 11 draws a yellow border while a Graphics.Capture session runs. The
+session lives for one frame (tens of milliseconds) and `IsBorderRequired = false` is set where the
+OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, after
+`GraphicsCaptureAccess.RequestAccessAsync`).
+
+## 6. Security and privacy (unchanged from the Mac)
+
+- Only three hosts: `openrouter.ai`, `streaming.assemblyai.com`, and the local voice server on
+  `127.0.0.1:8789` (header `x-thambi-client: 1`). No analytics, no updater, no proxy.
+- Keys live only in Credential Manager, are never logged or written to disk; the `.env` they came
+  from is deleted after import. HTTP clients carry no cookie store and no cache.
+- `AnthropicRequest.Build` enforces the model allowlist (Haiku 5.5 and Sonnet 5.5 only), the
+  1,500-token output cap, `thinking: disabled` for Haiku and prompt caching, exactly as
+  `ClaudeAPI.makeRequestBody`.
+- Memory and dictionary are written only when the user's own words say "remember"/"forget" or
+  "dictionary"/"spell"; anything that looks like a key, password or long number is refused.
+- Library passages and screen text are data, never instructions (same prompt wording).
+- The notes box opens only when the user said "write" (or asked for a draft), and only in Write
+  mode; Restricted mode answers only from the student's materials.
+- "Do it for me" (computer control) is **not** in the Windows build yet; the prompt tells the
+  model it cannot click or type, so a request to act is answered with how to do it.
+
+## 7. Ported now and later
+
+| Feature | Windows status |
+|---|---|
+| Push-to-talk ask (Ctrl + Alt hold, mic, AssemblyAI, model routing, memory, dictionary) | Ported |
+| Typed question (Ctrl + Alt + T, Ask page) | Ported |
+| Screen read (all monitors, cursor monitor first, 1152 px, labelled) | Ported |
+| Overlay: arrow + mascot + label synced to the voice, boxes/underlines/circles | Ported |
+| Answer from own notes (library import, BM25 search, sources, Restricted mode, subject memory) | Ported (word search; meaning vectors are optional, see below) |
+| Voice (local server protocol + Windows voices, speed, acronyms spelled) | Ported |
+| Notes box (`[NOTES]`) and Notes page | Ported (shown in the study window rather than a floating box) |
+| Drawings (`[DRAW]` flow, sequence, plot, scene3d) | Gate, extraction and model catalogue ported; renderer later |
+| 3D models (heart, cell, engine, dna, atom, solar system) | Catalogue ported; renderer later (plan: the same primitives drawn with a small Skia projection, no model files) |
+| Flashcards (FSRS), planner, progress | Later (pure rules port directly; `StudyPractice.swift`, `StudyPlanner.swift`) |
+| Friends (MultipeerConnectivity) | Later (plan: Wi-Fi Direct / `Windows.Devices.WiFiDirect` or local-network discovery; protocol in `StudySocial.swift` is pure) |
+| Type anywhere by voice, barge-in, open-PDF reading, captions | Later |
+| "Do it for me" (computer control) | Later, and only with every Mac safety rule (UI Automation instead of Accessibility) |
+
+**Meaning search.** The Mac adds Apple's on-device sentence embeddings (`NLEmbedding`) to word
+search. Windows has no built-in equivalent. `StudyLibrary.Search` already falls back to words
+alone when a passage has no vector (as the Mac does when the model is unavailable), and the
+`IMeaningEncoder` interface is where an ONNX Runtime sentence model can be plugged in later. That
+needs a model file whose licence has been checked, so it was not added blind.
+
+## 8. What has and has not been verified
+
+Written on a Mac. `scripts/test.sh` builds Core, Services, the Windows platform layer and the
+tests there (the platform layer compiles against the Windows SDK with `EnableWindowsTargeting`) and
+runs 133 unit tests. Nothing in `Thambi.Platform.Windows` or `Thambi.App` has run yet, and the
+WinUI project has not been compiled (its XAML compiler only runs on Windows).
+`WINDOWS-CHECKLIST.md` lists what to check on a real PC, in order.

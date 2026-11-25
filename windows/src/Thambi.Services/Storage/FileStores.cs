@@ -1,0 +1,146 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Thambi.Core;
+using Thambi.Core.Input;
+using Thambi.Core.Library;
+using Thambi.Core.Routing;
+
+namespace Thambi.Services.Storage;
+
+/// <summary>
+/// memory.txt and dictionary.txt: plain text the student can open and edit. Written atomically
+/// (temp file then replace) so a crash never leaves half a file. %LOCALAPPDATA% is readable by
+/// this Windows user only, which is the Windows counterpart of the Mac's 0600.
+/// </summary>
+public sealed class FileTextStore(string path, string header) : ITextFileStore
+{
+    public string Path { get; } = path;
+
+    public string Load()
+    {
+        try { return File.Exists(Path) ? File.ReadAllText(Path, Encoding.UTF8) : ""; }
+        catch (IOException) { return ""; }
+        catch (UnauthorizedAccessException) { return ""; }
+    }
+
+    public void Save(string contents)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
+        var temporary = Path + ".tmp";
+        File.WriteAllText(temporary, contents, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        File.Move(temporary, Path, overwrite: true);
+    }
+
+    /// <summary>Creates the file with its explanatory header if missing, so "Edit" has something to open.</summary>
+    public void CreateIfMissing()
+    {
+        if (!File.Exists(Path)) Save(header + "\n");
+    }
+}
+
+/// <summary>Everything in Settings, saved as settings.json.</summary>
+public sealed record ThambiSettings
+{
+    public StudyMode StudyMode { get; init; } = StudyMode.Write;
+    public string SelectedModel { get; init; } = ModelRouter.AutoModeIdentifier;
+    public PushToTalkShortcutOption Shortcut { get; init; } = PushToTalkShortcut.Default;
+    /// <summary>0.5x to 1.5x, applied at playback.</summary>
+    public double VoiceSpeed { get; init; } = 1.0;
+    public bool CaptionsEnabled { get; init; }
+    /// <summary>The buddy next to the mouse pointer. Off still shows it while it points at something.</summary>
+    public bool ShowBuddy { get; init; } = true;
+    /// <summary>Turn spoken questions into text on this PC (free) instead of AssemblyAI (billed by the minute, more accurate).</summary>
+    public bool QuestionSpeechOnDevice { get; init; }
+    /// <summary>Subjects whose whole text rides along with every question about them (cached for an hour).</summary>
+    public IReadOnlyList<string> MemorySubjects { get; init; } = [];
+
+    public ThambiSettings Normalized() => this with
+    {
+        VoiceSpeed = Math.Clamp(double.IsFinite(VoiceSpeed) ? VoiceSpeed : 1.0, 0.5, 1.5),
+        SelectedModel = SelectedModel is ModelRouter.AutoModeIdentifier or ModelRouter.HaikuModelId or ModelRouter.SonnetModelId ? SelectedModel : ModelRouter.AutoModeIdentifier,
+        Shortcut = Enum.IsDefined(Shortcut) ? Shortcut : PushToTalkShortcut.Default,
+        StudyMode = Enum.IsDefined(StudyMode) ? StudyMode : StudyMode.Write,
+    };
+}
+
+/// <summary>Reads and writes settings.json; also the live <see cref="IAskSettings"/> the ask flow reads.</summary>
+public sealed class SettingsStore : IAskSettings
+{
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    private readonly string _path;
+    private readonly object _gate = new();
+    private ThambiSettings _current;
+
+    public SettingsStore(string path)
+    {
+        _path = path;
+        _current = Load(path);
+    }
+
+    public event Action<ThambiSettings>? Changed;
+
+    public ThambiSettings Current { get { lock (_gate) return _current; } }
+    public StudyMode StudyMode => Current.StudyMode;
+    public string SelectedModel => Current.SelectedModel;
+    public PushToTalkShortcutOption Shortcut => Current.Shortcut;
+
+    public void Update(Func<ThambiSettings, ThambiSettings> change)
+    {
+        ThambiSettings updated;
+        lock (_gate)
+        {
+            updated = change(_current).Normalized();
+            _current = updated;
+            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+            var temporary = _path + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(updated, Json));
+            File.Move(temporary, _path, overwrite: true);
+        }
+        Changed?.Invoke(updated);
+    }
+
+    private static ThambiSettings Load(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return new ThambiSettings();
+            return (JsonSerializer.Deserialize<ThambiSettings>(File.ReadAllText(path), Json) ?? new ThambiSettings()).Normalized();
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return new ThambiSettings(); // a broken settings file never stops Thambi from starting
+        }
+    }
+}
+
+/// <summary>Appends short lines to thambi.log (counts and labels only; see <see cref="IThambiLog"/>). Kept under 1 MB.</summary>
+public sealed class FileLog(string path) : IThambiLog
+{
+    private const long MaximumBytes = 1_000_000;
+    private readonly object _gate = new();
+
+    public void Info(string message) => Write("info", message);
+    public void Warn(string message) => Write("warn", message);
+
+    private void Write(string level, string message)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if (File.Exists(path) && new FileInfo(path).Length > MaximumBytes) File.Move(path, path + ".old", overwrite: true);
+                File.AppendAllText(path, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss} {level} {message}{Environment.NewLine}");
+            }
+            catch (IOException) { /* logging never breaks the app */ }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+}

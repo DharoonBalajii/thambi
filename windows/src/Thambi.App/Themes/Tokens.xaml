@@ -1,0 +1,63 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The Mac's DS.Colors (Core/Design/DesignTokens.cs). Amber means the person: the one primary
+         button, the current choice. Cool blue means Thambi: the mascot and its live status. Green and
+         red are for status only. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+            <Color x:Key="ThambiAccentColor">#C2410C</Color>
+            <Color x:Key="ThambiCoolColor">#4F46E5</Color>
+            <Color x:Key="ThambiSuccessColor">#15803D</Color>
+            <Color x:Key="ThambiDangerColor">#B91C1C</Color>
+            <SolidColorBrush x:Key="ThambiAccentBrush" Color="{StaticResource ThambiAccentColor}" />
+            <SolidColorBrush x:Key="ThambiCoolBrush" Color="{StaticResource ThambiCoolColor}" />
+            <SolidColorBrush x:Key="ThambiSuccessBrush" Color="{StaticResource ThambiSuccessColor}" />
+            <SolidColorBrush x:Key="ThambiDangerBrush" Color="{StaticResource ThambiDangerColor}" />
+            <SolidColorBrush x:Key="ThambiOnAccentBrush" Color="#FFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+            <Color x:Key="ThambiAccentColor">#FB923C</Color>
+            <Color x:Key="ThambiCoolColor">#A5B4FC</Color>
+            <Color x:Key="ThambiSuccessColor">#4ADE80</Color>
+            <Color x:Key="ThambiDangerColor">#F87171</Color>
+            <SolidColorBrush x:Key="ThambiAccentBrush" Color="{StaticResource ThambiAccentColor}" />
+            <SolidColorBrush x:Key="ThambiCoolBrush" Color="{StaticResource ThambiCoolColor}" />
+            <SolidColorBrush x:Key="ThambiSuccessBrush" Color="{StaticResource ThambiSuccessColor}" />
+            <SolidColorBrush x:Key="ThambiDangerBrush" Color="{StaticResource ThambiDangerColor}" />
+            <SolidColorBrush x:Key="ThambiOnAccentBrush" Color="#1C1917" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="ThambiAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="ThambiCoolBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+            <SolidColorBrush x:Key="ThambiSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ThambiDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="ThambiOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <!-- Measured values (keys saved, counts, speed) use the monospaced face; labels never do. -->
+    <FontFamily x:Key="ThambiMonoFont">Cascadia Mono, Consolas</FontFamily>
+
+    <!-- The one primary (amber) button on a page. -->
+    <Style x:Key="ThambiPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource ThambiAccentBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource ThambiOnAccentBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="16,7" />
+        <Setter Property="CornerRadius" Value="6" />
+    </Style>
+
+    <Style x:Key="ThambiPageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
+        <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+
+    <Style x:Key="ThambiSectionTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+        <Setter Property="Margin" Value="0,20,0,6" />
+    </Style>
+
+    <Style x:Key="ThambiHintStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+</ResourceDictionary>
