@@ -75,6 +75,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         }
         _ = StudySocialStore.shared
         StudyReminder.shared.reschedule()
+        StudySkillStore.shared.startRoutines()
         showMainWindow()
         #if DEBUG
         MainWindowDebug.runIfAsked(mainWindowController)

@@ -62,6 +62,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         case "friends": return .friends
         case "admin": return .admin
         case "plan": return .plan
+        case "skills": return .skills
         case "ask": return .ask
         default: return .today
         }
@@ -86,9 +87,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 // MARK: - Root
 
 enum MainWindowPage: Hashable {
-    case today, ask, library, notes, practice, plan, friends, admin
+    case today, ask, library, notes, practice, plan, skills, friends, admin
 
-    static let ordered: [MainWindowPage] = [.today, .ask, .library, .notes, .practice, .plan, .friends, .admin]
+    static let ordered: [MainWindowPage] = [.today, .ask, .library, .notes, .practice, .plan, .skills, .friends, .admin]
 
     var title: String {
         switch self {
@@ -98,6 +99,7 @@ enum MainWindowPage: Hashable {
         case .notes: return "Notes"
         case .practice: return "Practice"
         case .plan: return "Plan"
+        case .skills: return "Skills"
         case .friends: return "Friends"
         case .admin: return "Admin"
         }
@@ -111,6 +113,7 @@ enum MainWindowPage: Hashable {
         case .notes: return "note.text"
         case .practice: return "rectangle.on.rectangle.angled"
         case .plan: return "calendar"
+        case .skills: return "slash.circle"
         case .friends: return "person.2"
         case .admin: return "chart.bar"
         }
@@ -123,6 +126,7 @@ struct MainWindowView: View {
     @ObservedObject private var practice = StudyPracticeStore.shared
     @ObservedObject private var planner = StudyPlanStore.shared
     @ObservedObject private var insights = StudyInsightsStore.shared
+    @ObservedObject private var skills = StudySkillStore.shared
     @ObservedObject private var social = StudySocialStore.shared
     @ObservedObject private var progress = StudyProgressStore.shared
     @ObservedObject private var focusTimer = StudyFocusTimer.shared
@@ -147,6 +151,7 @@ struct MainWindowView: View {
                 case .notes: NotesPage(library: library, chat: chat)
                 case .practice: PracticePage(practice: practice, library: library, chat: chat, progress: progress)
                 case .plan: PlanPage(planner: planner, library: library, chat: chat)
+                case .skills: SkillsPage(store: skills, library: library, chat: chat, page: $page)
                 case .friends: FriendsPage(social: social, library: library, practice: practice)
                 case .admin: AdminPage(library: library, chat: chat)
                 }
@@ -167,7 +172,7 @@ struct MainWindowView: View {
         }
         .ignoresSafeArea(.container, edges: .top)
         .sheet(item: $paletteSource) { source in SourcePageSheet(source: source, library: library) { paletteSource = nil } }
-        .onAppear { practice.loadIfNeeded() }
+        .onAppear { practice.loadIfNeeded(); skills.loadIfNeeded() }
         .sheet(isPresented: $needsConsent) { ConsentSheet { needsConsent = false } }
         .sheet(item: $legalDocument) { document in LegalDocumentSheet(document: document) { legalDocument = nil } }
         .onReceive(NotificationCenter.default.publisher(for: .thambiShowLegalDocument)) { note in
@@ -232,6 +237,12 @@ struct MainWindowView: View {
         add(.actions, "person.wave.2", "Explain a topic back", keywords: "teach") { insights.startTeachBack(topic: "", subject: chat.subjectScope); page = .practice }
         add(.actions, "timer", "Focus for 25 minutes", keywords: "pomodoro timer") { focusTimer.start(minutes: 25, subject: chat.subjectScope) }
         for subject in library.subjects where subject != StudyLibraryStore.notesSubject { add(.actions, "folder", "Ask in \(subject)", keywords: subject) { chat.subjectScope = subject; page = .ask } }
+        for skill in skills.skills {
+            add(.actions, "slash.circle", skill.name, "Skill", keywords: "skill prompt", id: skill.id.uuidString) {
+                chat.suggestedQuestion = skill.needsTopic ? "/\(skill.name) " : skill.filled(topic: nil, subject: chat.subjectScope)
+                page = .ask
+            }
+        }
         for material in library.materials {
             if material.kind == .note {
                 add(.notes, "note.text", material.title) { library.noteToOpen = material.id; page = .notes }
@@ -327,6 +338,7 @@ private struct MainSidebar: View {
                 SidebarRow(title: "Notes", systemImage: "note.text", count: library.notes.count, isSelected: page == .notes) { page = .notes }
                 SidebarRow(title: "Practice", systemImage: "rectangle.on.rectangle.angled", count: practice.dueCards(subject: nil).count, isSelected: page == .practice) { page = .practice }
                 SidebarRow(title: "Plan", systemImage: "calendar", isSelected: page == .plan) { page = .plan }
+                SidebarRow(title: "Skills", systemImage: "slash.circle", isSelected: page == .skills) { page = .skills }
                 SidebarRow(title: "Friends", systemImage: "person.2", count: social.totalUnread, isSelected: page == .friends) { page = .friends }
                 SidebarRow(title: "Admin", systemImage: "chart.bar.xaxis", isSelected: page == .admin) { page = .admin }
             }
@@ -562,6 +574,7 @@ private struct AskPage: View {
     let onAdd: () -> Void
 
     @ObservedObject private var conversations = StudyConversationStore.shared
+    @ObservedObject private var skills = StudySkillStore.shared
     @ObservedObject private var localAnswers = LocalAnswers.shared
     @ObservedObject private var network = ThambiNetwork.shared
     @State private var showsHistory = false
@@ -618,9 +631,9 @@ private struct AskPage: View {
             isComposerFocused = true
             conversations.loadIfNeeded()
             Task { await localAnswers.refresh() }
-            if question.isEmpty, let suggested = chat.suggestedQuestion { question = suggested }
-            chat.suggestedQuestion = nil
+            takeSuggestion()
         }
+        .onChange(of: chat.suggestedQuestion) { takeSuggestion() }
     }
 
     private var subtitle: String {
@@ -653,8 +666,42 @@ private struct AskPage: View {
         .padding(.horizontal, 28)
     }
 
+    /// A skill or the guided start puts its words in the question box.
+    private func takeSuggestion() {
+        guard let suggested = chat.suggestedQuestion else { return }
+        if question.isEmpty || question.hasPrefix("/") { question = suggested }
+        chat.suggestedQuestion = nil
+    }
+
+    /// Skills that fit what is typed after "/".
+    private var skillMatches: [StudySkill] { StudySkill.matches(typed: question, in: skills.skills) ?? [] }
+
+    private var skillList: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(skillMatches.prefix(7)) { skill in
+                Button {
+                    if let topic = skill.topic(inTyped: question) { question = "/\(skill.name) \(topic)"; send() }
+                    else if skill.needsTopic { question = "/\(skill.name) "; isComposerFocused = true }
+                    else { question = "/\(skill.name)"; send() }
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(skill.name).font(DS.font(13, .medium)).foregroundColor(DS.Colors.textPrimary)
+                        Text(skill.needsTopic ? "then type a topic" : skill.prompt).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10).frame(height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).pointerCursor().accessibilityLabel("Skill: \(skill.name)")
+            }
+        }
+        .padding(5)
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.surface1))
+        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).strokeBorder(DS.Colors.borderStrong, lineWidth: 1))
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !skillMatches.isEmpty { skillList }
             HStack(alignment: .bottom, spacing: 8) {
                 TextField(chat.mode == .restricted ? "Ask about your materials" : "Ask a question", text: $question, axis: .vertical)
                     .textFieldStyle(.plain)
@@ -763,6 +810,14 @@ private struct AskPage: View {
     private func send() {
         let text = question
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !chat.isAnswering else { return }
+        // "/quiz me osmosis": the skill's words are what is asked.
+        if text.hasPrefix("/"), let skill = skillMatches.first(where: { $0.topic(inTyped: text) != nil || text.dropFirst().trimmingCharacters(in: .whitespaces).lowercased() == $0.name.lowercased() }) {
+            question = ""
+            chat.ask(skill.filled(topic: skill.topic(inTyped: text), subject: chat.subjectScope))
+            return
+        }
+        // Return picks the only skill that fits.
+        if text.hasPrefix("/"), skillMatches.count == 1 { question = "/\(skillMatches[0].name) "; return }
         question = ""
         chat.ask(text)
     }

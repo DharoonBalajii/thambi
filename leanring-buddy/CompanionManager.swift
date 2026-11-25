@@ -218,6 +218,13 @@ final class CompanionManager: ObservableObject {
     }
 
     /// Language for typing by voice ("en-IN"); empty follows the Mac's language.
+    @Published private(set) var dictationCleanup: DictationCleanupMode = ThambiSettings.dictationCleanup
+
+    func setDictationCleanup(_ mode: DictationCleanupMode) {
+        ThambiSettings.dictationCleanup = mode
+        dictationCleanup = mode
+    }
+
     @Published private(set) var dictationLanguageIdentifier: String = ThambiSettings.dictationLanguageIdentifier
 
     func setDictationLanguageIdentifier(_ localeIdentifier: String) {
@@ -1070,6 +1077,7 @@ final class CompanionManager: ObservableObject {
         isTypingByVoice = false
         guard let textToType = DictationText.prepared(transcript, dictionaryFileContents: ThambiDictionary.load()) else { return }
         Task {
+            let textToType = await tidied(textToType)
             let didType = await DictationTextInserter.type(textToType)
             let wordCount = textToType.split(whereSeparator: \.isWhitespace).count
             // The words themselves are never logged.
@@ -1078,6 +1086,26 @@ final class CompanionManager: ObservableObject {
                 ? "Typed \(wordCount) word\(wordCount == 1 ? "" : "s")"
                 : (DictationTextInserter.isFocusedElementSecure ? "Didn't type: that is a password field" : "Couldn't type there")
         }
+    }
+
+    /// The dictated words at the tidying level you chose. Never holds them back for long: when the
+    /// AI is slow, unreachable or changes what you said, your own words are typed.
+    private func tidied(_ text: String) async -> String {
+        guard dictationCleanup != .off else { return text }
+        let simple = DictationCleanup.simple(text)
+        guard dictationCleanup == .ai, DictationCleanup.wantsAI(simple) else { return simple.isEmpty ? text : simple }
+        dictationStatusText = "Tidying…"
+        let request = Task { @MainActor in
+            try await StudyAI.complete(system: DictationCleanup.systemPrompt, document: nil, prompt: DictationCleanup.prompt(simple),
+                                       maximumOutputTokens: min(1_200, 60 + simple.count / 2)).text
+        }
+        let timer = Task {
+            try? await Task.sleep(nanoseconds: UInt64(DictationCleanup.longestWaitSeconds * 1_000_000_000))
+            request.cancel()
+        }
+        defer { timer.cancel() }
+        guard let reply = try? await request.value else { return simple }
+        return DictationCleanup.accepted(reply, for: simple) ?? simple
     }
 
     // MARK: - Stop, and typed questions

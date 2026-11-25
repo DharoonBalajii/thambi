@@ -108,6 +108,14 @@ enum ThambiSettings {
         set { UserDefaults.standard.set(newValue, forKey: dictationLanguageKey) }
     }
 
+    private static let dictationCleanupKey = "dictationCleanup"
+
+    /// How much what you dictate is tidied before it is typed. Off unless you choose otherwise.
+    static var dictationCleanup: DictationCleanupMode {
+        get { UserDefaults.standard.string(forKey: dictationCleanupKey).flatMap(DictationCleanupMode.init(rawValue:)) ?? .off }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: dictationCleanupKey) }
+    }
+
     // MARK: - Computer control
 
     private static let computerControlKey = "computerControlEnabled"

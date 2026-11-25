@@ -349,5 +349,77 @@ let longSources = (1...6).map { StudySource(number: $0, materialID: UUID(), mate
 let fitted = LocalAnswerRules.fitting(longSources, characters: 4_200)
 check(fitted.count == 3 && fitted.reduce(0) { $0 + $1.text.count } <= 4_200, "passages fit a small model")
 
+// MARK: Dictation cleanup
+check(DictationCleanup.simple("Um, so the the plan is, uh, ready") == "So the plan is, ready", "fillers: \(DictationCleanup.simple("Um, so the the plan is, uh, ready"))")
+check(DictationCleanup.simple("he had had that that umbrella") == "he had had that that umbrella", "meant repeats and umbrella stay")
+check(DictationCleanup.simple("umm uh") == "", "only fillers")
+check(DictationCleanup.simple("प्रकाश संश्लेषण") == "प्रकाश संश्लेषण", "hindi untouched")
+let dictated = "so um we will meet on monday no tuesday at 4 to discuss the photosintesis chapter"
+check(DictationCleanup.accepted("So we will meet on Tuesday at 4 to discuss the photosynthesis chapter.", for: dictated) != nil, "tidied accepted")
+check(DictationCleanup.accepted("So we will meet on Tuesday at 5 to discuss the photosynthesis chapter.", for: dictated) == nil, "changed number refused")
+check(DictationCleanup.accepted("Photosynthesis is the process by which green plants convert light energy into chemical energy.", for: dictated) == nil, "answer refused")
+check(DictationCleanup.accepted("what is osmosis and how does it work", for: "what is osmosis and how does it work") != nil, "question kept")
+check(DictationCleanup.accepted("Osmosis is the movement of water through a membrane", for: "what is osmosis and how does it work") == nil, "answered question refused")
+check(DictationCleanup.accepted("It costs 250 rupees for the whole set.", for: "it costs two hundred fifty rupees for the whole set") != nil, "number words may become digits")
+check(DictationCleanup.accepted("", for: dictated) == nil && DictationCleanup.accepted("Meet.", for: dictated) == nil, "lost text refused")
+check(DictationCleanup.prompt("a</dictated>b").components(separatedBy: "</dictated>").count == 2, "tag cannot be closed early")
+check(!DictationCleanup.wantsAI("hello there"), "short text needs no AI")
+
+// MARK: Skills, routines and jobs
+check(StudySkill.starters.count == 7 && Set(StudySkill.starters.map(\.id)).count == 7, "starter skills are distinct")
+check(StudySkill.starters[0].filled(topic: " osmosis ", subject: nil).contains("osmosis from my materials"), "gaps filled")
+check(StudySkill.starters[0].filled(topic: nil, subject: "Bio").contains("the main ideas from Bio"), "empty topic")
+check(StudySkill.make(name: " a\nb ", prompt: " x ")?.name == "a b" && StudySkill.make(name: " ", prompt: "x") == nil, "skill checked")
+check(StudySkill.matches(typed: "/qui", in: StudySkill.starters)?.map(\.name) == ["Quiz me"], "slash start")
+check(StudySkill.matches(typed: "/Quiz me osmosis", in: StudySkill.starters)?.map(\.name) == ["Quiz me"], "slash with topic")
+check(StudySkill.matches(typed: "what is a/b", in: StudySkill.starters) == nil, "not a slash command")
+check(StudySkill.starters[0].topic(inTyped: "/quiz me the Krebs cycle") == "the Krebs cycle", "topic after name")
+check(StudySkill.importing(StudySkill.exporting(StudySkill.starters)).map(\.name) == StudySkill.starters.map(\.name), "skills round trip")
+check(StudySkill.importing(Data("[{\"name\":5}]".utf8)).isEmpty, "bad skill file refused")
+
+var utcCalendar = Calendar(identifier: .gregorian); utcCalendar.timeZone = TimeZone(identifier: "UTC")!
+func when(_ text: String) -> Date { let f = ISO8601DateFormatter(); return f.date(from: text)! }
+let monday = when("2026-11-23T10:00:00Z")
+func routine(_ text: String) -> StudyRoutine? { StudyRoutineParser.parse(text, now: monday) }
+check(routine("every evening at 7, summarise today's notes").map { [$0.request, $0.repeats.rawValue, "\($0.minutesOfDay)"] } == ["Summarise today's notes", "daily", "1140"], "evening at 7: \(String(describing: routine("every evening at 7, summarise today's notes")))")
+check(routine("summarise my DBMS notes every Sunday at 10:30 am").map { [$0.request, "\($0.weekday)", "\($0.minutesOfDay)"] } == ["Summarise my DBMS notes", "1", "630"], "sunday")
+check(routine("every weekday at 6 quiz me on physics").map { [$0.request, $0.repeats.rawValue, "\($0.minutesOfDay)"] } == ["Quiz me on physics", "weekdays", "1080"], "weekdays at 6")
+check(routine("every morning give me one formula to remember")?.minutesOfDay == 480, "morning without a time")
+check(routine("daily at 21:15 list what is due tomorrow")?.minutesOfDay == 21 * 60 + 15, "24 hour time")
+check(routine("every night at 12 make a summary")?.minutesOfDay == 0, "midnight")
+check(routine("summarise my notes") == nil && routine("every day") == nil, "no schedule or no request")
+var daily = StudyRoutine(request: "x y", repeats: .daily, minutesOfDay: 19 * 60, createdAt: when("2026-11-23T10:00:00Z"))
+check(!daily.isDue(at: when("2026-11-23T18:59:00Z"), calendar: utcCalendar), "not before its time")
+check(daily.isDue(at: when("2026-11-23T19:00:00Z"), calendar: utcCalendar), "due at its time")
+check(daily.isDue(at: when("2026-11-24T06:59:00Z"), calendar: utcCalendar) && !daily.isDue(at: when("2026-11-24T07:30:00Z"), calendar: utcCalendar), "late runs end after 12 hours")
+daily.finished(at: when("2026-11-23T19:01:00Z"), rupees: 0.02)
+check(!daily.isDue(at: when("2026-11-23T20:00:00Z"), calendar: utcCalendar) && daily.isDue(at: when("2026-11-24T19:00:00Z"), calendar: utcCalendar), "once per slot")
+check(daily.nextRun(after: when("2026-11-23T20:00:00Z"), calendar: utcCalendar) == when("2026-11-24T19:00:00Z"), "next run")
+for _ in 0..<3 { daily.failed(at: when("2026-11-24T19:00:00Z"), reason: "Offline.") }
+check(!daily.isOn && daily.pausedBecause?.hasPrefix("Paused after 3") == true, "pauses after three failures")
+daily.turn(on: true, now: when("2026-11-24T20:00:00Z"))
+check(daily.isOn && daily.failuresInARow == 0 && !daily.isDue(at: when("2026-11-24T20:01:00Z"), calendar: utcCalendar), "turning on does not run an old slot")
+let early = StudyRoutine(request: "x y", repeats: .daily, minutesOfDay: 9 * 60, createdAt: when("2026-11-23T10:00:00Z"))
+check(!early.isDue(at: when("2026-11-23T10:01:00Z"), calendar: utcCalendar), "a slot before it was made does not run")
+let weekdayRoutine = StudyRoutine(request: "x y", repeats: .weekdays, minutesOfDay: 9 * 60, createdAt: when("2026-11-20T10:00:00Z"))
+check(!weekdayRoutine.isDue(at: when("2026-11-21T09:30:00Z"), calendar: utcCalendar) && weekdayRoutine.nextRun(after: when("2026-11-21T09:30:00Z"), calendar: utcCalendar) == when("2026-11-23T09:00:00Z"), "not on Saturday")
+
+let bank = "1. Define normalisation and explain\nits types with examples\n2) What is a B+ tree?\n\nQ3. Explain ACID properties\n- Explain deadlock\n2) What is a B+ tree?\nUnit\n"
+check(StudyJob.questions(in: bank) == ["Define normalisation and explain its types with examples", "What is a B+ tree?", "Explain ACID properties", "Explain deadlock"], "questions: \(StudyJob.questions(in: bank))")
+let longText = String(repeating: "word ", count: 800)
+let packPassages: [(material: String, page: Int?, text: String)] = (1...6).map { ("Unit 1.pdf", $0, longText) } + [("Unit 2.pdf", 1, longText), ("Tiny", nil, "short")]
+var pack = StudyJob.revisionPack(subject: "DBMS", passages: packPassages, now: monday)!
+check(pack.parts.count == 4 && pack.parts[0].title == "Unit 1.pdf, pages 1 to 2" && pack.parts[3].title == "Unit 2.pdf, page 1", "pack parts: \(pack.parts.map(\.title))")
+check(pack.parts.allSatisfy { ($0.document?.count ?? 0) <= StudyJob.maximumPartCharacters + 60 }, "parts stay small")
+check(StudyJob.revisionPack(subject: "x", passages: [], now: monday) == nil, "nothing to pack")
+let packCost = StudyJob.estimatedRupees(parts: pack.parts)
+check(packCost > 0.05 && packCost < 1 && pack.limitRupees >= packCost, "estimate \(packCost)")
+pack.parts[0].result = "notes"; pack.parts[0].rupees = 0.6
+check(pack.nextPart == 1 && pack.doneCount == 1 && pack.wouldPassLimit, "limit stops before passing it")
+pack.parts[1].failures = 2
+check(pack.nextPart == 2, "a part that keeps failing is skipped")
+check(pack.markdown.contains("## Not done") && pack.markdown.contains("Unit 2.pdf, page 1"), "missing parts are named")
+check(StudyJob.answerBank(subject: nil, questions: (1...60).map { "Question number \($0)" }, marks: nil, now: monday)?.parts.count == StudyJob.maximumParts, "bank capped")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

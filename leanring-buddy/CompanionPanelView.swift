@@ -62,6 +62,7 @@ struct CompanionPanelView: View {
                     questionSpeechRow
                     dictationShortcutRow
                     dictationLanguageRow
+                    dictationCleanupRow
                     microphoneRow
                     dictionaryRow
                 }
@@ -609,6 +610,16 @@ struct CompanionPanelView: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+        }
+    }
+
+    private var dictationCleanupRow: some View {
+        settingRow("Tidy up", help: "Simple removes um, uh and doubled words on this Mac, free. AI also fixes punctuation and false starts: the text is sent to the AI, about ₹0.01 a paragraph.") {
+            segmentedChoice(
+                DictationCleanupMode.allCases.map { ($0.menuTitle, $0) },
+                selection: companionManager.dictationCleanup,
+                onSelect: { companionManager.setDictationCleanup($0) }
+            )
         }
     }
 

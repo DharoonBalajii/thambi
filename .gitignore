@@ -10,3 +10,6 @@ thambi-keys.env
 
 # Launch video project (kept locally)
 launch-video/
+
+# Test coverage leftovers
+*.profraw

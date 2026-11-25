@@ -35,6 +35,13 @@ enum MainWindowDebug {
             insights.record(subject: StudySample.subject, question: question, expected: "The expected idea, in one sentence.", studentAnswer: "A short answer",
                             verdict: verdict, materialTitle: material?.title, sourceLabel: "page 1", wasSure: verdict == .wrong)
         }
+        let skills = StudySkillStore.shared
+        if let routine = StudyRoutineParser.parse("every evening at 7, summarise today's notes", now: Date().addingTimeInterval(-60)) { skills.addRoutine(routine) }
+        if let routine = StudyRoutineParser.parse("every Sunday at 10 am quiz me on the week", now: Date()) { skills.addRoutine(routine); skills.setRoutine(routine.id, on: false) }
+        if UserDefaults.standard.bool(forKey: "ThambiDebugJob"), let job = skills.prepareRevisionPack(subject: StudySample.subject) {
+            skills.addJob(job)
+            while skills.runningJob != nil { try? await Task.sleep(nanoseconds: 300_000_000) }
+        }
         if UserDefaults.standard.bool(forKey: "ThambiDebugTeachBack") {
             insights.startTeachBack(topic: "Deadlock", subject: StudySample.subject)
             insights.teachBack?.review = TeachBackReview(gotRight: ["A set of processes each waiting on another."], missing: ["Hold and wait, one of the four conditions."],
