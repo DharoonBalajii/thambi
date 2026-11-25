@@ -16,14 +16,24 @@ public static class DesignTokens
     public static readonly ThemedColor BorderSubtle = new("#E3E5F0", "#2A2C48");
     public static readonly ThemedColor TextPrimary = new("#14152B", "#EEEFFB");
     public static readonly ThemedColor TextSecondary = new("#474A63", "#BBBDD8");
+    public static readonly ThemedColor TextTertiary = new("#5D6079", "#9396B6");
+    public static readonly ThemedColor BorderStrong = new("#C6C9DC", "#474A73");
 
     /// <summary>Amber: the person.</summary>
     public static readonly ThemedColor Accent = new("#C2410C", "#FB923C");
+    public static readonly ThemedColor AccentText = new("#AF3A0B", "#FB923C");
+    public static readonly ThemedColor AccentSubtle = new("#FFEDD9", "#3A1F0C");
 
     /// <summary>Cool blue: Thambi.</summary>
     public static readonly ThemedColor Cool = new("#4F46E5", "#A5B4FC");
+    public static readonly ThemedColor CoolDeep = new("#4338CA", "#6366F1");
 
-    public static readonly ThemedColor Success = new("#15803D", "#4ADE80");
+    /// <summary>Only inside drawings, where shapes need more than the app's own colours.</summary>
+    public static readonly ThemedColor DrawingTeal = new("#4FC4B8", "#4FC4B8");
+    public static readonly ThemedColor DrawingGrey = new("#9DA2A8", "#9DA2A8");
+    public static readonly ThemedColor DrawingWhite = new("#D5DAE0", "#D5DAE0");
+
+    public static readonly ThemedColor Success = new("#136B33", "#4ADE80");
     public static readonly ThemedColor Destructive = new("#DC2626", "#F87171");
 
     /// <summary>The overlay is drawn over any app, light or dark, so it uses one fixed colour.</summary>

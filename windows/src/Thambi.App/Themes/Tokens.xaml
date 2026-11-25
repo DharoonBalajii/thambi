@@ -8,7 +8,7 @@
         <ResourceDictionary x:Key="Light">
             <Color x:Key="ThambiAccentColor">#C2410C</Color>
             <Color x:Key="ThambiCoolColor">#4F46E5</Color>
-            <Color x:Key="ThambiSuccessColor">#15803D</Color>
+            <Color x:Key="ThambiSuccessColor">#136B33</Color>
             <Color x:Key="ThambiDangerColor">#B91C1C</Color>
             <SolidColorBrush x:Key="ThambiAccentBrush" Color="{StaticResource ThambiAccentColor}" />
             <SolidColorBrush x:Key="ThambiCoolBrush" Color="{StaticResource ThambiCoolColor}" />
