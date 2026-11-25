@@ -428,5 +428,26 @@ check(abs(StudyCost.rupees(input: 1_000, cached: 0, cacheWrite: 0, output: 500, 
 check(abs(StudyCost.dollars(input: 120_000, cached: 0, cacheWrite: 0, output: 0) - 0.06) < 0.0001, "long haiku requests cost more")
 check(StudyCost.dollars(input: 0, cached: 0, cacheWrite: 1_000, output: 0, isHourCache: true) > StudyCost.dollars(input: 0, cached: 0, cacheWrite: 1_000, output: 0), "an hour's cache costs more")
 
+// MARK: Notes going elsewhere
+let noteText = "# Title\n\nFirst **bold** line\ncarries on.\n\n- one\n- two `code`\n1. first\n\n> quoted\n\n```py\nprint(1)\n```\n$$\nx^2\n$$\n\n| a | b |\n|---|---|\n| 1 |\n\n---"
+let noteBlocks = NoteBlocks.blocks(from: noteText)
+check(noteBlocks.count == 10, "note blocks: \(noteBlocks.count)")
+check(noteBlocks[1] == .paragraph([.init(text: "First "), .init(text: "bold", isBold: true), .init(text: " line carries on.")]), "wrapped paragraph and bold")
+check(noteBlocks[6] == .code("print(1)", language: "py") && noteBlocks[7] == .formula("x^2"), "code and formula")
+check(noteBlocks[8] == .table([["a", "b"], ["1", ""]]) && noteBlocks[9] == .divider, "table filled out")
+check(NoteBlocks.runs("2 * 3 * 4 and snake_case_name") == [.init(text: "2 * 3 * 4 and snake_case_name")], "stars and underscores that mean nothing")
+check(NoteBlocks.runs("see [this](https://a.com/x) and [bad](javascript:x)").filter { $0.link != nil }.count == 1, "only web links")
+let noteHTML = NoteBlocks.html(NoteBlocks.blocks(from: "a <script> & **b**\n\n- x\n- y\n\np"))
+check(noteHTML.contains("a &lt;script&gt; &amp; <b>b</b>") && noteHTML.contains("<ul><li>x</li><li>y</li></ul><p>p</p>"), "html: \(noteHTML)")
+check(NoteBlocks.blocks(from: "```\nnever closed").count == 1 && NoteBlocks.blocks(from: "$$ x").count == 1 && NoteBlocks.blocks(from: "").isEmpty, "unclosed blocks end")
+let notionBlocks = NoteBlocks.notionJSON(noteBlocks)
+check(JSONSerialization.isValidJSONObject(notionBlocks) && notionBlocks.count == 10, "notion json")
+check((notionBlocks[6]["code"] as? [String: Any])?["language"] as? String == "python", "code language named for Notion")
+let longNote = NoteBlocks.notionJSON([.paragraph([.init(text: String(repeating: "x", count: 5_000))])])
+check((((longNote[0]["paragraph"] as? [String: Any])?["rich_text"]) as? [[String: Any]])?.count == 3, "long text split")
+check(NoteBlocks.notionRequests(NoteBlocks.notionJSON((0..<200).map { _ in .divider })).map(\.count) == [90, 90, 20], "requests of at most ninety")
+check(NoteBlocks.notionPageID(from: "https://www.notion.so/me/My-notes-0123456789abcdef0123456789abcdef?pvs=4") == "01234567-89ab-cdef-0123-456789abcdef", "page link")
+check(NoteBlocks.notionPageID(from: "https://evil.com/0123456789abcdef0123456789abcdef") == nil && NoteBlocks.notionPageID(from: "hello") == nil, "other links refused")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

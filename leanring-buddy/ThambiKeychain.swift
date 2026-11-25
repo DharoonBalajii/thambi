@@ -20,6 +20,8 @@ enum ThambiKeychain {
     enum KeyName: String, CaseIterable {
         case openRouter = "OPENROUTER_API_KEY"
         case assemblyAI = "ASSEMBLYAI_API_KEY"
+        /// The student's own Notion integration, when they connect one.
+        case notion = "NOTION_API_KEY"
     }
 
     private static let serviceName = "com.dharoon.thambi.api-keys"
@@ -68,6 +70,11 @@ enum ThambiKeychain {
         item[kSecAttrSynchronizable as String] = false
         item[kSecAttrLabel as String] = "Thambi \(keyName.rawValue)"
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func delete(_ keyName: KeyName) {
+        guard !isOffLimits else { return }
+        SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: serviceName, kSecAttrAccount as String: keyName.rawValue] as CFDictionary)
     }
 
     /// Imports keys from ~/clicky/thambi-keys.env (if present) into the Keychain, replacing any stored

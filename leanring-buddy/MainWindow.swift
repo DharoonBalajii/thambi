@@ -1523,6 +1523,9 @@ private struct NotesPage: View {
     @State private var draftText = ""
     @State private var isDirty = false
     @State private var notePendingRemoval: StudyMaterial?
+    @ObservedObject private var notion = NotionExport.shared
+    @State private var showsNotion = false
+    @State private var shareStatus: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -1641,6 +1644,7 @@ private struct NotesPage: View {
                     .foregroundColor(DS.Colors.textPrimary)
                     .onChange(of: draftTitle) { _ in isDirty = true }
                 Spacer()
+                if selectedNoteID != nil { shareMenu }
                 if let selected = library.notes.first(where: { $0.id == selectedNoteID }) {
                     WindowButton(title: "Delete") { notePendingRemoval = selected }
                 }
@@ -1658,6 +1662,46 @@ private struct NotesPage: View {
                 .onChange(of: draftText) { _ in isDirty = true }
         }
         .background(DS.Colors.background)
+    }
+
+    private var noteMarkdown: String { "# \(draftTitle)\n\n\(draftText)" }
+
+    /// Notes going elsewhere, each only when chosen.
+    private var shareMenu: some View {
+        HStack(spacing: 8) {
+            if let shareStatus { Text(shareStatus).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary).lineLimit(1) }
+            Menu {
+                Button("Copy with formatting") {
+                    let html = NoteBlocks.html(NoteBlocks.blocks(from: noteMarkdown))
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(html, forType: .html)
+                    NSPasteboard.general.setString(NotesMarkdown.plainText(from: noteMarkdown), forType: .string)
+                    shareStatus = "Copied. Paste it in Google Docs, Word or Mail."
+                }
+                Button("Copy Markdown") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(noteMarkdown, forType: .string)
+                    shareStatus = "Copied"
+                }
+                Divider()
+                if notion.isConnected {
+                    Button("Send to Notion") { shareStatus = "Sending to Notion"; notion.send(title: draftTitle, markdown: noteMarkdown) }
+                    Button("Notion settings") { showsNotion = true }
+                } else {
+                    Button("Connect Notion") { showsNotion = true }
+                }
+            } label: { Text("Share").font(DS.font(13, .medium)) }
+            .menuStyle(.borderlessButton).fixedSize()
+        }
+        .onChange(of: notion.phase) { _, phase in
+            switch phase {
+            case .sent: shareStatus = "Sent to Notion"
+            case .failed(let message): shareStatus = message
+            case .idle, .sending: break
+            }
+        }
+        .onChange(of: selectedNoteID) { shareStatus = nil }
+        .sheet(isPresented: $showsNotion) { NotionConnectSheet(notion: notion) { showsNotion = false } }
     }
 
     private func openRequestedNote() {
