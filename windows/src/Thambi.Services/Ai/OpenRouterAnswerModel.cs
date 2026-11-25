@@ -84,7 +84,7 @@ public sealed class OpenRouterAnswerModel : IAnswerModel, IDisposable
         }
         if (reader.ErrorType is { } errorType && reader.Text.Length == 0)
             throw new AnswerModelException(HttpStatusCode.ServiceUnavailable, $"Stream error: {errorType}");
-        return new AnswerResult(reader.Text, reader.Usage);
+        return new AnswerResult(reader.Text, reader.Usage with { Model = request.Model, IsHourCache = request.SubjectMemoryText is not null });
     }
 
     public void Dispose() => _http.Dispose();

@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Thambi.Core;
+using Thambi.Core.ComputerControl;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
 using Thambi.Core.Routing;
@@ -55,17 +56,25 @@ public sealed record ThambiSettings
     /// <summary>Subjects whose whole text rides along with every question about them (cached for an hour).</summary>
     public IReadOnlyList<string> MemorySubjects { get; init; } = [];
 
+    /// <summary>"Do it for me": open, click and type when asked. Off until switched on.</summary>
+    public bool ControlEnabled { get; init; }
+    public ControlApprovalMode ControlApprovalMode { get; init; } = ControlApprovalMode.EveryStep;
+    public bool ControlLongTasks { get; init; }
+    /// <summary>Show the card for every step, not only the ones that wait.</summary>
+    public bool ControlStepsVisible { get; init; } = true;
+
     public ThambiSettings Normalized() => this with
     {
         VoiceSpeed = Math.Clamp(double.IsFinite(VoiceSpeed) ? VoiceSpeed : 1.0, 0.5, 1.5),
         SelectedModel = SelectedModel is ModelRouter.AutoModeIdentifier or ModelRouter.HaikuModelId or ModelRouter.SonnetModelId ? SelectedModel : ModelRouter.AutoModeIdentifier,
         Shortcut = Enum.IsDefined(Shortcut) ? Shortcut : PushToTalkShortcut.Default,
         StudyMode = Enum.IsDefined(StudyMode) ? StudyMode : StudyMode.Write,
+        ControlApprovalMode = Enum.IsDefined(ControlApprovalMode) ? ControlApprovalMode : ControlApprovalMode.EveryStep,
     };
 }
 
 /// <summary>Reads and writes settings.json; also the live <see cref="IAskSettings"/> the ask flow reads.</summary>
-public sealed class SettingsStore : IAskSettings
+public sealed class SettingsStore : IAskSettings, IControlSettings
 {
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -90,6 +99,9 @@ public sealed class SettingsStore : IAskSettings
     public StudyMode StudyMode => Current.StudyMode;
     public string SelectedModel => Current.SelectedModel;
     public PushToTalkShortcutOption Shortcut => Current.Shortcut;
+    public bool ControlEnabled => Current.ControlEnabled;
+    public ControlApprovalMode ControlApprovalMode => Current.ControlApprovalMode;
+    public bool ControlLongTasks => Current.ControlLongTasks;
 
     public void Update(Func<ThambiSettings, ThambiSettings> change)
     {

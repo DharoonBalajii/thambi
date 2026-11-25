@@ -71,7 +71,7 @@ final class ComputerControlAgent: ObservableObject {
         }
     }
 
-    private var maximumSteps = ComputerControl.maximumSteps
+    private(set) var maximumSteps = ComputerControl.maximumSteps
     private var maximumRupees = ComputerControl.maximumTaskRupees
     private var spentRupees = 0.0
     /// Web sites the student has said yes to during this task.

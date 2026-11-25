@@ -1,4 +1,5 @@
 using Thambi.Core.Ai;
+using Thambi.Core.ComputerControl;
 using Thambi.Core.Drawing;
 using Thambi.Core.Library;
 using Thambi.Core.Memory;
@@ -52,6 +53,7 @@ public sealed class AskPipeline
     private readonly IAskSettings _settings;
     private readonly INotesPresenter _notes;
     private readonly IDrawingPresenter _drawings;
+    private readonly IComputerControl? _control;
     private readonly IThambiLog _log;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
@@ -64,8 +66,9 @@ public sealed class AskPipeline
         IScreenCapturer capturer, IBusynessMapBuilder busynessMaps, IAnswerModel model, ISpeechOutput speech,
         IOverlayPresenter overlay, IStudyLibrarySearch library, ITextFileStore memory, ITextFileStore dictionary,
         IAskSettings settings, INotesPresenter notes, IThambiLog? log = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-        IDrawingPresenter? drawings = null)
+        IDrawingPresenter? drawings = null, IComputerControl? control = null)
     {
+        _control = control;
         _drawings = drawings ?? new DrawingBoard();
         _capturer = capturer;
         _busynessMaps = busynessMaps;
@@ -121,7 +124,13 @@ public sealed class AskPipeline
 
         try
         {
-            return await AnswerAsync(question, token).ConfigureAwait(false);
+            var mayOperate = ControlRunner.MayOperate(_control, _settings.StudyMode, question);
+            if (mayOperate && ControlRules.UserAskedToOperate(question) && await OperateAsync(question, token).ConfigureAwait(false)) return null;
+            // A task the words alone don't show ("turn this into bold") is handed over by the answering model itself.
+            var outcome = await AnswerAsync(question, mayOperate && !ControlRules.UserAskedToOperate(question), token).ConfigureAwait(false);
+            if (outcome is not null || await OperateAsync(question, token).ConfigureAwait(false)) return outcome;
+            // It was a question after all: answer it the normal way.
+            return await AnswerAsync(question, false, token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -155,7 +164,39 @@ public sealed class AskPipeline
         }
     }
 
-    private async Task<AskOutcome> AnswerAsync(string transcript, CancellationToken token)
+    /// <summary>Does the task. False when it turned out to be a question.</summary>
+    private async Task<bool> OperateAsync(string transcript, CancellationToken token)
+    {
+        ConversationTurn? last;
+        lock (_gate) last = _history.Count == 0 ? null : _history[^1];
+        var outcome = await _control!.RunAsync(ControlRunner.TaskText(transcript, last), token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        string line;
+        switch (outcome)
+        {
+            case ControlOutcome.NotATask: return false;
+            case ControlOutcome.Stopped: return true;
+            case ControlOutcome.Finished done: line = done.Say.Length == 0 ? "done." : done.Say; break;
+            case ControlOutcome.CouldNot could: line = could.Say.Length == 0 ? "sorry, i couldn't finish that." : could.Say; break;
+            default: return true;
+        }
+        Remember(transcript, line);
+        _overlay.SetStatus(BuddyStatus.Speaking);
+        await _speech.SpeakAsync(SpeechChunker.MakeChunks([new SpokenSegment(line, null)]), token).ConfigureAwait(false);
+        return true;
+    }
+
+    private void Remember(string transcript, string answer)
+    {
+        lock (_gate)
+        {
+            _history.Add(new ConversationTurn(transcript, ShortenedForHistory(answer)));
+            if (_history.Count > MaximumHistoryExchanges) _history.RemoveRange(0, _history.Count - MaximumHistoryExchanges);
+        }
+    }
+
+    /// <param name="mayHandOver">The model may reply [OPERATE]; then the result is null and the words are a task.</param>
+    private async Task<AskOutcome?> AnswerAsync(string transcript, bool mayHandOver, CancellationToken token)
     {
         // 1. See: every monitor, cursor monitor first. Busy-areas maps are built while the model thinks.
         var captures = await _capturer.CaptureAllAsync(QuestionScreenshotMaxDimension, token).ConfigureAwait(false);
@@ -169,7 +210,7 @@ public sealed class AskPipeline
         var memoryFile = _memory.Load();
         var userAskedForDrawing = DrawingRules.UserAskedToDraw(transcript);
         var studyMode = _settings.StudyMode;
-        var systemPrompt = Prompts.VoiceSystemPrompt + TimedTags.MarkPromptSection + Prompts.ControlPromptSection + MemoryRules.PromptSection(memoryFile);
+        var systemPrompt = Prompts.VoiceSystemPrompt + TimedTags.MarkPromptSection + ControlRules.PromptSection(mayHandOver, _control?.IsSwitchedOn == true && studyMode.MayOperate()) + MemoryRules.PromptSection(memoryFile);
 
         string? librarySection = null;
         string? subjectMemory = null;
@@ -210,8 +251,14 @@ public sealed class AskPipeline
         token.ThrowIfCancellationRequested();
         _log.Info($"Tokens: {answer.Usage.Summary} ({StudyCost.Label(answer.Usage.Rupees)})");
 
+        if (mayHandOver && answer.Text.Contains(ControlRules.HandoffTag, StringComparison.Ordinal))
+        {
+            _log.Info("Handed over: the words are something to do");
+            return null;
+        }
+
         // 3. Read the answer. Nothing below is spoken unless it survives every gate.
-        var raw = answer.Text.Replace("[OPERATE]", "", StringComparison.Ordinal);
+        var raw = answer.Text.Replace(ControlRules.HandoffTag, "", StringComparison.Ordinal);
         var drawing = DrawingRules.ExtractDrawing(raw);
         // Drawn only when the user asked for one. The reply forgot the drawing but the words named a ready-made model: show it anyway.
         var picture = userAskedForDrawing && drawing.Source is not null ? DrawingParser.Parse(drawing.Source) : null;
@@ -299,13 +346,8 @@ public sealed class AskPipeline
             if (buildsUp && !timed.Events.Any(e => e is TimedEvent.RevealStep)) SpreadParts(segments, picture.StepCount);
         }
 
-        lock (_gate)
-        {
-            var remembered = (notesToShow is null ? spokenText : spokenText + "\n[NOTES]\n" + notesToShow + "\n[/NOTES]")
-                + (picture is null ? "" : $" (you also showed a drawing titled \"{picture.Title}\")");
-            _history.Add(new ConversationTurn(transcript, ShortenedForHistory(remembered)));
-            if (_history.Count > MaximumHistoryExchanges) _history.RemoveRange(0, _history.Count - MaximumHistoryExchanges);
-        }
+        Remember(transcript, (notesToShow is null ? spokenText : spokenText + "\n[NOTES]\n" + notesToShow + "\n[/NOTES]")
+            + (picture is null ? "" : $" (you also showed a drawing titled \"{picture.Title}\")"));
 
         // 5. Speak.
         if (spokenText.Trim().Length == 0)

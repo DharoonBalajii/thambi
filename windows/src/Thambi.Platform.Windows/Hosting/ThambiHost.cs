@@ -1,10 +1,13 @@
 using Thambi.Core;
 using Thambi.Core.Ask;
+using Thambi.Core.ComputerControl;
 using Thambi.Core.Drawing;
 using Thambi.Core.Input;
 using Thambi.Core.Memory;
+using Thambi.Core.Pointing;
 using Thambi.Platform.Windows.Audio;
 using Thambi.Platform.Windows.Capture;
+using Thambi.Platform.Windows.ComputerControl;
 using Thambi.Platform.Windows.Input;
 using Thambi.Platform.Windows.Ocr;
 using Thambi.Platform.Windows.Overlay;
@@ -40,6 +43,9 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     /// <summary>The drawing being shown. The drawing window listens to it.</summary>
     public DrawingBoard Drawings { get; } = new();
 
+    /// <summary>"Do it for me". The card listens to it.</summary>
+    public ControlAgent Control { get; }
+
     private readonly OpenRouterAnswerModel _model;
     private readonly AssemblyAITranscriber _assemblyAI;
     private readonly LocalVoiceServerClient _voiceServer;
@@ -59,6 +65,9 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public event Action<string>? QuestionHeard;
     /// <summary>A short, safe line for the status bar ("No OpenRouter key yet" ...).</summary>
     public event Action<string>? Notice;
+
+    /// <summary>Smaller than a question's screenshot: a step costs less, and names come from accessibility.</summary>
+    private const int ControlScreenshotMaxDimension = 1024;
 
     /// <param name="developmentFolder">Where `dotnet run` was started; a .env there is imported once, then deleted.</param>
     public ThambiHost(string? developmentFolder = null)
@@ -87,8 +96,11 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         _speech = new WindowsSpeechOutput(_voiceServer, () => Settings.Current.VoiceSpeed, Log);
         _capturer = new WindowsScreenCapturer(Log);
         _overlay = new OverlayPresenter(Log);
+        Control = new ControlAgent(new WindowsControlDevice(_capturer, ControlScreenshotMaxDimension, Log), Log);
+        Control.Aiming += (point, label, capture) => _overlay.PointAt(
+            new ResolvedPointTarget(0, new PointD((point.X - capture.MonitorBounds.X) / capture.Scale, (point.Y - capture.MonitorBounds.Y) / capture.Scale), label.Length == 0 ? null : label, null), capture);
         Pipeline = new AskPipeline(_capturer, new SkiaBusynessMapBuilder(), _model, _speech, _overlay, Library, Memory, Dictionary,
-            Settings, this, Log, drawings: Drawings);
+            Settings, this, Log, drawings: Drawings, control: new ControlRunner(Control, _model, Settings));
 
         _assemblyAI = new AssemblyAITranscriber(Secrets, log: Log);
         var transcriber = new TranscriberSelector(_assemblyAI, () => _assemblyAI.HasKey && !Settings.Current.QuestionSpeechOnDevice,
@@ -102,11 +114,21 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         // Each signal starts its work without waiting: Released runs a whole answer, and Escape
         // must still get through while it does. Order is kept because each handler records its
         // state before its first await.
+        // While a task runs, Enter says yes to a step and Escape stops it; neither reaches the app in front.
+        _hook.Interceptor = key =>
+        {
+            if (key == LowLevelKeyboardHook.VK_RETURN) return Control.Approve();
+            if (!Control.IsRunning) return false;
+            // Stopping cancels a request, which must not hold up the keyboard.
+            Task.Run(() => Control.Stop());
+            return true;
+        };
         _hook.Signal += signal => _ = HandleSignalAsync(signal);
         Settings.Changed += updated =>
         {
             _hook.ChangeOption(updated.Shortcut);
             _overlay.SetVisible(updated.ShowBuddy);
+            if (!updated.ControlEnabled) Control.Stop();
         };
         _overlay.SetVisible(Settings.Current.ShowBuddy);
 

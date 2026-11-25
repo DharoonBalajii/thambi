@@ -5,23 +5,37 @@ namespace Thambi.Core.Ai;
 /// <summary>Token counts of one answer (for the log and cost checks). Counts only, never content.</summary>
 public sealed record TokenUsage(int InputTokens = 0, int CachedInputTokens = 0, int CacheWriteTokens = 0, int OutputTokens = 0)
 {
-    public double Rupees => StudyCost.Rupees(InputTokens, CachedInputTokens, CacheWriteTokens, OutputTokens);
+    /// <summary>The model that answered, and whether what it cached is kept for an hour: both change the price.</summary>
+    public string? Model { get; init; }
+    public bool IsHourCache { get; init; }
+    public double Rupees => StudyCost.Rupees(InputTokens, CachedInputTokens, CacheWriteTokens, OutputTokens, Model, IsHourCache);
     public string Summary => $"input {InputTokens}, cached {CachedInputTokens}, cache-write {CacheWriteTokens}, output {OutputTokens}";
 }
 
-/// <summary>Port of StudyCost (StudyAnswerFormat.swift): Haiku 5.5 prices on OpenRouter.</summary>
+/// <summary>Port of StudyCost (StudyAnswerFormat.swift): US dollars per million tokens on OpenRouter, read from its price list on 2026-11-25.</summary>
 public static class StudyCost
 {
-    public const double InputPerMillion = 0.10;
-    public const double CachedInputPerMillion = 0.01;
-    public const double CacheWritePerMillion = 0.125;
-    public const double OutputPerMillion = 0.50;
+    /// <param name="CacheWriteHour">Kept for an hour instead of five minutes.</param>
+    public sealed record Prices(double Input, double Cached, double CacheWrite, double CacheWriteHour, double Output);
+
+    public static readonly Prices Haiku = new(0.10, 0.01, 0.125, 0.20, 0.50);
+    /// <summary>Haiku costs five times as much once a request passes this many tokens.</summary>
+    public static readonly Prices HaikuLong = new(0.50, 0.05, 0.625, 1.00, 2.50);
+    public const int HaikuLongFrom = 100_000;
+    public static readonly Prices Sonnet = new(2, 0.10, 2.5, 4, 10);
     public const double RupeesPerDollar = 94.0;
 
-    public static double Dollars(int input, int cached, int cacheWrite, int output) =>
-        (input * InputPerMillion + cached * CachedInputPerMillion + cacheWrite * CacheWritePerMillion + output * OutputPerMillion) / 1_000_000;
+    public static Prices PricesFor(string? model, int promptTokens) =>
+        model?.Contains("sonnet", StringComparison.Ordinal) == true ? Sonnet : promptTokens >= HaikuLongFrom ? HaikuLong : Haiku;
 
-    public static double Rupees(int input, int cached, int cacheWrite, int output) => Dollars(input, cached, cacheWrite, output) * RupeesPerDollar;
+    public static double Dollars(int input, int cached, int cacheWrite, int output, string? model = null, bool isHourCache = false)
+    {
+        var prices = PricesFor(model, input + cached + cacheWrite);
+        return (input * prices.Input + cached * prices.Cached + cacheWrite * (isHourCache ? prices.CacheWriteHour : prices.CacheWrite) + output * prices.Output) / 1_000_000;
+    }
+
+    public static double Rupees(int input, int cached, int cacheWrite, int output, string? model = null, bool isHourCache = false) =>
+        Dollars(input, cached, cacheWrite, output, model, isHourCache) * RupeesPerDollar;
 
     /// <summary>"₹0.03", "under ₹0.01", "₹1.20".</summary>
     public static string Label(double rupees) =>

@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Thambi.Core;
+using Thambi.Core.ComputerControl;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
 using Thambi.Core.Routing;
@@ -19,6 +20,13 @@ public sealed partial class SettingsPage : Page
         (ModelRouter.SonnetModelId, "Sonnet 5.5 (best reasoning)"),
     ];
     private static readonly StudyMode[] Modes = [StudyMode.Write, StudyMode.Read, StudyMode.Restricted];
+
+    private static readonly (ControlApprovalMode Mode, string Title)[] Approvals =
+    [
+        (ControlApprovalMode.EveryStep, "Every step"),
+        (ControlApprovalMode.OncePerTask, "The first step and risky ones"),
+        (ControlApprovalMode.Never, "Only risky steps"),
+    ];
 
     private bool _loading = true;
 
@@ -41,6 +49,11 @@ public sealed partial class SettingsPage : Page
         SpeedText.Text = settings.VoiceSpeed.ToString("0.00", CultureInfo.InvariantCulture) + "×";
         OnDeviceToggle.IsOn = settings.QuestionSpeechOnDevice;
         BuddyToggle.IsOn = settings.ShowBuddy;
+        ControlToggle.IsOn = settings.ControlEnabled;
+        foreach (var approval in Approvals) ControlApprovalBox.Items.Add(approval.Title);
+        ControlApprovalBox.SelectedIndex = Math.Max(0, Array.FindIndex(Approvals, a => a.Mode == settings.ControlApprovalMode));
+        ControlLongToggle.IsOn = settings.ControlLongTasks;
+        ControlStepsToggle.IsOn = settings.ControlStepsVisible;
         ShowKeyStates();
         _loading = false;
     }
@@ -117,6 +130,28 @@ public sealed partial class SettingsPage : Page
     {
         if (_loading) return;
         App.Host.Settings.Update(s => s with { ShowBuddy = BuddyToggle.IsOn });
+    }
+
+    private void OnControlToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) App.Host.Settings.Update(s => s with { ControlEnabled = ControlToggle.IsOn });
+    }
+
+    private void OnControlApprovalChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || ControlApprovalBox.SelectedIndex < 0) return;
+        var mode = Approvals[ControlApprovalBox.SelectedIndex].Mode;
+        App.Host.Settings.Update(s => s with { ControlApprovalMode = mode });
+    }
+
+    private void OnControlLongToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) App.Host.Settings.Update(s => s with { ControlLongTasks = ControlLongToggle.IsOn });
+    }
+
+    private void OnControlStepsToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) App.Host.Settings.Update(s => s with { ControlStepsVisible = ControlStepsToggle.IsOn });
     }
 
     private static void Open(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });

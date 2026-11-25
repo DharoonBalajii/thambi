@@ -8,6 +8,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>Thambi.Platform.Windows</RootNamespace>
   </PropertyGroup>
+  <!-- UI Automation (System.Windows.Automation): names of buttons, password fields, the browser's address. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" />
   </ItemGroup>

@@ -1,0 +1,34 @@
+<Window
+    x:Class="Thambi.App.ControlCardWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Thambi is working">
+    <Grid x:Name="Root" Padding="14" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Image Source="ms-appx:///Assets/Thambi.png" Width="30" Height="30" VerticalAlignment="Top" />
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock x:Name="HeadlineText" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" MaxLines="3" AutomationProperties.LiveSetting="Assertive" />
+                <TextBlock x:Name="DetailText" Style="{StaticResource ThambiHintStyle}" MaxLines="2" />
+                <TextBlock x:Name="RiskyText" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource ThambiDangerBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+        <Grid x:Name="Actions" Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="StepText" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Stop (Esc)" Click="OnStop" />
+            <Button Grid.Column="2" x:Name="AllowButton" Content="Allow (Enter)" Click="OnAllow" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+        </Grid>
+    </Grid>
+</Window>

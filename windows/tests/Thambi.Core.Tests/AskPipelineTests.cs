@@ -167,7 +167,7 @@ public class AskPipelineTests
         Assert.Equal(ModelRouter.SonnetModelId, second.Model);
         Assert.Equal([new ConversationTurn("what is this", "Hello.")], second.History);
         Assert.EndsWith("(shortened)", f.Pipeline.History[^1].AssistantText);
-        Assert.Contains("can't operate", first.SystemPrompt, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("switched off", first.SystemPrompt, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

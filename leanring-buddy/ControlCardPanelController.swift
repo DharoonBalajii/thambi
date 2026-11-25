@@ -234,7 +234,7 @@ struct ControlCardView: View {
         case .looking(let number), .waitingForApproval(let number, _, _, _), .acting(let number, _): step = number
         default: step = 0
         }
-        return "Step \(step) of \(ComputerControl.maximumSteps)"
+        return "Step \(step) of \(agent.maximumSteps)"
     }
 }
 

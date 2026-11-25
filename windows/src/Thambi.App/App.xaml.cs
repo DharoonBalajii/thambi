@@ -16,6 +16,7 @@ public partial class App : Application
     private EventWaitHandle? _showEvent;
     private MainWindow? _window;
     private DrawingWindow? _drawings;
+    private ControlCardWindow? _controlCard;
 
     public static ThambiHost Host { get; private set; } = null!;
 
@@ -49,6 +50,7 @@ public partial class App : Application
 #endif
         _window = new MainWindow(Host);
         _drawings = new DrawingWindow(Host.Drawings);
+        _controlCard = new ControlCardWindow(Host.Control);
         var dispatcher = _window.DispatcherQueue;
 
         Host.OpenRequested += typed => dispatcher.TryEnqueue(() => _window.ShowAndFocus(typed));
