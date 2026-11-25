@@ -546,6 +546,20 @@ final class CompanionManager: ObservableObject {
             DispatchQueue.main.async { NSApp.terminate(nil) }
             return
         }
+        // Test hook: the moving scene at 0, 1 and 2.5 seconds, as <output>-0.png and so on.
+        if let framesSource = UserDefaults.standard.string(forKey: "ThambiDebugMotionFrames"),
+           let debugOutputPath = UserDefaults.standard.string(forKey: "ThambiDebugOutput"),
+           let source = try? String(contentsOfFile: framesSource, encoding: .utf8) {
+            if let drawing = ThambiDrawing.parse(ThambiDrawing.extractDrawing(from: source).source ?? source) {
+                let frames = DrawingSceneBuilder.motionFrames(of: drawing.content, size: CGSize(width: 700, height: 520), times: [0, 1, 2.5])
+                for (index, image) in frames.enumerated() {
+                    guard let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { continue }
+                    try? png.write(to: URL(fileURLWithPath: "\(debugOutputPath)-\(index).png"))
+                }
+            }
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+            return
+        }
         // Test hook: draw a description from a text file to a PNG (no AI call), then quit.
         if let debugDrawingPath = UserDefaults.standard.string(forKey: "ThambiDebugDrawing"),
            let debugOutputPath = UserDefaults.standard.string(forKey: "ThambiDebugOutput"),

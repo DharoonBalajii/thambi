@@ -182,5 +182,32 @@ check(!StudyLanguage.isMostlyIndianScript("deadlock na enna?") && !StudyLanguage
 check(StudyLanguage.english.instruction(answeringStudent: true).contains("english") && StudyLanguage.sameAsQuestion.instruction(answeringStudent: false).isEmpty, "language instructions")
 check(StudyLanguage.tamil.instruction(answeringStudent: false).contains("tamil script"), "tamil instruction")
 
+// MARK: Units, catching up, calendar
+check(StudyUnits.parse("UNIT I - Relational Model\nkeys, joins\nUnit 2: Transactions\nACID\nunit 2: transactions") == ["UNIT I - Relational Model", "Unit 2: Transactions"], "units in a syllabus")
+check(StudyUnits.parse("1. Sets\n- Graphs\n\nTrees") == ["Sets", "Graphs", "Trees"], "one unit per line")
+check(StudyUnits.parse("United nations history").count == 1 && StudyUnits.parse("").isEmpty, "a word starting with unit is not a unit number")
+let toPlace = [RepeatedQuestion(text: "Explain transactions and recovery", askedCount: 2, years: [], marks: 10), RepeatedQuestion(text: "Draw a cat", askedCount: 1, years: [], marks: 2)]
+let placedQuestions = StudyUnits.matchByWords(toPlace, units: ["Unit 1 Joins", "Unit 2 Transactions"])
+check(placedQuestions[0].unit == "Unit 2 Transactions" && placedQuestions[1].unit == nil, "questions placed by words")
+let d0 = cal.date(from: DateComponents(year: 2026, month: 11, day: 1))!
+let dExam = cal.date(byAdding: .day, value: 12, to: d0)!
+let basePlan = StudyPlanBuilder.plan(units: [("A", 1), ("B", 1), ("C", 1)], today: d0, examDate: dExam, calendar: cal)
+let ticksForA = Set(basePlan.flatMap { day in day.tasks.filter { $0.kind == .learn && $0.unit == "A" }.map { $0.id(on: day.dayKey) } })
+check(StudyPlanProgress.learnedUnits(in: basePlan, done: ticksForA) == ["A"], "learned units")
+let d3 = cal.date(byAdding: .day, value: 4, to: d0)!
+check(!StudyPlanProgress.missed(in: basePlan, done: ticksForA, todayKey: StudyDay.key(for: d3, calendar: cal)).isEmpty, "missed tasks")
+let caught = StudyPlanProgress.catchUp(units: [("A", 1), ("B", 1), ("C", 1)], learned: ["A"], today: d3, examDate: dExam, calendar: cal)
+check(caught.first?.dayKey == StudyDay.key(for: d3, calendar: cal) && caught.count == 8, "catch up starts today")
+check(!caught.contains { $0.tasks.contains(StudyPlanTask(kind: .learn, unit: "A")) } && caught.contains { $0.tasks.contains(StudyPlanTask(kind: .revise, unit: "A")) }, "learned units only revised")
+check(caught.contains { $0.tasks.contains(StudyPlanTask(kind: .learn, unit: "C")) }, "unlearned units kept")
+let allKnown = StudyPlanProgress.catchUp(units: [("A", 1)], learned: ["A"], today: d3, examDate: dExam, calendar: cal)
+check(allKnown.contains { $0.tasks.contains(StudyPlanTask(kind: .fullRevision)) } && allKnown.contains { $0.tasks.contains(StudyPlanTask(kind: .revise, unit: "A")) }, "everything learned still plans revision")
+check(StudyPlanProgress.catchUp(units: [("A", 1)], learned: [], today: dExam, examDate: dExam, calendar: cal).isEmpty, "no plan on exam day")
+let ics = StudyPlanProgress.calendarFile(subject: "OS, DBMS; லினக்ஸ்", days: basePlan, examDate: dExam, calendar: cal, stamp: d0)
+check(ics.hasPrefix("BEGIN:VCALENDAR\r\n") && ics.hasSuffix("END:VCALENDAR\r\n") && ics.contains("OS\\, DBMS\\;"), "calendar file escaped")
+check(ics.components(separatedBy: "\r\n").allSatisfy { $0.utf8.count <= 75 }, "calendar lines folded")
+check(ics.components(separatedBy: "BEGIN:VEVENT").count - 1 == basePlan.filter { !$0.tasks.isEmpty }.count + 1, "one event per day plus the exam")
+check(StudyPractice.ankiText(for: [StudyCard(front: "a\tb", back: "c\nd", subject: "My Sub")]).contains("c<br>d"), "anki export")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

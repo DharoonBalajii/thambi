@@ -1065,6 +1065,21 @@ enum DrawingSceneBuilder {
         return renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
     }
 
+    #if DEBUG
+    /// The moving scene at several times, so a test can see that its motions really play.
+    static func motionFrames(of content: ThambiDrawing.Content, size: CGSize, times: [TimeInterval]) -> [NSImage] {
+        let built = makeScene(for: content, isMoving: true)
+        let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        renderer.scene = built.scene
+        renderer.pointOfView = built.camera
+        renderer.isPlaying = true
+        return times.map { time in
+            renderer.update(atTime: time)
+            return renderer.snapshot(atTime: time, with: size, antialiasingMode: .multisampling4X)
+        }
+    }
+    #endif
+
     /// Every part name the catalogue promises must have a place on its model (checked by a test hook).
     static func missingModelAnchors() -> [String] {
         ThambiDrawing.modelCatalogue.flatMap { entry -> [String] in

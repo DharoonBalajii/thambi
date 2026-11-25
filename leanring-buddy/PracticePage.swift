@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct PracticePage: View {
     @ObservedObject var practice: StudyPracticeStore
@@ -86,10 +87,17 @@ struct PracticePage: View {
 
                 let cards = practice.cards(subject: scope)
                 if !cards.isEmpty {
-                    Text("\(cards.count) \(cards.count == 1 ? "flashcard" : "flashcards")")
-                        .font(DS.font(12, .medium))
-                        .foregroundColor(DS.Colors.textTertiary)
-                        .padding(.top, 6)
+                    HStack {
+                        Text("\(cards.count) \(cards.count == 1 ? "flashcard" : "flashcards")")
+                            .font(DS.font(12, .medium))
+                            .foregroundColor(DS.Colors.textTertiary)
+                        Spacer()
+                        WindowButton(title: "Export to Anki", systemImage: "square.and.arrow.up") {
+                            ThambiExport.save(text: StudyPractice.ankiText(for: cards), suggestedName: "\(scope ?? "Thambi") cards.txt", type: .plainText)
+                        }
+                        .help("Saves a text file Anki imports: File, Import")
+                    }
+                    .padding(.top, 6)
                     VStack(spacing: 0) {
                         ForEach(cards.sorted { $0.due < $1.due }) { card in
                             HStack(spacing: 12) {

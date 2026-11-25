@@ -91,7 +91,7 @@ nonisolated struct PaperQuestion: Equatable, Sendable {
     var paperTitle: String
 }
 
-nonisolated struct RepeatedQuestion: Equatable, Sendable {
+nonisolated struct RepeatedQuestion: Codable, Equatable, Sendable {
     /// The clearest wording (the longest).
     var text: String
     var askedCount: Int
@@ -311,5 +311,137 @@ nonisolated enum StudyPlanBuilder {
         return days.enumerated().map { offset, date in
             StudyPlanDay(date: date, dayKey: StudyDay.key(for: date, calendar: calendar), tasks: tasksByDay[offset])
         }
+    }
+}
+
+// MARK: - Units
+
+nonisolated enum StudyUnits {
+    static let maximumUnits = 20
+
+    /// Reads the units out of a pasted syllabus. Lines such as "Unit 2: Transactions", "UNIT III -
+    /// Memory" or "Module 4 Networks" are units; if there are none, every short line is one.
+    static func parse(_ syllabus: String) -> [String] {
+        let lines = syllabus.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        let unitPattern = #"^(?:unit|module|chapter)\s*[-:.]?\s*(?:\d{1,2}|[ivx]{1,5})\b"#
+        let named = lines.filter { $0.range(of: unitPattern, options: [.regularExpression, .caseInsensitive]) != nil }
+        let chosen = named.isEmpty
+            ? lines.map { $0.replacingOccurrences(of: #"^(?:[-*•]|\d{1,2}[.)])\s*"#, with: "", options: .regularExpression) }
+            : named
+        var seen = Set<String>()
+        return Array(chosen
+            .map { String($0.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).prefix(80)).trimmingCharacters(in: .whitespaces) }
+            .filter { $0.count >= 2 && seen.insert($0.lowercased()).inserted }
+            .prefix(maximumUnits))
+    }
+
+    /// Gives each question the unit whose name shares the most words with it, for free on this
+    /// Mac. Questions no unit name matches are left alone (the optional AI step can place them).
+    static func matchByWords(_ questions: [RepeatedQuestion], units: [String]) -> [RepeatedQuestion] {
+        let generic: Set<String> = ["unit", "module", "chapter", "introduction", "basic", "concept"]
+        let unitWords = units.map { Set(StudyLibrary.searchWords(in: $0)).subtracting(generic) }
+        return questions.map { question in
+            guard question.unit == nil else { return question }
+            let words = StudyPapers.meaningWords(question.text)
+            let scores = unitWords.map { $0.intersection(words).count }
+            guard let best = scores.max(), best > 0, let index = scores.firstIndex(of: best) else { return question }
+            var placed = question
+            placed.unit = units[index]
+            return placed
+        }
+    }
+}
+
+// MARK: - Keeping to a plan
+
+nonisolated enum StudyPlanProgress {
+
+    /// Tasks from days before today that were never ticked.
+    static func missed(in days: [StudyPlanDay], done: Set<String>, todayKey: String) -> [(day: StudyPlanDay, task: StudyPlanTask)] {
+        days.filter { $0.dayKey < todayKey }.flatMap { day in
+            day.tasks.filter { !done.contains($0.id(on: day.dayKey)) }.map { (day, $0) }
+        }
+    }
+
+    /// Units whose every "learn" task was ticked.
+    static func learnedUnits(in days: [StudyPlanDay], done: Set<String>) -> Set<String> {
+        var total: [String: Int] = [:]
+        var ticked: [String: Int] = [:]
+        for day in days {
+            for task in day.tasks where task.kind == .learn {
+                guard let unit = task.unit else { continue }
+                total[unit, default: 0] += 1
+                if done.contains(task.id(on: day.dayKey)) { ticked[unit, default: 0] += 1 }
+            }
+        }
+        return Set(total.filter { ticked[$0.key] == $0.value }.keys)
+    }
+
+    /// A new plan from today for what is left. Units already learned are not learned again; each
+    /// is revised once on the lightest days. Nothing is scolded, the rest is simply re-spread.
+    static func catchUp(units: [(name: String, weight: Int)], learned: Set<String>, today: Date, examDate: Date, calendar: Calendar = .current) -> [StudyPlanDay] {
+        let left = units.filter { !learned.contains($0.name) }
+        let known = units.filter { learned.contains($0.name) }
+        let dayCount = StudyDay.daysBetween(today, examDate, calendar: calendar)
+        guard dayCount >= 1, !units.isEmpty else { return [] }
+        var days: [StudyPlanDay]
+        if left.isEmpty {
+            days = (0..<dayCount).map { offset in
+                let date = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: today))!
+                let isLast = offset >= dayCount - max(1, Int((Double(dayCount) * 0.15).rounded()))
+                return StudyPlanDay(date: date, dayKey: StudyDay.key(for: date, calendar: calendar),
+                                    tasks: isLast ? [StudyPlanTask(kind: .fullRevision), StudyPlanTask(kind: .papers)] : [])
+            }
+        } else {
+            days = StudyPlanBuilder.plan(units: left, today: today, examDate: examDate, calendar: calendar)
+        }
+        let open = days.indices.filter { index in !days[index].tasks.contains { $0.kind == .fullRevision } }
+        let slots = open.isEmpty ? Array(days.indices) : open
+        for unit in known {
+            guard let index = slots.min(by: { (days[$0].tasks.count, $0) < (days[$1].tasks.count, $1) }) else { break }
+            let task = StudyPlanTask(kind: .revise, unit: unit.name)
+            if !days[index].tasks.contains(task) { days[index].tasks.append(task) }
+        }
+        return days
+    }
+
+    /// The plan as a calendar file (.ics): one all-day event per study day.
+    static func calendarFile(subject: String, days: [StudyPlanDay], examDate: Date, calendar: Calendar = .current, stamp: Date = Date()) -> String {
+        func compact(_ date: Date) -> String { StudyDay.key(for: date, calendar: calendar).replacingOccurrences(of: "-", with: "") }
+        func escaped(_ text: String) -> String {
+            text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: ";", with: "\\;")
+                .replacingOccurrences(of: ",", with: "\\,").replacingOccurrences(of: "\n", with: "\\n")
+        }
+        /// Lines in a calendar file are at most 75 bytes; longer ones continue after a space.
+        func folded(_ line: String) -> String {
+            var result = "", width = 0
+            for character in line {
+                let bytes = String(character).utf8.count
+                if width + bytes > 73 { result += "\r\n "; width = 1 }
+                result.append(character)
+                width += bytes
+            }
+            return result
+        }
+        let utc = DateFormatter()
+        utc.locale = Locale(identifier: "en_US_POSIX")
+        utc.timeZone = TimeZone(identifier: "UTC")
+        utc.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Thambi//Study plan//EN", "CALSCALE:GREGORIAN"]
+        func event(id: String, date: Date, title: String) {
+            let next = calendar.date(byAdding: .day, value: 1, to: date) ?? date
+            lines += ["BEGIN:VEVENT", "UID:\(id)@thambi.local", "DTSTAMP:\(utc.string(from: stamp))",
+                      "DTSTART;VALUE=DATE:\(compact(date))", "DTEND;VALUE=DATE:\(compact(next))",
+                      "SUMMARY:\(escaped(title))", "END:VEVENT"]
+        }
+        let slug = String(subject.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(30))
+        for day in days where !day.tasks.isEmpty {
+            event(id: "plan-\(slug)-\(day.dayKey)", date: day.date, title: "\(subject): " + day.tasks.map(\.title).joined(separator: ", "))
+        }
+        event(id: "exam-\(slug)-\(StudyDay.key(for: examDate, calendar: calendar))", date: calendar.startOfDay(for: examDate), title: "\(subject) exam")
+        lines.append("END:VCALENDAR")
+        return lines.map(folded).joined(separator: "\r\n") + "\r\n"
     }
 }

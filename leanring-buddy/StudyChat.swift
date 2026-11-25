@@ -42,6 +42,8 @@ final class StudyChatModel: ObservableObject {
     @Published private(set) var mode: StudyMode = ThambiSettings.studyMode
     /// Marks the next answers are written for. "for 5 marks" in a question wins over this.
     @Published var answerFormat: StudyAnswerFormat = .normal
+    /// The language answers are written in, shared with quizzes and cards.
+    @Published var answerLanguage: StudyLanguage = .current { didSet { StudyLanguage.current = answerLanguage } }
     /// Token counts of the last answer (counts only), for the log and cost checks.
     private(set) var lastTokenSummary = ""
 
@@ -95,7 +97,16 @@ final class StudyChatModel: ObservableObject {
             guard let self else { return }
             // A stopped answer finishing late must not mark a newer one as done.
             defer { if self.currentAnswerID == answerID { self.isAnswering = false } }
-            let found = await library.sources(for: question, subject: scope)
+            // English notes can't be searched with Tamil or Hindi words, so those become English
+            // search words first (one tiny call, well under a paisa). If that fails, search as typed.
+            var searchText = question
+            if StudyLanguage.isMostlyIndianScript(question), !library.materials.isEmpty,
+               let translated = try? await StudyAI.complete(system: StudyLanguage.searchTranslationPrompt, document: nil, prompt: question, maximumOutputTokens: 60),
+               !translated.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                searchText = question + " " + translated.text
+            }
+            guard !Task.isCancelled else { return }
+            let found = await library.sources(for: searchText, subject: scope)
             self.update(answerID) { $0.sources = found.sources }
 
             let modelDecision = ClickyModelRouter.chooseModel(forTranscript: question, selectedMode: UserDefaults.standard.string(forKey: "selectedModelMode") ?? ClickyModelRouter.autoModeIdentifier)
@@ -103,7 +114,7 @@ final class StudyChatModel: ObservableObject {
             let writeRule = modeForThisQuestion.mayWrite
                 ? ""
                 : "\n- the student's study mode does not let you write for them: don't produce essays, full assignment answers or code to submit. explain and guide instead."
-            let system = Self.systemPrompt + writeRule + ThambiMemory.promptSection(for: ThambiMemory.load())
+            let system = Self.systemPrompt + StudyLanguage.current.instruction(answeringStudent: true) + writeRule + ThambiMemory.promptSection(for: ThambiMemory.load())
             // A subject kept in memory rides along whole, in its own block cached for an hour. The
             // passages are then only needed to cite pages, so three are enough.
             let memorySubject = library.memorySubject(scope: scope, sources: found.sources)

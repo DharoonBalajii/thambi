@@ -61,6 +61,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         case "practice": return .practice
         case "friends": return .friends
         case "admin": return .admin
+        case "plan": return .plan
         default: return .ask
         }
         #else
@@ -84,15 +85,16 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 // MARK: - Root
 
 enum MainWindowPage: Hashable {
-    case ask, library, notes, practice, friends, admin
+    case ask, library, notes, practice, plan, friends, admin
 
-    static let ordered: [MainWindowPage] = [.ask, .library, .notes, .practice, .friends, .admin]
+    static let ordered: [MainWindowPage] = [.ask, .library, .notes, .practice, .plan, .friends, .admin]
 }
 
 struct MainWindowView: View {
     @ObservedObject var library: StudyLibraryStore
     @ObservedObject var chat: StudyChatModel
     @ObservedObject private var practice = StudyPracticeStore.shared
+    @ObservedObject private var planner = StudyPlanStore.shared
     @ObservedObject private var social = StudySocialStore.shared
     @ObservedObject private var progress = StudyProgressStore.shared
     @ObservedObject private var focusTimer = StudyFocusTimer.shared
@@ -113,6 +115,7 @@ struct MainWindowView: View {
                 case .library: LibraryPage(library: library, chat: chat, onAdd: chooseFilesToAdd)
                 case .notes: NotesPage(library: library, chat: chat)
                 case .practice: PracticePage(practice: practice, library: library, chat: chat, progress: progress)
+                case .plan: PlanPage(planner: planner, library: library, chat: chat)
                 case .friends: FriendsPage(social: social, library: library, practice: practice)
                 case .admin: AdminPage(library: library, chat: chat)
                 }
@@ -148,7 +151,7 @@ struct MainWindowView: View {
         }
     }
 
-    /// Command-1 to Command-6 switch pages.
+    /// Command-1 onwards switches pages, in sidebar order.
     private var pageShortcuts: some View {
         ZStack {
             ForEach(Array(MainWindowPage.ordered.enumerated()), id: \.offset) { index, target in
@@ -216,6 +219,7 @@ private struct MainSidebar: View {
                 SidebarRow(title: "Library", systemImage: "books.vertical", count: library.materials.filter { $0.kind != .note }.count, isSelected: page == .library) { page = .library }
                 SidebarRow(title: "Notes", systemImage: "note.text", count: library.notes.count, isSelected: page == .notes) { page = .notes }
                 SidebarRow(title: "Practice", systemImage: "rectangle.on.rectangle.angled", count: practice.dueCards(subject: nil).count, isSelected: page == .practice) { page = .practice }
+                SidebarRow(title: "Plan", systemImage: "calendar", isSelected: page == .plan) { page = .plan }
                 SidebarRow(title: "Friends", systemImage: "person.2", count: social.totalUnread, isSelected: page == .friends) { page = .friends }
                 SidebarRow(title: "Admin", systemImage: "chart.bar.xaxis", isSelected: page == .admin) { page = .admin }
             }
@@ -583,6 +587,19 @@ private struct AskPage: View {
                 .fixedSize()
                 .help("Write answers the way an exam marks them. Writing \"for 5 marks\" in a question works too.")
                 .accessibilityLabel("Answer length: \(chat.answerFormat.title)")
+                Menu {
+                    ForEach(StudyLanguage.allCases, id: \.self) { language in
+                        Button(language.title) { chat.answerLanguage = language }
+                    }
+                } label: {
+                    Text(chat.answerLanguage == .sameAsQuestion ? "Language" : chat.answerLanguage.title)
+                        .font(DS.font(12, .medium))
+                        .foregroundColor(chat.answerLanguage == .sameAsQuestion ? DS.Colors.textSecondary : DS.Colors.accentText)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("The language of answers, quizzes and cards. Technical terms stay in English.")
+                .accessibilityLabel("Answer language: \(chat.answerLanguage.title)")
                 Text(modeLine)
                     .font(DS.font(12))
                     .foregroundColor(DS.Colors.textTertiary)
