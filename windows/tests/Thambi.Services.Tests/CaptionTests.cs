@@ -14,6 +14,14 @@ public class CaptionTests
         Assert.EndsWith("…", many[^1]);
     }
 
+    [Fact]
+    public void IndicScripts_AreDrawnByWindows()
+    {
+        Assert.True(CaptionRenderer.NeedsShaping("प्रकाश"));
+        Assert.True(CaptionRenderer.NeedsShaping("the word ஒளி"));
+        Assert.False(CaptionRenderer.NeedsShaping("E = mc², θ ≤ π"));
+    }
+
     [Theory]
     [InlineData("Plants make their own food.")]
     [InlineData("प्रकाश संश्लेषण means making food with light. ஒளிச்சேர்க்கை is the Tamil word, and this sentence is long enough to need a second line on screen.")]

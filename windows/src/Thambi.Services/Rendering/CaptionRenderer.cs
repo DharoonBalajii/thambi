@@ -5,14 +5,20 @@ namespace Thambi.Services.Rendering;
 
 /// <summary>
 /// Captions: the sentence Thambi is saying, as white text on a solid black bar, for a library, a
-/// class or low sound (CaptionsPanelController.swift). Fonts follow the script, so Hindi and Tamil draw too.
+/// class or low sound (CaptionsPanelController.swift). Letters are placed one by one here, which is
+/// right for Latin, Greek and symbols; scripts whose letters join or move (Hindi, Tamil, Urdu) are
+/// drawn by Windows instead (see <see cref="NeedsShaping"/>).
 /// </summary>
 public static class CaptionRenderer
 {
     public const double MaximumWidth = 760;
     public const double DistanceFromBottom = 56;
-    private const float TextSize = 17, LineHeight = 23, HorizontalPadding = 18, VerticalPadding = 11, CornerRadius = 10;
+    public const float TextSize = 17, HorizontalPadding = 18, VerticalPadding = 11, CornerRadius = 10;
+    private const float LineHeight = 23;
     private const int MaximumLines = 6;
+
+    /// <summary>Scripts whose letters change shape or place next to each other.</summary>
+    public static bool NeedsShaping(string text) => text.Any(c => c is >= '\u0590' and <= '\u08FF' or >= '\u0900' and <= '\u109F' or >= '\u1780' and <= '\u17FF');
 
     public static SKBitmap Render(string caption, double monitorWidth, double scale)
     {

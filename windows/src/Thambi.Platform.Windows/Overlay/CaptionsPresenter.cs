@@ -26,7 +26,8 @@ public sealed class CaptionsPresenter : IDisposable
                 _window?.Hide();
                 return;
             }
-            using var bitmap = CaptionRenderer.Render(caption, monitor.Bounds.Width / monitor.Scale, monitor.Scale);
+            var width = monitor.Bounds.Width / monitor.Scale;
+            using var bitmap = (CaptionRenderer.NeedsShaping(caption) ? ShapedCaption.Render(caption, width, monitor.Scale) : null) ?? CaptionRenderer.Render(caption, width, monitor.Scale);
             _window ??= new LayeredWindow();
             _window.Show(bitmap, (int)Math.Round(monitor.Bounds.Center.X - bitmap.Width / 2.0),
                 (int)Math.Round(monitor.Bounds.Bottom - CaptionRenderer.DistanceFromBottom * monitor.Scale - bitmap.Height));
