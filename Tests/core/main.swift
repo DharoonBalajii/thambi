@@ -139,5 +139,20 @@ check(TU.errorLabel(domain: NSURLErrorDomain, code: NSURLErrorCancelled) == nil 
 check(TU.errorLabel(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet) == "Offline" && TU.errorLabel(domain: "Some.Domain", code: 7) == "Other error", "network and other labels")
 check(TU.compactCount(980) == "980" && TU.compactCount(1_500) == "1.5k" && TU.compactCount(34_000) == "34k" && TU.compactCount(2_000_000) == "2M", "compact counts")
 
+// Web pages
+check(ComputerControl.host(of: "https://www.Example.com/a?b") == "example.com" && ComputerControl.host(of: "vit.ac.in/x") == "vit.ac.in", "host of an address")
+check(ComputerControl.host(of: "what is osmosis") == nil && ComputerControl.host(of: "about:blank") == nil && ComputerControl.host(of: nil) == nil, "not an address")
+for blocked in ["https://netbanking.hdfcbank.com/x", "https://www.onlinesbi.sbi/", "paytm.com", "https://accounts.google.com/v3/signin", "https://login.microsoftonline.com/", "https://vtop.vit.ac.in/vtop/login", "https://shop.example.com/checkout?x=1", "https://eportal.incometax.gov.in/", "https://pay.somebank.in", "https://example.com/reset-password"] {
+    check(ComputerControl.blockedPageReason(address: blocked) != nil, "kept off \(blocked)")
+}
+for open in ["https://en.wikipedia.org/wiki/Bank", "https://www.youtube.com/watch?v=x", "https://nptel.ac.in/courses", "https://example.com/blog/login-systems-explained", "https://riverbankstudio.com"] {
+    check(ComputerControl.blockedPageReason(address: open) == nil, "allowed \(open)")
+}
+check(ComputerControl.needsWebApproval(mode: .never, host: "a.com", approvedHosts: [], action: safeClick), "a new site always asks")
+check(!ComputerControl.needsWebApproval(mode: .never, host: "a.com", approvedHosts: ["a.com"], action: safeClick), "once a site")
+check(ComputerControl.needsWebApproval(mode: .never, host: nil, approvedHosts: ["a.com"], action: safeClick), "an unknown page asks")
+check(ComputerControl.isBrowser("com.apple.Safari") && !ComputerControl.isBrowser("com.apple.TextEdit") && !ComputerControl.isBrowser(nil), "browsers")
+check(ComputerControl.userPrompt(task: "t", history: [], frontAppName: "Safari", stepNumber: 1, page: "a.com", maximumSteps: 30).contains("Safari on a.com") , "page in the prompt")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

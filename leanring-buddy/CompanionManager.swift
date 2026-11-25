@@ -299,6 +299,14 @@ final class CompanionManager: ObservableObject {
         controlApprovalMode = approvalMode
     }
 
+    /// Web pages and tasks of many steps. Off by default.
+    @Published private(set) var areLongControlTasksOn: Bool = ThambiSettings.controlLongTasks
+
+    func setLongControlTasks(_ isOn: Bool) {
+        ThambiSettings.controlLongTasks = isOn
+        areLongControlTasksOn = isOn
+    }
+
     /// Turn spoken questions into text on this Mac (free) instead of the cloud service.
     @Published private(set) var isQuestionSpeechOnDevice: Bool = ThambiSettings.questionSpeechOnDevice
 
@@ -329,14 +337,18 @@ final class CompanionManager: ObservableObject {
     /// One request for the next action: the screenshot and the task go to the same AI service as
     /// a normal question, on the cheaper model, with a short reply.
     private func decideNextControlAction(imageData: Data, imageLabel: String, prompt: String) async throws -> String {
-        claudeAPI.model = ClickyModelRouter.haikuModelID
-        return try await claudeAPI.analyzeImageStreaming(
+        // Web pages are busy, so the stronger model reads them when the student allowed it.
+        let usesStrongModel = areLongControlTasksOn && ComputerControl.isBrowser(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        claudeAPI.model = usesStrongModel ? ClickyModelRouter.sonnetModelID : ClickyModelRouter.haikuModelID
+        let reply = try await claudeAPI.analyzeImageStreaming(
             images: [(data: imageData, label: imageLabel)],
             systemPrompt: ComputerControl.systemPrompt,
-            maximumOutputTokens: 220,
+            maximumOutputTokens: usesStrongModel ? 700 : 220,
             userPrompt: prompt,
             onTextChunk: { _ in }
         ).text
+        computerControlAgent.addCost(claudeAPI.lastTokenUsage.rupees)
+        return reply
     }
 
     /// Starts a computer-control task when it is switched on and the words ask Thambi to do
@@ -384,6 +396,7 @@ final class CompanionManager: ObservableObject {
         computerControlAgent.start(
             task: task,
             approvalMode: controlApprovalMode,
+            isLongTask: areLongControlTasksOn,
             decide: { [weak self] imageData, imageLabel, prompt in
                 guard let self else { throw CancellationError() }
                 return try await self.decideNextControlAction(imageData: imageData, imageLabel: imageLabel, prompt: prompt)

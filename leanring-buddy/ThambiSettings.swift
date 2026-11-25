@@ -133,6 +133,15 @@ enum ThambiSettings {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: controlApprovalModeKey) }
     }
 
+    private static let controlLongTasksKey = "computerControlLongTasks"
+
+    /// Web pages and tasks of many steps: the stronger model in a browser, and more steps. Off by
+    /// default because each step costs more.
+    static var controlLongTasks: Bool {
+        get { UserDefaults.standard.bool(forKey: controlLongTasksKey) }
+        set { UserDefaults.standard.set(newValue, forKey: controlLongTasksKey) }
+    }
+
     private static let controlStepsVisibleKey = "computerControlStepsVisible"
 
     /// Show the card with each step while Thambi works. On by default; when off the card only

@@ -23,8 +23,12 @@ class ClaudeAPI {
         var cachedInputTokens = 0
         var cacheWriteTokens = 0
         var outputTokens = 0
+        /// The model that was asked, which sets the price.
+        var model: String?
+        /// Part of it was kept for an hour, which costs more to write.
+        var isHourCache = false
         var rupees: Double {
-            StudyCost.rupees(input: inputTokens, cached: cachedInputTokens, cacheWrite: cacheWriteTokens, output: outputTokens)
+            StudyCost.rupees(input: inputTokens, cached: cachedInputTokens, cacheWrite: cacheWriteTokens, output: outputTokens, model: model, isHourCache: isHourCache)
         }
         var summary: String {
             "input \(inputTokens), cached \(cachedInputTokens), cache-write \(cacheWriteTokens), output \(outputTokens)"
@@ -231,6 +235,8 @@ class ClaudeAPI {
         onTextChunk: @MainActor @Sendable (String) -> Void
     ) async throws -> (text: String, duration: TimeInterval, usage: TokenUsage) {
         let startTime = Date()
+        // Read once: another request may change it while this one is running.
+        let modelAsked = model
 
         var request = makeAPIRequest()
 
@@ -270,7 +276,7 @@ class ClaudeAPI {
         }
 
         let body = Self.makeRequestBody(
-            model: model, systemPrompt: systemPrompt, subjectMemoryText: subjectMemoryText, documentText: documentText, cachesDocumentText: cachesDocumentText, extraInstructions: extraInstructions,
+            model: modelAsked, systemPrompt: systemPrompt, subjectMemoryText: subjectMemoryText, documentText: documentText, cachesDocumentText: cachesDocumentText, extraInstructions: extraInstructions,
             maximumOutputTokens: maximumOutputTokens, messages: messages
         )
         let bodyData = try JSONSerialization.data(withJSONObject: body)
@@ -306,6 +312,8 @@ class ClaudeAPI {
         // Parse SSE stream — each event is "data: {json}\n\n"
         var accumulatedResponseText = ""
         var tokenUsage = TokenUsage()
+        tokenUsage.model = modelAsked
+        tokenUsage.isHourCache = subjectMemoryText?.isEmpty == false
 
         for try await line in byteStream.lines {
             // SSE lines look like: "data: {...}"

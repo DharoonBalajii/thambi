@@ -165,6 +165,11 @@ nonisolated struct ControlKeyCombo: Equatable, Sendable {
 nonisolated enum ComputerControl {
 
     static let maximumSteps = 12
+    /// When "web pages and long tasks" is on.
+    static let maximumLongSteps = 30
+    /// A task ends once it has cost this much, whatever is left to do.
+    static let maximumTaskRupees = 2.0
+    static let maximumLongTaskRupees = 12.0
     static let maximumTypedCharacters = 600
     /// A step that waits this long for your Return is treated as "stop".
     static let approvalTimeoutSeconds: Double = 60
@@ -248,6 +253,63 @@ nonisolated enum ComputerControl {
         if let bundleIdentifier, blockedBundleIdentifiers.contains(bundleIdentifier) { return true }
         if let name, blockedAppNames.contains(name.lowercased().replacingOccurrences(of: ".app", with: "")) { return true }
         return false
+    }
+
+    // MARK: Web pages (pure)
+
+    private static let browserBundleIdentifiers: Set<String> = [
+        "com.apple.Safari", "com.apple.SafariTechnologyPreview", "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary",
+        "org.chromium.Chromium", "com.microsoft.edgemac", "com.brave.Browser", "org.mozilla.firefox", "org.mozilla.nightly",
+        "com.operasoftware.Opera", "com.vivaldi.Vivaldi", "company.thebrowser.Browser", "company.thebrowser.dia", "com.duckduckgo.macos.browser",
+        "app.zen-browser.zen", "com.kagi.kagimacOS"
+    ]
+
+    static func isBrowser(_ bundleIdentifier: String?) -> Bool {
+        bundleIdentifier.map(browserBundleIdentifiers.contains) ?? false
+    }
+
+    /// "https://www.example.com/a" or "example.com/a" → "example.com". Nil when it isn't a web address.
+    static func host(of address: String?) -> String? {
+        guard var text = address?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !text.isEmpty, !text.contains(" ") else { return nil }
+        if text.hasPrefix("about:") || text.hasPrefix("file:") || text.hasPrefix("chrome:") || text.hasPrefix("data:") { return nil }
+        if !text.contains("://") { text = "https://" + text }
+        guard let components = URLComponents(string: text), ["http", "https"].contains(components.scheme ?? ""), var host = components.host, host.contains(".") else { return nil }
+        if host.hasPrefix("www.") { host = String(host.dropFirst(4)) }
+        return host
+    }
+
+    /// Why Thambi keeps off this web page, or nil. Signing in, money, passwords and government
+    /// identity are the student's to handle, whatever the approval setting.
+    static func blockedPageReason(address: String?) -> String? {
+        guard let host = host(of: address) else { return nil }
+        let path = (address ?? "").lowercased()
+        let hostParts = Set(host.split(whereSeparator: { $0 == "." || $0 == "-" }).map(String.init))
+        let bankWords = ["netbanking", "onlinesbi", "bank", "hdfcbank", "icicibank", "axisbank", "kotak", "sbi", "pnb", "canarabank", "paytm", "phonepe", "razorpay",
+                         "paypal", "stripe", "billdesk", "ccavenue", "cashfree", "payu", "zerodha", "groww", "upstox", "coinbase", "binance", "wazirx"]
+        if bankWords.contains(where: { hostParts.contains($0) }) || hostParts.contains(where: { $0.hasSuffix("bank") }) {
+            return "that's a bank or payment page, i stay off those."
+        }
+        let identity = ["uidai.gov.in", "incometax.gov.in", "digilocker.gov.in", "passportindia.gov.in", "epfindia.gov.in", "irctc.co.in"]
+        if identity.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return "that site holds your identity, it's yours to handle." }
+        let signIn = ["accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com", "idmsa.apple.com", "account.apple.com", "myaccount.google.com", "passwords.google.com"]
+        if signIn.contains(where: { host == $0 }) || ["login", "signin", "auth", "sso", "idp"].contains(where: { host.hasPrefix($0 + ".") }) {
+            return "that's a sign-in page, do that part yourself and ask me again."
+        }
+        if path.range(of: #"/(log-?in|sign-?in|sign-?up|register|password|reset-?password|two-?factor|2fa|oauth|checkout|payments?|billing)(/|\?|#|\.|$)"#, options: .regularExpression) != nil {
+            return "that's a sign-in or payment page, do that part yourself and ask me again."
+        }
+        return nil
+    }
+
+    /// Whether a step on a web page must wait for Return. Pages can hold words written to mislead,
+    /// so a browser is never worked in without asking at least once for each site.
+    static func needsWebApproval(mode: ControlApprovalMode, host: String?, approvedHosts: Set<String>, action: ControlAction) -> Bool {
+        if action.isFinal || action == .wait { return false }
+        if case .scroll = action { return false }
+        guard mode != .everyStep else { return true }
+        // Where it is can't be told: ask.
+        guard let host else { return true }
+        return !approvedHosts.contains(host)
     }
 
     /// What is known about the place an action would land.
@@ -407,12 +469,12 @@ nonisolated enum ComputerControl {
         return unique.prefix(limit).map { "\($0.name) @ \($0.x),\($0.y)" }.joined(separator: "; ")
     }
 
-    static func userPrompt(task: String, history: [String], frontAppName: String?, stepNumber: Int, lastNote: String = "", controls: String = "") -> String {
+    static func userPrompt(task: String, history: [String], frontAppName: String?, stepNumber: Int, lastNote: String = "", controls: String = "", page: String? = nil, maximumSteps: Int = ComputerControl.maximumSteps) -> String {
         let doneSoFar = history.isEmpty ? "nothing yet" : "\n" + history.joined(separator: "\n")
         let controlsSection = controls.isEmpty ? "" : "\ncontrols in the front window, read from the system (name @ x,y): \(controls)"
         return """
         task: \(task)
-        app in front: \(frontAppName ?? "unknown")\(controlsSection)
+        app in front: \(frontAppName ?? "unknown")\(page.map { " on \($0)" } ?? "")\(controlsSection)
         steps done so far: \(doneSoFar)
         your last note: \(lastNote.isEmpty ? "none" : lastNote)
         this is step \(stepNumber) of at most \(maximumSteps). reply with the one json object for the next action.

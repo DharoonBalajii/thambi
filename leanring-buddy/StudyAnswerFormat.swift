@@ -83,22 +83,38 @@ nonisolated enum StudyAnswerFormat: Int, CaseIterable, Codable, Sendable {
 }
 
 nonisolated enum StudyCost {
-    /// US dollars per million tokens for Haiku 5.5 on OpenRouter.
-    static let inputPerMillion = 0.10
-    static let cachedInputPerMillion = 0.01
-    static let cacheWritePerMillion = 0.125
-    static let outputPerMillion = 0.50
-    static let rupeesPerDollar = 94.0
-
-    static func dollars(input: Int, cached: Int, cacheWrite: Int, output: Int) -> Double {
-        (Double(input) * inputPerMillion
-         + Double(cached) * cachedInputPerMillion
-         + Double(cacheWrite) * cacheWritePerMillion
-         + Double(output) * outputPerMillion) / 1_000_000
+    /// US dollars per million tokens on OpenRouter, read from its price list on 2026-11-25.
+    struct Prices: Equatable, Sendable {
+        var input: Double
+        var cached: Double
+        var cacheWrite: Double
+        /// Kept for an hour instead of five minutes.
+        var cacheWriteHour: Double
+        var output: Double
     }
 
-    static func rupees(input: Int, cached: Int, cacheWrite: Int, output: Int) -> Double {
-        dollars(input: input, cached: cached, cacheWrite: cacheWrite, output: output) * rupeesPerDollar
+    static let haiku = Prices(input: 0.10, cached: 0.01, cacheWrite: 0.125, cacheWriteHour: 0.20, output: 0.50)
+    /// Haiku costs five times as much once a request passes this many tokens.
+    static let haikuLong = Prices(input: 0.50, cached: 0.05, cacheWrite: 0.625, cacheWriteHour: 1.00, output: 2.50)
+    static let haikuLongFrom = 100_000
+    static let sonnet = Prices(input: 2, cached: 0.10, cacheWrite: 2.5, cacheWriteHour: 4, output: 10)
+    static let rupeesPerDollar = 94.0
+
+    static func prices(model: String?, promptTokens: Int) -> Prices {
+        if model?.contains("sonnet") == true { return sonnet }
+        return promptTokens >= haikuLongFrom ? haikuLong : haiku
+    }
+
+    static func dollars(input: Int, cached: Int, cacheWrite: Int, output: Int, model: String? = nil, isHourCache: Bool = false) -> Double {
+        let prices = prices(model: model, promptTokens: input + cached + cacheWrite)
+        return (Double(input) * prices.input
+            + Double(cached) * prices.cached
+            + Double(cacheWrite) * (isHourCache ? prices.cacheWriteHour : prices.cacheWrite)
+            + Double(output) * prices.output) / 1_000_000
+    }
+
+    static func rupees(input: Int, cached: Int, cacheWrite: Int, output: Int, model: String? = nil, isHourCache: Bool = false) -> Double {
+        dollars(input: input, cached: cached, cacheWrite: cacheWrite, output: output, model: model, isHourCache: isHourCache) * rupeesPerDollar
     }
 
     /// "₹0.03", "under ₹0.01", "₹1.20".

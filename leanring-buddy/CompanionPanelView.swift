@@ -680,6 +680,12 @@ struct CompanionPanelView: View {
                     set: { companionManager.setControlStepsVisible($0) }
                 ), label: "Show each step")
             }
+            settingRow("Web pages and long tasks", help: "Up to \(ComputerControl.maximumLongSteps) steps, and the stronger model inside browsers, about ₹0.50 a step. A task stops at ₹\(Int(ComputerControl.maximumLongTaskRupees)). Banks, payments and sign-in pages are never touched, and each web site asks once.") {
+                smallToggle(Binding(
+                    get: { companionManager.areLongControlTasksOn },
+                    set: { companionManager.setLongControlTasks($0) }
+                ), label: "Web pages and long tasks")
+            }
             if companionManager.controlApprovalMode == .never {
                 noteText("Thambi acts without asking. Send, Delete, Pay and similar steps still wait for you.")
             }

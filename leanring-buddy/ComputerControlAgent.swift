@@ -71,6 +71,15 @@ final class ComputerControlAgent: ObservableObject {
         }
     }
 
+    private var maximumSteps = ComputerControl.maximumSteps
+    private var maximumRupees = ComputerControl.maximumTaskRupees
+    private var spentRupees = 0.0
+    /// Web sites the student has said yes to during this task.
+    private var approvedHosts: Set<String> = []
+
+    /// What a step cost, added by whoever asked the AI.
+    func addCost(_ rupees: Double) { spentRupees += rupees }
+
     private var runTask: Task<Void, Never>?
     private var isStopRequested = false
     private var approvalContinuation: CheckedContinuation<Bool, Never>?
@@ -83,10 +92,15 @@ final class ComputerControlAgent: ObservableObject {
     func start(
         task: String,
         approvalMode: ControlApprovalMode,
+        isLongTask: Bool = false,
         decide: @escaping DecisionProvider,
         onFinished: @escaping @MainActor (Outcome) -> Void
     ) {
         guard !isRunning else { return }
+        maximumSteps = isLongTask ? ComputerControl.maximumLongSteps : ComputerControl.maximumSteps
+        maximumRupees = isLongTask ? ComputerControl.maximumLongTaskRupees : ComputerControl.maximumTaskRupees
+        spentRupees = 0
+        approvedHosts = []
         returnToIdleTask?.cancel()
         self.task = task
         stepLog = []
@@ -188,8 +202,9 @@ final class ComputerControlAgent: ObservableObject {
         var unreadableReplyCount = 0
         var lastNote = ""
 
-        for stepNumber in 1...ComputerControl.maximumSteps {
+        for stepNumber in 1...maximumSteps {
             guard !isStopRequested, !Task.isCancelled else { return .stopped }
+            guard spentRupees < maximumRupees else { return .couldNot(say: "that reached its cost limit, so i stopped. have a look and tell me what's left.") }
             phase = .looking(step: stepNumber)
 
             // 1. Look.
@@ -211,9 +226,11 @@ final class ComputerControlAgent: ObservableObject {
             // 2. Ask for one action.
             let frontApplication = NSWorkspace.shared.frontmostApplication
             let imageLabel = "the user's screen right now (image dimensions: \(screenCapture.screenshotWidthInPixels)x\(screenCapture.screenshotHeightInPixels) pixels)"
+            let page = ComputerControl.isBrowser(frontApplication?.bundleIdentifier) ? Self.webAddress(in: frontApplication) : nil
             let prompt = ComputerControl.userPrompt(
                 task: task, history: history, frontAppName: frontApplication?.localizedName, stepNumber: stepNumber, lastNote: lastNote,
-                controls: ComputerControl.controlsLine(namedControls(for: frontApplication, screenCapture: screenCapture))
+                controls: ComputerControl.controlsLine(namedControls(for: frontApplication, screenCapture: screenCapture)),
+                page: ComputerControl.host(of: page), maximumSteps: maximumSteps
             )
             let reply: String
             if stepNumber == 1, let appName = ComputerControl.appNameToOpenDirectly(task),
@@ -340,6 +357,18 @@ final class ComputerControlAgent: ObservableObject {
             print("🖱️ Control step \(stepNumber): blocked (\(Self.logName(for: action)))")
             return .end(.couldNot(say: blockReason))
         }
+        // Web pages: some are never touched, and each site needs one yes.
+        var webHost: String?
+        let isOnWebPage = ComputerControl.isBrowser(resolvedTarget.context.appBundleIdentifier) && !action.isFinal && { if case .openApp = action { return false } else { return true } }()
+        if isOnWebPage {
+            let address = Self.webAddress(in: NSWorkspace.shared.frontmostApplication)
+            webHost = ComputerControl.host(of: address)
+            if let reason = ComputerControl.blockedPageReason(address: address) {
+                stepLog.append("blocked page")
+                print("🖱️ Control step \(stepNumber): blocked web page")
+                return .end(.couldNot(say: reason))
+            }
+        }
         if case .click = action, resolvedTarget.globalPoint == nil {
             history.append("step \(stepNumber): the coordinates were outside the screenshot -> nothing was done")
             return .lookAgain
@@ -363,12 +392,13 @@ final class ComputerControlAgent: ObservableObject {
         let needsApproval = ComputerControl.needsApproval(
             mode: approvalMode, stepNumber: stepNumber, hasApprovedThisTask: hasApprovedThisTask,
             action: action, target: resolvedTarget.context
-        )
+        ) || (isOnWebPage && ComputerControl.needsWebApproval(mode: approvalMode, host: webHost, approvedHosts: approvedHosts, action: action))
         if needsApproval {
             phase = .waitingForApproval(step: stepNumber, description: description, why: why, isRisky: isRisky)
             let isApproved = await waitForApproval()
             guard isApproved, !isStopRequested, !Task.isCancelled else { return .end(.stopped) }
             hasApprovedThisTask = true
+            if let webHost { approvedHosts.insert(webHost) }
         }
 
         // Do it.
@@ -540,6 +570,42 @@ final class ComputerControlAgent: ObservableObject {
         return controls
     }
 
+    /// The address of the page in a browser's front window. Only the address is read, never what
+    /// is typed on the page.
+    static func webAddress(in application: NSRunningApplication?) -> String? {
+        guard let application else { return nil }
+        let applicationElement = AXUIElementCreateApplication(application.processIdentifier)
+        AXUIElementSetMessagingTimeout(applicationElement, 0.3)
+        func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+            var value: CFTypeRef?
+            return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+        }
+        guard let windowValue = attribute(applicationElement, kAXFocusedWindowAttribute as String), CFGetTypeID(windowValue) == AXUIElementGetTypeID() else { return nil }
+        let window = windowValue as! AXUIElement
+        if let address = attribute(window, kAXDocumentAttribute as String) as? String, ComputerControl.host(of: address) != nil { return address }
+        var queue = [window]
+        var visitedCount = 0
+        var addressBar: String?
+        let deadline = Date().addingTimeInterval(0.5)
+        while !queue.isEmpty, visitedCount < 400, Date() < deadline {
+            let element = queue.removeFirst()
+            visitedCount += 1
+            let role = attribute(element, kAXRoleAttribute as String) as? String ?? ""
+            if role == "AXWebArea" {
+                if let url = attribute(element, kAXURLAttribute as String) {
+                    if let address = (url as? URL)?.absoluteString ?? (url as? String) { return address }
+                }
+                continue
+            }
+            if role == "AXTextField" || role == "AXComboBox", addressBar == nil {
+                let name = ((attribute(element, kAXDescriptionAttribute as String) as? String) ?? (attribute(element, kAXTitleAttribute as String) as? String) ?? "").lowercased()
+                if name.contains("address") { addressBar = attribute(element, kAXValueAttribute as String) as? String }
+            }
+            if let children = attribute(element, kAXChildrenAttribute as String) as? [AXUIElement] { queue.append(contentsOf: children.prefix(40)) }
+        }
+        return addressBar
+    }
+
     /// The front window's controls as the model should see them: names with screenshot coordinates.
     private func namedControls(for application: NSRunningApplication?, screenCapture: CompanionScreenCapture) -> [ComputerControl.NamedControl] {
         guard let application, application.bundleIdentifier != Bundle.main.bundleIdentifier,
@@ -550,7 +616,7 @@ final class ComputerControlAgent: ObservableObject {
         let originY = primaryScreenHeight - displayFrame.maxY
         let scaleX = Double(screenCapture.screenshotWidthInPixels) / Double(max(1, screenCapture.displayWidthInPoints))
         let scaleY = Double(screenCapture.screenshotHeightInPixels) / Double(max(1, screenCapture.displayHeightInPoints))
-        return Self.labelledControls(in: application, maximumCount: 80).compactMap { control in
+        return Self.labelledControls(in: application, maximumCount: ComputerControl.isBrowser(application.bundleIdentifier) ? 140 : 80).compactMap { control in
             let x = Int(((control.center.x - originX) * scaleX).rounded())
             let y = Int(((control.center.y - originY) * scaleY).rounded())
             guard x >= 0, y >= 0, x <= screenCapture.screenshotWidthInPixels, y <= screenCapture.screenshotHeightInPixels else { return nil }
