@@ -155,6 +155,34 @@ nonisolated enum StudyMaterialReader {
         }
     }
 
+    // MARK: Page pictures for reading with AI
+
+    /// Pages worth reading with AI: those with no text of their own, or every page when asked.
+    static func pagesToReadWithAI(_ fileURL: URL, kind: StudyMaterial.Kind, everyPage: Bool) -> [Int] {
+        guard kind == .pdf else { return kind == .image ? [1] : [] }
+        guard let document = PDFDocument(url: fileURL), !document.isLocked else { return [] }
+        return (0..<min(document.pageCount, maximumPages)).filter { index in
+            everyPage || (document.page(at: index)?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count < 25
+        }.map { $0 + 1 }
+    }
+
+    /// One page as a JPEG, small enough to send. Pages count from 1.
+    static func pagePicture(_ fileURL: URL, kind: StudyMaterial.Kind, page: Int) -> Data? {
+        let side = StudyPageReading.longestImageSide
+        var picture: CGImage?
+        if kind == .pdf {
+            picture = PDFDocument(url: fileURL)?.page(at: page - 1)?
+                .thumbnail(of: NSSize(width: side, height: side), for: .mediaBox).cgImage(forProposedRect: nil, context: nil, hints: nil)
+        } else if kind == .image, let source = CGImageSourceCreateWithURL(fileURL as CFURL, nil), (try? readingImage(of: fileURL)) != nil {
+            picture = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: side
+            ] as CFDictionary)
+        }
+        // Redrawn, so nothing hidden in the file (the place a photo was taken) goes along.
+        return picture.flatMap { NSBitmapImageRep(cgImage: $0).representation(using: .jpeg, properties: [.compressionFactor: 0.75]) }
+    }
+
     /// Text in a picture, using Apple's on-device text recognition.
     static func recognizedText(in image: CGImage) -> String {
         let request = VNRecognizeTextRequest()
@@ -240,7 +268,7 @@ final class StudyLibraryStore: ObservableObject {
 
     struct ImportItem: Identifiable, Equatable {
         let id = UUID()
-        let fileName: String
+        var fileName: String
         var status: Status
         enum Status: Equatable { case reading, failed(String) }
     }
@@ -399,7 +427,8 @@ final class StudyLibraryStore: ObservableObject {
                             if passages.count >= StudyLibrary.maximumPassagesPerMaterial { break }
                         }
                     }
-                    guard !passages.isEmpty else { throw StudyMaterialReader.ReadError.empty(fileURL.lastPathComponent) }
+                    // A picture this Mac can't read stays in the library, so it can be read with AI.
+                    guard !passages.isEmpty || readResult.pagesReadFromPictures > 0 else { throw StudyMaterialReader.ReadError.empty(fileURL.lastPathComponent) }
                     let vectors = StudyMeaning.vectors(for: passages.map(\.text))
                     for index in passages.indices { passages[index].meaning = vectors[index] }
 
@@ -409,7 +438,8 @@ final class StudyLibraryStore: ObservableObject {
                         subject: subject, kind: kind, sourcePath: fileURL.path,
                         pageCount: readResult.pageTexts.count, passageCount: passages.count,
                         characterCount: passages.reduce(0) { $0 + $1.text.count }, addedAt: Date(),
-                        pagesReadFromPictures: readResult.pagesReadFromPictures
+                        pagesReadFromPictures: readResult.pagesReadFromPictures,
+                        looksGarbled: [.pdf, .image].contains(kind) && (passages.isEmpty || StudyPageReading.looksGarbled(passages.prefix(12).map(\.text).joined(separator: " "))) ? true : nil
                     )
                     try FileManager.default.createDirectory(at: Self.passagesFile(for: materialID).deletingLastPathComponent(), withIntermediateDirectories: true)
                     try JSONEncoder().encode(passages).write(to: Self.passagesFile(for: materialID), options: .atomic)
@@ -438,6 +468,79 @@ final class StudyLibraryStore: ObservableObject {
             }
         }
         return materialID
+    }
+
+    // MARK: Reading pages with AI
+
+    /// Sends the pictures of the given pages to the AI and keeps what it reads in place of what
+    /// was there. Started only by the student, who has seen the pages and the cost.
+    func readWithAI(_ material: StudyMaterial, pages: [Int]) {
+        let item = ImportItem(fileName: material.title, status: .reading)
+        let pages = Array(pages.prefix(StudyPageReading.maximumPagesAtOnce))
+        guard !pages.isEmpty, !importItems.contains(where: { $0.fileName.hasPrefix(material.title) && $0.status == .reading }) else { return }
+        importItems.append(item)
+        let fileURL = URL(fileURLWithPath: material.sourcePath)
+        let hasPages = material.kind == .pdf
+        Task {
+            var read: [Int: String] = [:]
+            var problem: String?
+            for (count, page) in pages.enumerated() {
+                setImportItem(item.id, fileName: pages.count > 1 ? "\(material.title), page \(count + 1) of \(pages.count)" : material.title)
+                guard let picture = await Task.detached(priority: .userInitiated, operation: { StudyMaterialReader.pagePicture(fileURL, kind: material.kind, page: page) }).value else {
+                    problem = "The original of \(material.title) couldn't be opened. Was it moved?"
+                    break
+                }
+                do {
+                    let reply = try await StudyAI.complete(system: StudyPageReading.systemPrompt, document: nil, prompt: StudyPageReading.prompt(page: page, title: material.title),
+                                                           images: [(picture, "the page")], maximumOutputTokens: StudyPageReading.maximumOutputTokens)
+                    if let text = StudyPageReading.text(fromReply: reply.text) { read[page] = text }
+                } catch {
+                    problem = StudyAI.friendlyError(error)
+                    break
+                }
+            }
+            if !read.isEmpty { await replaceText(of: material.id, pages: read, hasPages: hasPages) }
+            if let problem, let index = importItems.firstIndex(where: { $0.id == item.id }) {
+                importItems[index].status = .failed(read.isEmpty ? problem : "\(read.count) of \(pages.count) pages of \(material.title) were read. \(problem)")
+            } else if read.isEmpty, let index = importItems.firstIndex(where: { $0.id == item.id }) {
+                importItems[index].status = .failed("No readable text was found in \(material.title).")
+            } else {
+                importItems.removeAll { $0.id == item.id }
+            }
+        }
+    }
+
+    private func setImportItem(_ id: UUID, fileName: String) {
+        if let index = importItems.firstIndex(where: { $0.id == id }) { importItems[index].fileName = fileName }
+    }
+
+    private func replaceText(of materialID: UUID, pages: [Int: String], hasPages: Bool) async {
+        guard materials.contains(where: { $0.id == materialID }) else { return }
+        let kept = (passagesByMaterial[materialID] ?? []).filter { passage in hasPages && pages[passage.page ?? 0] == nil }
+        let passages = await Task.detached(priority: .userInitiated) { () -> [StudyPassage] in
+            var fresh: [StudyPassage] = []
+            for (page, text) in pages {
+                fresh += StudyLibrary.passages(fromPageText: text).map { StudyPassage(materialID: materialID, page: hasPages ? page : nil, text: $0) }
+            }
+            let vectors = StudyMeaning.vectors(for: fresh.map(\.text))
+            for index in fresh.indices { fresh[index].meaning = vectors[index] }
+            // Reading order, so quizzes and subject memory still run through the book.
+            let all = Array((kept + fresh).enumerated()).sorted { ($0.element.page ?? 0, $0.offset) < ($1.element.page ?? 0, $1.offset) }.map(\.element)
+            let limited = Array(all.prefix(StudyLibrary.maximumPassagesPerMaterial))
+            if let data = try? JSONEncoder().encode(limited) { try? data.write(to: Self.passagesFile(for: materialID), options: .atomic) }
+            return limited
+        }.value
+        guard let index = materials.firstIndex(where: { $0.id == materialID }) else {
+            try? FileManager.default.removeItem(at: Self.passagesFile(for: materialID))
+            return
+        }
+        passagesByMaterial[materialID] = passages
+        materials[index].passageCount = passages.count
+        materials[index].characterCount = passages.reduce(0) { $0 + $1.text.count }
+        materials[index].pagesReadWithAI = Array(Set(materials[index].pagesReadWithAI ?? []).union(pages.keys)).sorted()
+        materials[index].looksGarbled = nil
+        saveMaterialsList()
+        await rebuildIndex()
     }
 
     func dismissImportItem(_ item: ImportItem) {

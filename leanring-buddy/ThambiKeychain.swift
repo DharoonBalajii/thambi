@@ -25,8 +25,19 @@ enum ThambiKeychain {
     private static let serviceName = "com.dharoon.thambi.api-keys"
     static let keyImportFilePath = NSHomeDirectory() + "/clicky/thambi-keys.env"
 
+    /// Test runs of a Debug build (started with -ThambiDebug… arguments) never touch the Keychain:
+    /// the real keys belong to the installed app, and macOS would ask for a password each time.
+    private static let isOffLimits: Bool = {
+        #if DEBUG
+        return CommandLine.arguments.contains { $0.hasPrefix("-ThambiDebug") } && !CommandLine.arguments.contains("-ThambiDebugUseKeys")
+        #else
+        return false
+        #endif
+    }()
+
     /// Reads a key from the Keychain (nil if not stored).
     static func read(_ keyName: KeyName) -> String? {
+        guard !isOffLimits else { return nil }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
@@ -63,6 +74,7 @@ enum ThambiKeychain {
     /// value, then deletes the file. Returns how many keys were imported.
     @discardableResult
     static func importFromKeyFileIfPresent() -> Int {
+        guard !isOffLimits else { return 0 }
         guard let fileContents = try? String(contentsOfFile: keyImportFilePath, encoding: .utf8) else { return 0 }
 
         var importedCount = 0

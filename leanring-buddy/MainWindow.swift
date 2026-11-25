@@ -878,6 +878,33 @@ private struct LibraryPage: View {
     let onAdd: () -> Void
 
     @State private var materialPendingRemoval: StudyMaterial?
+    @State private var aiReading: AIReading?
+
+    /// A material about to be read with AI, and which of its pages.
+    private struct AIReading {
+        var material: StudyMaterial
+        var picturePages: [Int]
+        var allPages: [Int]
+    }
+
+    private func prepareAIReading(_ material: StudyMaterial) {
+        Task {
+            let url = URL(fileURLWithPath: material.sourcePath)
+            let pages = await Task.detached { () -> ([Int], [Int]) in
+                (StudyMaterialReader.pagesToReadWithAI(url, kind: material.kind, everyPage: false),
+                 StudyMaterialReader.pagesToReadWithAI(url, kind: material.kind, everyPage: true))
+            }.value
+            // A long scan is read in parts: pages already read are not sent again, unless all are.
+            let done = Set(material.pagesReadWithAI ?? [])
+            func left(_ pages: [Int]) -> [Int] { pages.filter { !done.contains($0) }.isEmpty ? pages : pages.filter { !done.contains($0) } }
+            aiReading = AIReading(material: material, picturePages: left(pages.0), allPages: left(pages.1))
+        }
+    }
+
+    private func readButtonTitle(_ pages: [Int], _ name: String) -> String {
+        let count = min(pages.count, StudyPageReading.maximumPagesAtOnce)
+        return "Send \(count) \(name)\(count == 1 ? "" : "s"), about \(StudyCost.label(rupees: StudyPageReading.estimatedRupees(pages: count)))"
+    }
 
     private var shownMaterials: [StudyMaterial] {
         library.materials.filter { $0.kind != .note && (chat.subjectScope == nil || $0.subject == chat.subjectScope) }
@@ -928,12 +955,32 @@ private struct LibraryPage: View {
         } message: {
             Text("Its passages are deleted from Thambi. The original file stays where it is.")
         }
+        .confirmationDialog(
+            "Read \(aiReading?.material.title ?? "this") with AI?",
+            isPresented: Binding(get: { aiReading != nil }, set: { if !$0 { aiReading = nil } }), titleVisibility: .visible
+        ) {
+            if let reading = aiReading {
+                if !reading.picturePages.isEmpty {
+                    Button(readButtonTitle(reading.picturePages, reading.material.kind == .image ? "picture" : "scanned page")) { library.readWithAI(reading.material, pages: reading.picturePages) }
+                }
+                if reading.allPages.count > reading.picturePages.count {
+                    Button(readButtonTitle(reading.allPages, "page")) { library.readWithAI(reading.material, pages: reading.allPages) }
+                }
+            }
+            Button("Cancel", role: .cancel) { aiReading = nil }
+        } message: {
+            Text(aiReading?.allPages.isEmpty == true
+                 ? "The original file couldn't be opened. Was it moved?"
+                 : "Pictures of these pages go to the AI service, which writes out their text. Use it for Tamil, Hindi and other Indian scripts, or handwriting this Mac couldn't read. Up to \(StudyPageReading.maximumPagesAtOnce) pages at a time.")
+        }
     }
 
     private var subtitle: String {
         let pages = shownMaterials.reduce(0) { $0 + $1.pageCount }
         guard !shownMaterials.isEmpty else { return "Read and searched on this Mac. Nothing is uploaded." }
-        return "\(shownMaterials.count) \(shownMaterials.count == 1 ? "material" : "materials"), \(pages) \(pages == 1 ? "page" : "pages"). Read on this Mac, nothing uploaded."
+        let withAI = shownMaterials.reduce(0) { $0 + ($1.pagesReadWithAI?.count ?? 0) }
+        return "\(shownMaterials.count) \(shownMaterials.count == 1 ? "material" : "materials"), \(pages) \(pages == 1 ? "page" : "pages"). "
+            + (withAI == 0 ? "Read on this Mac, nothing uploaded." : "Read on this Mac, except \(withAI) you read with AI.")
     }
 
     private var libraryEmptyState: some View {
@@ -976,7 +1023,7 @@ private struct LibraryPage: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(shownMaterials) { material in
-                        MaterialRow(material: material, subjects: library.subjects.filter { $0 != StudyLibraryStore.notesSubject }, library: library) {
+                        MaterialRow(material: material, subjects: library.subjects.filter { $0 != StudyLibraryStore.notesSubject }, library: library, onReadWithAI: { prepareAIReading(material) }) {
                             materialPendingRemoval = material
                         }
                         Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
@@ -1068,6 +1115,7 @@ private struct MaterialRow: View {
     let material: StudyMaterial
     let subjects: [String]
     @ObservedObject var library: StudyLibraryStore
+    let onReadWithAI: () -> Void
     let onRemove: () -> Void
 
     @State private var isHovered = false
@@ -1095,7 +1143,12 @@ private struct MaterialRow: View {
                         .font(DS.font(13))
                         .foregroundColor(DS.Colors.textPrimary)
                         .lineLimit(1)
-                    if material.pagesReadFromPictures > 0 {
+                    if material.looksGarbled == true {
+                        Button("Text looks unreadable. Read it with AI") { onReadWithAI() }
+                            .buttonStyle(.plain).font(DS.font(11)).foregroundColor(DS.Colors.warningText).pointerCursor()
+                    } else if let count = material.pagesReadWithAI?.count {
+                        Text("\(count) \(count == 1 ? "page" : "pages") read with AI").font(DS.font(11)).foregroundColor(DS.Colors.textTertiary)
+                    } else if material.pagesReadFromPictures > 0 {
                         Text("\(material.pagesReadFromPictures) \(material.pagesReadFromPictures == 1 ? "page" : "pages") read from pictures")
                             .font(DS.font(11))
                             .foregroundColor(DS.Colors.textTertiary)
@@ -1151,6 +1204,9 @@ private struct MaterialRow: View {
             ForEach(subjects.filter { $0 != material.subject }, id: \.self) { subject in
                 Button(subject) { library.move(material, toSubject: subject) }
             }
+        }
+        if material.kind == .pdf || material.kind == .image {
+            Button("Read pages with AI (Tamil, Hindi, handwriting)", action: onReadWithAI)
         }
         Divider()
         Button("Remove from library", role: .destructive, action: onRemove)

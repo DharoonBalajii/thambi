@@ -67,6 +67,10 @@ nonisolated struct StudyMaterial: Codable, Identifiable, Equatable, Sendable {
     var addedAt: Date
     /// Pages that had no text and were read from their picture (scans, photos of notes).
     var pagesReadFromPictures: Int = 0
+    /// Pages the student had read with AI (Indian scripts, handwriting).
+    var pagesReadWithAI: [Int]?
+    /// The text came out as noise: an old font without Unicode, or a script this Mac can't read.
+    var looksGarbled: Bool?
 }
 
 nonisolated struct StudyPassage: Codable, Equatable, Sendable {

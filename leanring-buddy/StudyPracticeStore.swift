@@ -19,11 +19,11 @@ import Foundation
 enum StudyAI {
     private static let api = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ClickyModelRouter.haikuModelID, purpose: .practice)
 
-    static func complete(system: String, document: String?, prompt: String, maximumOutputTokens: Int = 1_200,
+    static func complete(system: String, document: String?, prompt: String, images: [(data: Data, label: String)] = [], maximumOutputTokens: Int = 1_200,
                          onText: @MainActor @Sendable (String) -> Void = { _ in }) async throws -> (text: String, rupees: Double) {
         api.model = ClickyModelRouter.haikuModelID
         let (text, _) = try await api.analyzeImageStreaming(
-            images: [], systemPrompt: system, documentText: document, cachesDocumentText: false,
+            images: images, systemPrompt: system, documentText: document, cachesDocumentText: false,
             maximumOutputTokens: maximumOutputTokens, userPrompt: prompt, onTextChunk: onText
         )
         print("📚 Study AI: tokens \(api.lastTokenUsage.summary)")

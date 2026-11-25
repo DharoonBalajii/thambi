@@ -255,5 +255,18 @@ let reminders = StudyReminderPlan.upcoming(dueDates: [remindNow, cal.date(byAddi
 check(reminders.count == 6 && reminders[0].body == "1 card to review." && reminders[1].body == "1 card to review and 2 tasks on today's plan.", "reminders say what is due")
 check(StudyReminderPlan.upcoming(dueDates: [], planTasks: [:], hour: 19, minute: 0, now: remindNow, calendar: cal).isEmpty, "quiet when nothing is due")
 
+// MARK: Reading pages with AI
+check(StudyPageReading.text(fromReply: "NOTHING.") == nil && StudyPageReading.text(fromReply: "  ") == nil, "nothing readable")
+check(StudyPageReading.text(fromReply: "```\n# இயக்க முறைமை\nசெயல்முறை\n```") == "# இயக்க முறைமை\nசெயல்முறை", "code fence removed")
+check(StudyPageReading.text(fromReply: "செயல்முறை என்பது\n\nENGLISH: process, scheduling") == "செயல்முறை என்பது\n(process, scheduling)", "english words kept for search")
+check(StudyPageReading.text(fromReply: "plain english page") == "plain english page", "plain page")
+check(StudyPageReading.estimatedRupees(pages: 10) < 1.5 && StudyPageReading.estimatedRupees(pages: 10) > 0.3, "page cost estimate")
+let english = String(repeating: "A process is a program being run by the operating system today ", count: 5)
+let garbled = String(repeating: "jkpo; ehL; kf;fs; ,e;jpa m[r; jpl;lk; nghJ kw;Wk; gw;wp njhlh; ", count: 5)
+let tamil = String(repeating: "செயல்முறை என்பது இயங்கும் நிரல் ஆகும் இயக்க முறைமை அதை நிர்வகிக்கிறது ", count: 5)
+check(!StudyPageReading.looksGarbled(english) && StudyPageReading.looksGarbled(garbled) && !StudyPageReading.looksGarbled(tamil), "old Tamil fonts spotted, real text not")
+check(!StudyPageReading.looksGarbled(String(repeating: "def merge(a, b): return sorted(a + b) # O(n log n) for xs in list ", count: 5)), "code is not garbled")
+check(StudyLibrary.passages(fromPageText: tamil).count >= 1, "tamil text makes passages")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

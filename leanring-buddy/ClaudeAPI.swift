@@ -73,6 +73,8 @@ class ClaudeAPI {
     static let defaultModel = "anthropic/claude-haiku-5.5"
     /// Long spoken answers fit comfortably; one bad request can't run up cost.
     static let maximumOutputTokens = 1500
+    /// The most any request may ask for: a 16-mark answer or a full page read from its picture.
+    static let hardMaximumOutputTokens = 3000
 
     static func makeRequestBody(
         model requestedModel: String,
@@ -114,7 +116,7 @@ class ClaudeAPI {
         }
         var body: [String: Any] = [
             "model": model,
-            "max_tokens": min(maximumOutputTokens, ClaudeAPI.maximumOutputTokens),
+            "max_tokens": min(maximumOutputTokens, ClaudeAPI.hardMaximumOutputTokens),
             "stream": true,
             "system": systemBlocks,
             "messages": messages

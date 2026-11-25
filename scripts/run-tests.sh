@@ -11,7 +11,7 @@ swiftc -o $OUT/core Tests/core/main.swift $src/ThambiMemory.swift $src/ThambiDic
   $src/ClickyModelRouter.swift $src/OpenDocumentReader.swift $src/StudyLibrary.swift $src/ThambiUsage.swift
 # The reminder rules sit in a file that also talks to the system; only the rules are tested.
 { echo 'import Foundation'; sed -n '/^nonisolated enum StudyReminderPlan/,/^}/p' $src/StudyReminder.swift; } > $OUT/StudyReminderPlan.swift
-swiftc -o $OUT/study Tests/study/main.swift $src/StudyAnswerFormat.swift $src/StudyPractice.swift $src/StudyPlanner.swift $src/StudyLanguage.swift $src/StudySocial.swift $src/StudyLibrary.swift $src/StudyInsights.swift $OUT/StudyReminderPlan.swift
+swiftc -o $OUT/study Tests/study/main.swift $src/StudyAnswerFormat.swift $src/StudyPractice.swift $src/StudyPlanner.swift $src/StudyLanguage.swift $src/StudySocial.swift $src/StudyLibrary.swift $src/StudyInsights.swift $src/StudyPageReading.swift $OUT/StudyReminderPlan.swift
 result=0
 for suite in library drawing core study; do
   echo "== $suite"; $OUT/$suite || result=1
