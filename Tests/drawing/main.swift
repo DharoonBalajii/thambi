@@ -59,5 +59,36 @@ check("motion lines open no step", TD.parse("type: scene3d\nsphere a at 0,0,0\ns
 check("orbit about itself refused", { if case .scene(let s)? = TD.parse("type: scene3d\nsphere a at 0,0,0\norbit a around a")?.content { return s.motions.isEmpty }; return false }())
 check("nan seconds ignored", { if case .scene(let s)? = TD.parse("type: scene3d\nsphere a at 0,0,0\nspin a seconds nan")?.content { return s.motions.first?.seconds == 6 }; return false }())
 
+// Molecules and lattices
+func molDistance(_ a: ThambiMolecules.Atom, _ b: ThambiMolecules.Atom) -> Double { ((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z)).squareRoot() }
+func molAngle(_ a: ThambiMolecules.Atom, _ c: ThambiMolecules.Atom, _ b: ThambiMolecules.Atom) -> Double {
+    let u = (a.x-c.x, a.y-c.y, a.z-c.z), v = (b.x-c.x, b.y-c.y, b.z-c.z)
+    return acos((u.0*v.0+u.1*v.1+u.2*v.2)/(molDistance(a,c)*molDistance(b,c)))*180/Double.pi
+}
+for (name, angle) in [("H2O", 104.5), ("NH3", 106.7), ("CH4", 109.47), ("CO2", 180.0), ("BF3", 120.0), ("SO2", 119.0)] {
+    let m = ThambiMolecules.molecule(named: name)!
+    let c = name == "CO2" ? 1 : 0
+    let outer = m.atoms.indices.filter { $0 != c }
+    check("\(name) angle", abs(molAngle(m.atoms[outer[0]], m.atoms[c], m.atoms[outer[1]]) - angle) < 0.1)
+}
+let ch4 = ThambiMolecules.molecule(named: "methane")!
+check("methane: every pair of hydrogens the same", { let d = [(1,2),(1,3),(1,4),(2,3),(2,4),(3,4)].map { molDistance(ch4.atoms[$0.0], ch4.atoms[$0.1]) }; return d.max()! - d.min()! < 0.001 }())
+let ethaneCheck = ThambiMolecules.molecule(named: "ethane")!
+check("ethane H-C-C angle", abs(molAngle(ethaneCheck.atoms[2], ethaneCheck.atoms[0], ethaneCheck.atoms[1]) - 109.5) < 0.1)
+check("ethene H-C-H angle", { let m = ThambiMolecules.molecule(named: "C2H4")!; return abs(molAngle(m.atoms[2], m.atoms[0], m.atoms[3]) - 117) < 0.1 }())
+check("benzene sides equal", { let m = ThambiMolecules.molecule(named: "benzene")!; return abs(molDistance(m.atoms[0], m.atoms[1]) - 1.39) < 0.01 && abs(molDistance(m.atoms[0], m.atoms[6]) - 1.09) < 0.01 }())
+check("subscripts and words", ThambiMolecules.molecule(named: "H₂O")?.id == "h2o" && ThambiMolecules.molecule(named: "water molecule")?.id == "h2o" && ThambiMolecules.molecule(named: "unobtainium") == nil)
+check("ids unique", Set(ThambiMolecules.molecules.map(\.id)).count == ThambiMolecules.molecules.count && Set(ThambiMolecules.lattices.map(\.id)).count == 7)
+check("bonds name real atoms", ThambiMolecules.molecules.allSatisfy { m in m.bonds.allSatisfy { m.atoms.indices.contains($0.first) && m.atoms.indices.contains($0.second) } })
+check("prompt names every molecule and lattice", ThambiMolecules.molecules.allSatisfy { TD.promptSection.lowercased().contains(" \($0.id)") } && ThambiMolecules.lattices.allSatisfy { TD.promptSection.contains($0.id) })
+check("lattice counts", ["sc": 8, "bcc": 9, "fcc": 14, "diamond": 18, "nacl": 27, "cscl": 9, "hcp": 17].allSatisfy { ThambiMolecules.lattice(named: $0.key)?.atoms.count == $0.value })
+check("lattice bonds", ThambiMolecules.lattice(named: "nacl")?.bonds.count == 54 && ThambiMolecules.lattice(named: "bcc")?.bonds.count == 8 && ThambiMolecules.lattice(named: "diamond")?.bonds.count == 16 && ThambiMolecules.lattice(named: "face-centred cubic")?.id == "fcc")
+check("salt alternates", { let l = ThambiMolecules.lattice(named: "nacl")!; return l.atoms.filter { $0.symbol == "Cl" }.count + l.atoms.filter { $0.symbol == "Na" }.count == 27 && l.bonds.allSatisfy { l.atoms[$0.first].symbol != l.atoms[$0.second].symbol } }())
+check("every one fits the limit", ThambiMolecules.molecules.allSatisfy { ThambiMolecules.items(for: $0).count <= TD.maximumSceneItems } && ThambiMolecules.lattices.allSatisfy { ThambiMolecules.items(for: $0).count <= TD.maximumSceneItems })
+check("molecule line parsed", { let d = TD.parse("type: scene3d\nmolecule: CH4"); if case .scene(let s)? = d?.content { return s.items.count == 9 && d?.title.hasPrefix("Methane") == true }; return false }())
+check("lattice line parsed without a type", { if case .scene(let s)? = TD.parse("lattice: bcc")?.content { return s.items.count == 12 + 8 + 9 }; return false }())
+check("unknown molecule draws nothing", TD.parse("type: scene3d\nmolecule: zzz") == nil)
+check("eye and transformer named", TD.modelNamed(in: "show me the human eye") == "eye" && TD.modelNamed(in: "draw a step-down transformer") == "transformer" && TD.modelNamed(in: "draw the transformer model in ai") == nil)
+
 print(failures == 0 ? "ALL PASSED" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

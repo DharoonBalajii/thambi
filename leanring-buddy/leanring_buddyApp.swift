@@ -68,7 +68,19 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // A drawing or 3D model a friend shared is drawn by the same panel Thambi's own drawings use.
         NotificationCenter.default.addObserver(forName: StudySocialStore.showDrawingNotification, object: nil, queue: .main) { [weak self] note in
             let source = note.userInfo?["source"] as? String ?? ""
+            let file = note.userInfo?["file"] as? URL
             MainActor.assumeIsolated {
+                if let file {
+                    if ThambiModels.load(file) != nil {
+                        self?.companionManager.drawingPanelController.show(.init(title: file.deletingPathExtension().lastPathComponent, content: .file(file)))
+                    } else {
+                        let alert = NSAlert()
+                        alert.messageText = "That 3D model couldn't be opened"
+                        alert.informativeText = "Thambi reads USDZ, OBJ, STL and PLY files up to 80 MB."
+                        alert.runModal()
+                    }
+                    return
+                }
                 guard let drawing = ThambiDrawing.parse(source) else { return }
                 self?.companionManager.drawingPanelController.show(drawing)
             }

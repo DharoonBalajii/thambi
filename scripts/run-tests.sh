@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
 src=leanring-buddy
 swiftc -o $OUT/library Tests/library/main.swift $src/StudyLibrary.swift
-swiftc -o $OUT/drawing Tests/drawing/main.swift $src/ThambiDrawing.swift $src/SpeechTimedTags.swift
+swiftc -o $OUT/drawing Tests/drawing/main.swift $src/ThambiDrawing.swift $src/ThambiMolecules.swift $src/SpeechTimedTags.swift
 swiftc -o $OUT/core Tests/core/main.swift $src/ThambiMemory.swift $src/ThambiDictionary.swift $src/ComputerControl.swift \
   $src/NotesMarkdown.swift $src/SpeechAcronymSpeller.swift $src/SpeechSentenceSplitter.swift $src/ThambiSettings.swift \
   $src/ClickyModelRouter.swift $src/OpenDocumentReader.swift $src/StudyLibrary.swift $src/ThambiUsage.swift $src/DictationCleanup.swift

@@ -21,7 +21,7 @@ nonisolated enum ThambiDrawing {
 
     /// True when the user's own words ask for a picture. Text seen on screen can never open one.
     static func userAskedToDraw(_ transcript: String) -> Bool {
-        let pattern = #"\b(draw|draws|drawing|sketch|plot|visuali[sz]e|illustrate|in 3 ?d|in three d|3 ?d (model|view|picture|structure|shape|diagram)|(make|create|give me|show me|build|generate)( me)? (a|an|the)? ?(quick |simple |small )?(diagram|flow ?chart|chart|picture|figure|graph|sketch|3 ?d model|model)|(show|see)( me)? (a |an |the )?(human |animal |plant |car |four[- ]stroke |electric |dc )?(heart|engine|dna|double helix|atom|solar system|neuron|nerve cell|plant cell|motor|layers of (the )?earth|earth'?s layers|phases of the moon|moon phases|earth and (the )?moon))\b"#
+        let pattern = #"\b(draw|draws|drawing|sketch|plot|visuali[sz]e|illustrate|in 3 ?d|in three d|3 ?d (model|view|picture|structure|shape|diagram)|(make|create|give me|show me|build|generate)( me)? (a|an|the)? ?(quick |simple |small )?(diagram|flow ?chart|chart|picture|figure|graph|sketch|3 ?d model|model)|(show|see)( me)? (a |an |the )?(human |animal |plant |car |four[- ]stroke |electric |dc )?(heart|engine|eye|transformer|volcano|water molecule|methane|benzene|ammonia|unit cell|dna|double helix|atom|solar system|neuron|nerve cell|plant cell|motor|layers of (the )?earth|earth'?s layers|phases of the moon|moon phases|earth and (the )?moon))\b"#
         return transcript.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
@@ -51,6 +51,8 @@ nonisolated enum ThambiDrawing {
             ("neuron", #"\b(neurons?|nerve cells?)\b"#), ("plant-cell", #"\bplant cells?\b"#),
             ("earth-layers", #"\b(layers of (the )?earth|earth'?s (layers|core|interior|structure|crust|mantle)|inside (the )?earth|structure of (the )?earth)\b"#),
             ("earth-moon", #"\b(phases of the moon|moon'?s? phases|lunar phases|earth and (the )?moon|moon'?s orbit)\b"#),
+            ("eye", #"\b(human eye|eyeball|structure of (the )?eye)\b"#), ("transformer", #"\b(step[- ](up|down) )?transformers?\b(?! (model|architecture|network|encoder|decoder))"#),
+            ("volcano", #"\bvolcano(es)?\b"#),
             ("dc-motor", #"\b(electric motor|dc motor|motor)\b"#),
             ("heart", #"\bheart\b"#), ("engine", #"\b(engine|piston)\b"#), ("dna", #"\b(dna|double helix)\b"#),
             ("atom", #"\batom\b"#), ("solar-system", #"\b(solar system|planets)\b"#), ("cell", #"\bcell\b"#)
@@ -137,6 +139,9 @@ nonisolated enum ThambiDrawing {
     surface sin(x)*cos(y) from -3 to 3
     cone k from 0,0,0 to 0,1,0 r 0.4 red
     ring o at 0,0,0 r 1.5 grey
+    molecule: CH4
+    lattice: fcc
+    (for these, write only the one line, the app knows every position and angle. molecules: H2 O2 N2 HCl CO2 C2H2 H2O H2S SO2 O3 BF3 SO3 NH3 CH4 CCl4 SiH4 PCl5 SF6 C2H4 C2H6 C6H6. lattices: sc bcc fcc hcp diamond nacl cscl. draw any other molecule yourself.)
     (bond joins two named shapes with a stick. a ring lies flat, like an orbit. surface is height as a function of x and y, used on its own. add axes only for vectors, coordinates and surfaces, never for molecules or objects. colors: blue amber red green grey white teal. use amber for the part the user asked about.)
     motion, only when seeing it move helps (a spinning top, an orbit, a vibrating spring), at most 8, each naming a shape declared above:
     spin c
@@ -163,6 +168,8 @@ nonisolated enum ThambiDrawing {
         case plot(Plot)
         case scene(Scene3D)
         case model(ModelRequest)
+        /// A 3D model the student opened from a file. Never written by the AI.
+        case file(URL)
     }
 
     /// One of the ready-made 3D models, and which of its parts to name.
@@ -195,12 +202,16 @@ nonisolated enum ThambiDrawing {
         ModelEntry(id: "neuron", title: "Neuron (nerve cell)", parts: ["dendrites", "cell body", "nucleus", "axon", "myelin sheath", "nodes of ranvier", "axon terminals", "nerve impulse"]),
         ModelEntry(id: "earth-layers", title: "Layers of the Earth (crust thickened)", parts: ["crust", "mantle", "outer core", "inner core"]),
         ModelEntry(id: "dc-motor", title: "Electric motor (DC)", parts: ["north pole", "south pole", "magnetic field", "coil", "commutator", "brushes", "axle"]),
+        ModelEntry(id: "eye", title: "Human eye (cut open, schematic)", parts: ["cornea", "iris", "pupil", "lens", "vitreous humour", "retina", "sclera", "optic nerve", "light rays"]),
+        ModelEntry(id: "transformer", title: "Step-down transformer", parts: ["iron core", "primary coil", "secondary coil", "magnetic flux", "alternating supply", "load"]),
+        ModelEntry(id: "volcano", title: "Volcano (cut open)", parts: ["crater", "main vent", "side vent", "ash and lava layers", "lava flow", "magma chamber", "ash cloud"]),
         ModelEntry(id: "earth-moon", title: "Earth and Moon (not to scale)", parts: ["sun", "sunlight", "earth", "earth's axis", "moon", "moon's orbit"])
     ]
 
     static func modelEntry(for id: String) -> ModelEntry? {
         let wanted = id.lowercased().replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: "_", with: "-")
         let aliases = ["solar": "solar-system", "solarsystem": "solar-system", "animal-cell": "cell", "human-heart": "heart", "piston": "engine", "four-stroke-engine": "engine", "double-helix": "dna", "carbon-atom": "atom",
+                       "human-eye": "eye", "eyeball": "eye", "step-down-transformer": "transformer", "step-up-transformer": "transformer", "stratovolcano": "volcano",
                        "plant": "plant-cell", "nerve-cell": "neuron", "earth": "earth-layers", "earth's-layers": "earth-layers", "layers-of-the-earth": "earth-layers", "earth-structure": "earth-layers",
                        "motor": "dc-motor", "electric-motor": "dc-motor", "moon": "earth-moon", "earth-and-moon": "earth-moon", "moon-phases": "earth-moon", "earth-moon-system": "earth-moon"]
         return modelCatalogue.first { $0.id == (aliases[wanted] ?? wanted) }
@@ -418,6 +429,19 @@ nonisolated enum ThambiDrawing {
                 }
                 continue
             }
+            // A whole molecule or crystal from its name, worked out here.
+            if lowercasedLine.hasPrefix("molecule:") || lowercasedLine.hasPrefix("lattice:") {
+                let isMolecule = lowercasedLine.hasPrefix("molecule:")
+                let name = value(after: isMolecule ? "molecule:" : "lattice:", in: line)
+                let molecule = isMolecule ? ThambiMolecules.molecule(named: name) : nil
+                let lattice = isMolecule ? nil : ThambiMolecules.lattice(named: name)
+                let items = molecule.map(ThambiMolecules.items(for:)) ?? lattice.map(ThambiMolecules.items(for:)) ?? []
+                guard !items.isEmpty, scene.items.count + items.count <= maximumSceneItems else { continue }
+                for item in items { addSceneItem(item) }
+                if title.isEmpty { title = molecule?.title ?? lattice?.title ?? "" }
+                currentStepHasContent = true
+                continue
+            }
             let stepHadContent = currentStepHasContent
             currentStepHasContent = true
 
@@ -627,6 +651,7 @@ nonisolated enum ThambiDrawing {
         case .plot(let plot): steps = plot.curves.map(\.step) + plot.points.map(\.step)
         case .scene(let scene): steps = scene.itemSteps
         case .model(let request): steps = request.shownParts.map(\.step)
+        case .file: steps = []
         }
         return (steps.max() ?? 0) + 1
     }

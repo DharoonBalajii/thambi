@@ -3,7 +3,8 @@
 //  leanring-buddy
 //
 //  The ready-made 3D models: heart, animal and plant cells, engine cylinder, DNA, atom, solar
-//  system, neuron, the Earth's layers, an electric motor, and the Earth and Moon.
+//  system, neuron, the Earth's layers, an electric motor, the Earth and Moon, the eye, a
+//  transformer and a volcano.
 //
 //  Every one is built here, in code, from spheres, tubes and rings. There are no model files in
 //  the app, so nothing is borrowed, nothing needs a licence, and nothing is downloaded. They are
@@ -14,7 +15,9 @@
 //
 
 import AppKit
+import ModelIO
 import SceneKit
+import SceneKit.ModelIO
 import SwiftUI
 
 @MainActor
@@ -33,6 +36,34 @@ enum ThambiModels {
         var isAnimated = false
     }
 
+    /// The kinds of 3D file that can be opened. Not .scn: those can carry more than a shape.
+    static let fileExtensions = ["usdz", "obj", "stl", "ply"]
+    static let maximumFileBytes = 80_000_000
+
+    /// A model from a file, at the size of the ready-made ones. Read on this Mac; nothing is sent.
+    static func load(_ url: URL) -> SCNNode? {
+        guard fileExtensions.contains(url.pathExtension.lowercased()),
+              let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= maximumFileBytes else { return nil }
+        let asset = MDLAsset(url: url)
+        asset.loadTextures()
+        guard asset.count > 0 else { return nil }
+        let content = SCNNode()
+        for child in SCNScene(mdlAsset: asset).rootNode.childNodes { content.addChildNode(child) }
+        // Lights and cameras in the file would fight with the panel's own.
+        content.enumerateHierarchy { node, _ in node.light = nil; node.camera = nil }
+        let sphere = content.boundingSphere
+        guard sphere.radius > 0, sphere.radius.isFinite else { return nil }
+        let scale = 2.2 / CGFloat(sphere.radius)
+        content.scale = SCNVector3(scale, scale, scale)
+        content.position = SCNVector3(-sphere.center.x * scale, -sphere.center.y * scale, -sphere.center.z * scale)
+        // A shape file without colours would be drawn in plain white.
+        let plain = DrawingSceneBuilder.material(teal)
+        if ["stl", "ply"].contains(url.pathExtension.lowercased()) { content.enumerateHierarchy { node, _ in if node.geometry != nil { node.geometry?.materials = [plain] } } }
+        let holder = SCNNode()
+        holder.addChildNode(content)
+        return holder
+    }
+
     static func build(_ id: String, isMoving: Bool) -> Built? {
         switch id {
         case "heart": return heart()
@@ -45,6 +76,9 @@ enum ThambiModels {
         case "neuron": return neuron(isMoving: isMoving)
         case "earth-layers": return earthLayers()
         case "dc-motor": return motor(isMoving: isMoving)
+        case "eye": return eye()
+        case "transformer": return transformer(isMoving: isMoving)
+        case "volcano": return volcano(isMoving: isMoving)
         case "earth-moon": return earthAndMoon(isMoving: isMoving)
         default: return nil
         }
@@ -719,6 +753,166 @@ enum ThambiModels {
             return built
         }
         rotor.runAction(.repeatForever(.rotateBy(x: 0, y: 0, z: CGFloat.pi * 2, duration: 3)))
+        return built
+    }
+
+    // MARK: - Eye
+
+    /// The eye from the side, cut open: light comes in from the left and meets at the retina.
+    private static func eye() -> Built {
+        let root = SCNNode()
+        var built = Built(root: root)
+        func anchor(_ name: String, _ x: Double, _ y: Double, _ z: Double) {
+            built.anchors[name] = PartAnchor(node: root, offset: point(x, y, z))
+        }
+        // The cut face of the three coats, drawn as arcs so the front stays open for the cornea.
+        func arc(radius: Double, thickness: Double, color: NSColor) {
+            let steps = 46
+            var last: SCNVector3?
+            for step in 0...steps {
+                let angle = (-148.0 + 296.0 * Double(step) / Double(steps)) * Double.pi / 180
+                let next = point(radius * cos(angle), radius * sin(angle), 0)
+                if let last { root.addChildNode(DrawingSceneBuilder.stick(from: last, to: next, radius: CGFloat(thickness), color: color)) }
+                root.addChildNode(ball(at: next, radius: thickness, color: color))
+                last = next
+            }
+        }
+        arc(radius: 1.6, thickness: 0.07, color: white)
+        arc(radius: 1.46, thickness: 0.045, color: red)
+        root.addChildNode(ellipsoid(at: point(0, 0, 0), radii: point(1.55, 1.55, 1.55), color: white, opacity: 0.1))
+        anchor("sclera", 0.5, 1.86, 0.1)
+        anchor("retina", 1.05, -1.0, 0.35)
+        // The cornea bulges out at the front.
+        root.addChildNode(ellipsoid(at: point(-1.18, 0, 0), radii: point(0.62, 0.88, 0.88), color: teal, opacity: 0.22))
+        anchor("cornea", -1.9, -1.0, 0.2)
+        // The iris: a ring with the pupil as its hole.
+        let iris = SCNTube(innerRadius: 0.27, outerRadius: 0.8, height: 0.06)
+        iris.materials = [DrawingSceneBuilder.material(blue)]
+        let irisNode = SCNNode(geometry: iris)
+        irisNode.position = point(-1.12, 0, 0)
+        irisNode.eulerAngles = point(0, 0, Double.pi / 2)
+        root.addChildNode(irisNode)
+        anchor("iris", -1.5, 1.05, 0.3)
+        anchor("pupil", -1.25, -0.02, 0.75)
+        root.addChildNode(ellipsoid(at: point(-0.82, 0, 0), radii: point(0.24, 0.55, 0.55), color: teal, opacity: 0.6))
+        anchor("lens", -0.6, 0.82, 0.2)
+        anchor("vitreous humour", 0.35, 0.25, 0.3)
+        root.addChildNode(tube(through: [point(1.5, -0.28, 0), point(1.9, -0.42, 0), point(2.5, -0.58, 0)], radius: 0.17, color: amber))
+        anchor("optic nerve", 2.35, -0.95, 0.2)
+        // Light bends at the cornea and lens and crosses to a point on the retina, upside down.
+        for y in [0.42, 0, -0.42] {
+            root.addChildNode(tube(through: [point(-3.2, y, 0.05), point(-1.62, y * 0.75, 0.05), point(-0.82, y * 0.55, 0.05), point(1.42, 0.05, 0.05)], radius: 0.016, color: amber))
+        }
+        anchor("light rays", -2.8, 0.72, 0.1)
+        return built
+    }
+
+    // MARK: - Transformer
+
+    /// A square iron core with many turns on one side and half as many on the other.
+    private static func transformer(isMoving: Bool) -> Built {
+        let root = SCNNode()
+        var built = Built(root: root, isAnimated: isMoving)
+        func anchor(_ name: String, _ x: Double, _ y: Double, _ z: Double) {
+            built.anchors[name] = PartAnchor(node: root, offset: point(x, y, z))
+        }
+        for (center, size) in [(point(-1.1, 0, 0), point(0.45, 2.4, 0.5)), (point(1.1, 0, 0), point(0.45, 2.4, 0.5)),
+                               (point(0, 1.2, 0), point(2.65, 0.45, 0.5)), (point(0, -1.2, 0), point(2.65, 0.45, 0.5))] {
+            root.addChildNode(roundedBox(at: center, size: size, chamfer: 0.04, color: grey))
+        }
+        anchor("iron core", 0, 1.72, 0.3)
+        func coil(x: Double, turns: Int, color: NSColor) {
+            for turn in 0..<turns {
+                let loop = ring(radius: 0.44, thickness: 0.055, color: color)
+                loop.geometry?.materials = [DrawingSceneBuilder.material(color)]
+                loop.position = point(x, -0.75 + 1.5 * Double(turn) / Double(max(1, turns - 1)), 0)
+                root.addChildNode(loop)
+            }
+        }
+        coil(x: -1.1, turns: 12, color: amber)
+        coil(x: 1.1, turns: 6, color: teal)
+        anchor("primary coil", -1.1, 0.0, 0.75)
+        anchor("secondary coil", 1.1, 0.0, 0.75)
+        for y in [-0.75, 0.75] {
+            root.addChildNode(tube(through: [point(-1.52, y, 0), point(-2.5, y, 0)], radius: 0.03, color: amber))
+            root.addChildNode(tube(through: [point(1.52, y, 0), point(2.5, y, 0)], radius: 0.03, color: teal))
+        }
+        let supply = ring(radius: 0.4, thickness: 0.03, color: amber)
+        supply.eulerAngles = point(Double.pi / 2, 0, 0)
+        supply.position = point(-2.5, 0, 0)
+        root.addChildNode(supply)
+        for y in [-0.75, 0.75] { root.addChildNode(tube(through: [point(-2.5, y, 0), point(-2.5, y > 0 ? 0.4 : -0.4, 0)], radius: 0.03, color: amber)) }
+        anchor("alternating supply", -2.5, 1.0, 0.2)
+        root.addChildNode(roundedBox(at: point(2.5, 0, 0), size: point(0.28, 0.9, 0.28), chamfer: 0.04, color: teal))
+        for y in [-0.75, 0.75] { root.addChildNode(tube(through: [point(2.5, y, 0), point(2.5, y > 0 ? 0.45 : -0.45, 0)], radius: 0.03, color: teal)) }
+        anchor("load", 2.5, 1.0, 0.2)
+        // The flux runs round the core and reverses with the current.
+        let path = [point(-1.1, -1.2, 0.3), point(-1.1, 1.2, 0.3), point(1.1, 1.2, 0.3), point(1.1, -1.2, 0.3)]
+        for index in path.indices { root.addChildNode(DrawingSceneBuilder.stick(from: path[index], to: path[(index + 1) % 4], radius: 0.02, color: blue)) }
+        anchor("magnetic flux", 0, -1.72, 0.35)
+        let bead = ball(at: path[0], radius: 0.09, color: blue)
+        bead.geometry?.materials = [DrawingSceneBuilder.material(blue, isFlat: true)]
+        root.addChildNode(bead)
+        if isMoving {
+            let once = SCNAction.sequence((path.dropFirst() + [path[0]]).map { .move(to: $0, duration: 0.8) })
+            let back = SCNAction.sequence((path.dropFirst().reversed() + [path[0]]).map { .move(to: $0, duration: 0.8) })
+            bead.runAction(.repeatForever(.sequence([once, back])))
+        }
+        return built
+    }
+
+    // MARK: - Volcano
+
+    /// A stratovolcano with its front half cut away: magma chamber, vents and layers.
+    private static func volcano(isMoving: Bool) -> Built {
+        let root = SCNNode()
+        var built = Built(root: root, isAnimated: isMoving)
+        func anchor(_ name: String, _ x: Double, _ y: Double, _ z: Double) {
+            built.anchors[name] = PartAnchor(node: root, offset: point(x, y, z))
+        }
+        // The layers: cones inside cones, see-through, so the inside shows.
+        for (bottom, height, color, opacity) in [(2.2, 2.0, grey, 0.34), (1.75, 1.75, red, 0.3), (1.3, 1.5, grey, 0.3)] as [(Double, Double, NSColor, CGFloat)] {
+            let cone = SCNCone(topRadius: 0.28, bottomRadius: CGFloat(bottom), height: CGFloat(height))
+            cone.radialSegmentCount = 48
+            let material = DrawingSceneBuilder.material(color)
+            material.transparency = opacity
+            material.writesToDepthBuffer = false
+            cone.materials = [material]
+            let node = SCNNode(geometry: cone)
+            node.position = point(0, height / 2 - 0.6, 0)
+            node.renderingOrder = 10
+            root.addChildNode(node)
+        }
+        anchor("ash and lava layers", -1.75, 0.35, 0.5)
+        anchor("crater", 0.62, 1.6, 0.1)
+        root.addChildNode(ellipsoid(at: point(0, -1.5, 0), radii: point(1.15, 0.5, 0.8), color: red))
+        anchor("magma chamber", 0, -2.25, 0.3)
+        root.addChildNode(tube(through: [point(0, -1.2, 0), point(0.05, -0.3, 0), point(0, 0.6, 0), point(0, 1.42, 0)], radius: 0.13, color: amber))
+        anchor("main vent", -0.55, -0.45, 0.5)
+        root.addChildNode(tube(through: [point(0.04, 0.1, 0), point(0.6, 0.35, 0.1), point(1.12, 0.55, 0.15)], radius: 0.07, color: amber))
+        anchor("side vent", 1.75, 0.72, 0.3)
+        root.addChildNode(tube(through: [point(-0.22, 1.4, 0.15), point(-0.75, 0.8, 0.55), point(-1.2, 0.2, 0.8), point(-1.65, -0.35, 1.05)], radius: 0.1, color: red))
+        anchor("lava flow", -2.1, -0.4, 1.2)
+        let ground = SCNCylinder(radius: 2.7, height: 0.06)
+        let groundMaterial = DrawingSceneBuilder.material(green)
+        groundMaterial.transparency = 0.35
+        groundMaterial.writesToDepthBuffer = false
+        ground.materials = [groundMaterial]
+        let groundNode = SCNNode(geometry: ground)
+        groundNode.position = point(0, -0.63, 0)
+        root.addChildNode(groundNode)
+        // The cloud: grey puffs above the crater, rising when the picture may move.
+        let cloud = SCNNode()
+        for (x, y, z, size) in [(0.0, 1.75, 0.0, 0.26), (-0.28, 2.05, 0.1, 0.34), (0.3, 2.15, -0.1, 0.38), (0.0, 2.45, 0.1, 0.46), (-0.4, 2.6, -0.1, 0.34), (0.42, 2.65, 0.1, 0.36)] {
+            cloud.addChildNode(ball(at: point(x, y, z), radius: size, color: grey))
+        }
+        root.addChildNode(cloud)
+        anchor("ash cloud", 1.1, 2.5, 0.1)
+        if isMoving {
+            let rise = SCNAction.moveBy(x: 0, y: 0.18, z: 0, duration: 2)
+            rise.timingMode = .easeInEaseOut
+            cloud.runAction(.repeatForever(.sequence([rise, rise.reversed()])))
+        }
         return built
     }
 

@@ -237,6 +237,12 @@ struct MainWindowView: View {
         add(.actions, "person.wave.2", "Explain a topic back", keywords: "teach") { insights.startTeachBack(topic: "", subject: chat.subjectScope); page = .practice }
         add(.actions, "timer", "Focus for 25 minutes", keywords: "pomodoro timer") { focusTimer.start(minutes: 25, subject: chat.subjectScope) }
         for subject in library.subjects where subject != StudyLibraryStore.notesSubject { add(.actions, "folder", "Ask in \(subject)", keywords: subject) { chat.subjectScope = subject; page = .ask } }
+        for model in ThambiDrawing.modelCatalogue {
+            add(.actions, "cube", model.title, "3D model", keywords: "3d model \(model.id)", id: "model-\(model.id)") {
+                NotificationCenter.default.post(name: StudySocialStore.showDrawingNotification, object: nil, userInfo: ["source": StudySocial.modelDrawingSource(model.id)])
+            }
+        }
+        add(.actions, "cube", "Open a 3D model file", keywords: "usdz obj stl ply import") { openModelFile() }
         for skill in skills.skills {
             add(.actions, "slash.circle", skill.name, "Skill", keywords: "skill prompt", id: skill.id.uuidString) {
                 chat.suggestedQuestion = skill.needsTopic ? "/\(skill.name) " : skill.filled(topic: nil, subject: chat.subjectScope)
@@ -272,6 +278,14 @@ struct MainWindowView: View {
                 }
             }
         }
+    }
+
+    private func openModelFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = ThambiModels.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+        panel.message = "Choose a 3D model: USDZ, OBJ, STL or PLY, up to 80 MB."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        NotificationCenter.default.post(name: StudySocialStore.showDrawingNotification, object: nil, userInfo: ["file": url])
     }
 
     private func chooseFilesToAdd() {

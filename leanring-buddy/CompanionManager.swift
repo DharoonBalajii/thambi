@@ -570,7 +570,9 @@ final class CompanionManager: ObservableObject {
         if let framesSource = UserDefaults.standard.string(forKey: "ThambiDebugMotionFrames"),
            let debugOutputPath = UserDefaults.standard.string(forKey: "ThambiDebugOutput"),
            let source = try? String(contentsOfFile: framesSource, encoding: .utf8) {
-            if let drawing = ThambiDrawing.parse(ThambiDrawing.extractDrawing(from: source).source ?? source) {
+            let drawn = source.hasPrefix("file:") ? ThambiDrawing.Drawing(title: "File", content: .file(URL(fileURLWithPath: String(source.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines))))
+                : ThambiDrawing.parse(ThambiDrawing.extractDrawing(from: source).source ?? source)
+            if let drawing = drawn {
                 let frames = DrawingSceneBuilder.motionFrames(of: drawing.content, size: CGSize(width: 700, height: 520), times: [0, 1, 2.5])
                 for (index, image) in frames.enumerated() {
                     guard let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { continue }
@@ -584,7 +586,9 @@ final class CompanionManager: ObservableObject {
         if let debugDrawingPath = UserDefaults.standard.string(forKey: "ThambiDebugDrawing"),
            let debugOutputPath = UserDefaults.standard.string(forKey: "ThambiDebugOutput"),
            let source = try? String(contentsOfFile: debugDrawingPath, encoding: .utf8) {
-            if let drawing = ThambiDrawing.parse(ThambiDrawing.extractDrawing(from: source).source ?? source) {
+            let drawn = source.hasPrefix("file:") ? ThambiDrawing.Drawing(title: "File", content: .file(URL(fileURLWithPath: String(source.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines))))
+                : ThambiDrawing.parse(ThambiDrawing.extractDrawing(from: source).source ?? source)
+            if let drawing = drawn {
                 drawingPanelController.show(drawing)
                 if let image = drawingPanelController.renderedImage(), let tiff = image.tiffRepresentation,
                    let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {

@@ -104,7 +104,7 @@ final class DrawingPanelController: ObservableObject {
     func renderedImage(partsShown: Int? = nil) -> NSImage? {
         guard let drawing else { return nil }
         switch drawing.content {
-        case .scene, .model:
+        case .scene, .model, .file:
             return DrawingSceneBuilder.snapshot(of: drawing.content, size: CGSize(width: 1200, height: 900), partsShown: partsShown)
         default:
             let size = Drawing2DView.naturalSize(of: drawing)
@@ -212,7 +212,7 @@ struct DrawingPanelView: View {
             Group {
                 if let drawing = controller.drawing {
                     switch drawing.content {
-                    case .scene, .model:
+                    case .scene, .model, .file:
                         Drawing3DView(content: drawing.content, visibleSteps: controller.visibleSteps, isMoving: !reduceMotion)
                             .accessibilityLabel("3D drawing: \(drawing.title). Drag to turn it.")
                     default:
@@ -290,7 +290,7 @@ struct Drawing2DView: View {
             return SequenceMetrics(sequence: sequence).size
         case .plot:
             return CGSize(width: 480, height: 320)
-        case .scene, .model:
+        case .scene, .model, .file:
             return CGSize(width: 480, height: 360)
         }
     }
@@ -312,7 +312,7 @@ struct Drawing2DCanvas: View {
             case .flow(let flow): Self.draw(flow, in: &context, steps: range)
             case .sequence(let sequence): Self.draw(sequence, in: &context, steps: range, drawsScaffold: drawsScaffold)
             case .plot(let plot): Self.draw(plot, in: &context, size: size, steps: range, lastStep: lastStep, drawsScaffold: drawsScaffold)
-            case .scene, .model: break
+            case .scene, .model, .file: break
             }
         }
     }
@@ -937,6 +937,9 @@ enum DrawingSceneBuilder {
                 guard let anchor = model.anchors[part.name] else { continue }
                 pendingLabels.append((sentenceCased(part.name), anchor.offset, anchor.node, part.step))
             }
+
+        case .file(let url):
+            if let model = ThambiModels.load(url) { contentNode.addChildNode(model) }
 
         default:
             break

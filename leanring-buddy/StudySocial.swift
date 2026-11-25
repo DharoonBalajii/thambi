@@ -232,6 +232,7 @@ nonisolated enum StudySocial {
     static let sharedModels: [(id: String, title: String)] = [
         ("heart", "Human heart"), ("cell", "Animal cell"), ("engine", "Four-stroke engine"),
         ("dna", "DNA double helix"), ("atom", "Atom"), ("solar-system", "Solar system"),
+        ("eye", "Human eye"), ("transformer", "Transformer"), ("volcano", "Volcano"),
     ]
 
     /// "just now", "5 min ago", "2 h ago", "3 d ago".
