@@ -60,6 +60,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         case "notes": return .notes
         case "practice": return .practice
         case "friends": return .friends
+        case "admin": return .admin
         default: return .ask
         }
         #else
@@ -83,9 +84,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 // MARK: - Root
 
 enum MainWindowPage: Hashable {
-    case ask, library, notes, practice, friends
+    case ask, library, notes, practice, friends, admin
 
-    static let ordered: [MainWindowPage] = [.ask, .library, .notes, .practice, .friends]
+    static let ordered: [MainWindowPage] = [.ask, .library, .notes, .practice, .friends, .admin]
 }
 
 struct MainWindowView: View {
@@ -113,6 +114,7 @@ struct MainWindowView: View {
                 case .notes: NotesPage(library: library, chat: chat)
                 case .practice: PracticePage(practice: practice, library: library, chat: chat, progress: progress)
                 case .friends: FriendsPage(social: social, library: library, practice: practice)
+                case .admin: AdminPage(library: library, chat: chat)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -146,7 +148,7 @@ struct MainWindowView: View {
         }
     }
 
-    /// Command-1 to Command-5 switch pages.
+    /// Command-1 to Command-6 switch pages.
     private var pageShortcuts: some View {
         ZStack {
             ForEach(Array(MainWindowPage.ordered.enumerated()), id: \.offset) { index, target in
@@ -215,6 +217,7 @@ private struct MainSidebar: View {
                 SidebarRow(title: "Notes", systemImage: "note.text", count: library.notes.count, isSelected: page == .notes) { page = .notes }
                 SidebarRow(title: "Practice", systemImage: "rectangle.on.rectangle.angled", count: practice.dueCards(subject: nil).count, isSelected: page == .practice) { page = .practice }
                 SidebarRow(title: "Friends", systemImage: "person.2", count: social.totalUnread, isSelected: page == .friends) { page = .friends }
+                SidebarRow(title: "Admin", systemImage: "chart.bar.xaxis", isSelected: page == .admin) { page = .admin }
             }
             .padding(.horizontal, 8)
 

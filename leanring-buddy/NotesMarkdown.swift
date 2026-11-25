@@ -234,6 +234,13 @@ enum NotesMarkdown {
         }.joined(separator: "\n")
     }
 
+    /// Web pages and e-mail only.
+    static func isSafeLink(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        if scheme == "mailto" { return true }
+        return ["http", "https"].contains(scheme) && !(url.host ?? "").isEmpty
+    }
+
     /// Applies inline markdown (**bold**, *italic*, `code`). Anything that still looks like a
     /// leftover emphasis marker is removed so stray stars never reach the screen.
     private static func inline(_ text: String) -> AttributedString {
@@ -243,6 +250,12 @@ enum NotesMarkdown {
             failurePolicy: .returnPartiallyParsedIfPossible
         )
         var attributed = (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+        // Notes are written by the model, and may echo text from a document or a screen. A link
+        // stays clickable only if it goes to a web page: never file://, smb://, an app's own
+        // scheme or anything else that could open or run something on this Mac.
+        for run in attributed.runs {
+            if let link = run.link, !isSafeLink(link) { attributed[run.range].link = nil }
+        }
         let leftover = String(attributed.characters)
         if leftover.contains("**") || leftover.contains("__") || leftover.range(of: #"(^|\s)\*(\S)|(\S)\*(\s|$)"#, options: .regularExpression) != nil {
             let cleaned = leftover

@@ -15,6 +15,7 @@
 import AppKit
 import Combine
 import Foundation
+import ImageIO
 import NaturalLanguage
 import PDFKit
 import Vision
@@ -33,28 +34,32 @@ nonisolated enum StudyMaterialReader {
         case unreadable(String)
         case empty(String)
         case tooLarge(String)
+        case notWhatItSays(String)
 
         var errorDescription: String? {
             switch self {
             case .unsupported(let name): return "\(name) can't be read. Export it as PDF or Word first."
             case .unreadable(let name): return "\(name) couldn't be opened. It may be locked or damaged."
             case .empty(let name): return "No text was found in \(name)."
-            case .tooLarge(let name): return "\(name) is too large to read (over 30 MB of text). Split it or export the chapters you need as PDF."
+            case .tooLarge(let name): return "\(name) is too large to read. Split it into smaller files, or export the chapters you need as PDF."
+            case .notWhatItSays(let name): return "\(name) isn't really the kind of file its name says, so Thambi didn't open it."
             }
         }
     }
 
     static let maximumPages = 1_200
-    /// Text, Word and slide files bigger than this are refused: they are almost never study
-    /// material, and reading one whole could use all the memory.
-    static let maximumTextFileBytes = 30_000_000
     static let maximumPicturePages = 80
 
     static func read(_ fileURL: URL, kind: StudyMaterial.Kind) throws -> ReadResult {
         let name = fileURL.lastPathComponent
-        let byteCount = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        if [.text, .note, .document, .slides].contains(kind), byteCount > maximumTextFileBytes {
-            throw ReadError.tooLarge(name)
+        let fileExtension = fileURL.pathExtension.lowercased()
+        let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+        // An .rtfd is a folder; anything else must be a plain file of a sensible size.
+        if values?.isDirectory == true, fileExtension != "rtfd" { throw ReadError.unreadable(name) }
+        if (values?.fileSize ?? 0) > StudyFileCheck.maximumBytes(for: kind) { throw ReadError.tooLarge(name) }
+        // Check the first bytes before any reader sees the file.
+        if values?.isDirectory != true, StudyFileCheck.contentMatches(fileExtension: fileExtension, header: header(of: fileURL)) == false {
+            throw ReadError.notWhatItSays(name)
         }
         switch kind {
         case .pdf:
@@ -77,18 +82,29 @@ nonisolated enum StudyMaterialReader {
             return ReadResult(pageTexts: pageTexts, pagesReadFromPictures: picturePages)
 
         case .image:
-            guard let image = NSImage(contentsOf: fileURL)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-                throw ReadError.unreadable(name)
-            }
-            return ReadResult(pageTexts: [recognizedText(in: image)], pagesReadFromPictures: 1)
+            return ReadResult(pageTexts: [recognizedText(in: try readingImage(of: fileURL))], pagesReadFromPictures: 1)
 
         case .slides:
-            guard fileURL.pathExtension.lowercased() == "pptx" else { throw ReadError.unsupported(name) }
+            guard fileExtension == "pptx" else { throw ReadError.unsupported(name) }
+            try refuseZipBomb(fileURL)
             return ReadResult(pageTexts: try slideTexts(ofPowerPoint: fileURL), pagesReadFromPictures: 0)
 
         case .document:
-            if ["pages"].contains(fileURL.pathExtension.lowercased()) { throw ReadError.unsupported(name) }
-            guard let attributed = try? NSAttributedString(url: fileURL, options: [:], documentAttributes: nil) else {
+            // HTML is read as plain text here: handing it to the system's HTML reader would load
+            // the pictures and styles it links to from the internet.
+            if ["html", "htm"].contains(fileExtension) {
+                guard let data = try? Data(contentsOf: fileURL) else { throw ReadError.unreadable(name) }
+                let html = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+                return ReadResult(pageTexts: [StudyFileCheck.textOfHTML(html)], pagesReadFromPictures: 0)
+            }
+            // Always say which format the file is, so the system never guesses (and never picks HTML).
+            let documentTypes: [String: NSAttributedString.DocumentType] = [
+                "docx": .officeOpenXML, "doc": .docFormat, "rtf": .rtf, "rtfd": .rtfd, "odt": .openDocument
+            ]
+            guard var documentType = documentTypes[fileExtension] else { throw ReadError.unsupported(name) }
+            if fileExtension == "doc", header(of: fileURL).starts(with: Array("{\\rtf".utf8)) { documentType = .rtf }
+            if ["docx", "odt"].contains(fileExtension) { try refuseZipBomb(fileURL) }
+            guard let attributed = try? NSAttributedString(url: fileURL, options: [.documentType: documentType], documentAttributes: nil) else {
                 throw ReadError.unreadable(name)
             }
             return ReadResult(pageTexts: [attributed.string], pagesReadFromPictures: 0)
@@ -97,6 +113,45 @@ nonisolated enum StudyMaterialReader {
             guard let data = try? Data(contentsOf: fileURL) else { throw ReadError.unreadable(name) }
             let text = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
             return ReadResult(pageTexts: [text], pagesReadFromPictures: 0)
+        }
+    }
+
+    /// The first kilobytes of a file, to check what it really is.
+    private static func header(of fileURL: URL) -> [UInt8] {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return [] }
+        defer { try? handle.close() }
+        return [UInt8]((try? handle.read(upToCount: 8_192)) ?? Data())
+    }
+
+    /// A picture, checked and shrunk for reading: the size is read from its header first, so a
+    /// picture that would take gigabytes to open is refused without being opened.
+    private static func readingImage(of fileURL: URL) throws -> CGImage {
+        let name = fileURL.lastPathComponent
+        guard let source = CGImageSourceCreateWithURL(fileURL as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else {
+            throw ReadError.unreadable(name)
+        }
+        guard width * height <= StudyFileCheck.maximumImagePixels else { throw ReadError.tooLarge(name) }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: min(max(width, height), StudyFileCheck.readingImageSide)
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { throw ReadError.unreadable(name) }
+        return image
+    }
+
+    /// Refuses a zip (a .pptx or .docx) that would unpack into something enormous.
+    private static func refuseZipBomb(_ fileURL: URL) throws {
+        guard let totals = StudyFileCheck.zipTotals(fromSummary: runUnzip(["-Zt", fileURL.path])) else {
+            throw ReadError.unreadable(fileURL.lastPathComponent)
+        }
+        if StudyFileCheck.isZipBomb(files: totals.files, uncompressed: totals.uncompressed, compressed: totals.compressed) {
+            throw ReadError.tooLarge(fileURL.lastPathComponent)
         }
     }
 
@@ -116,8 +171,9 @@ nonisolated enum StudyMaterialReader {
     static func slideTexts(ofPowerPoint fileURL: URL) throws -> [String] {
         let listing = runUnzip(["-Z1", fileURL.path])
         let slideNames = listing.components(separatedBy: .newlines)
-            .filter { $0.range(of: #"^ppt/slides/slide\d+\.xml$"#, options: .regularExpression) != nil }
+            .filter { $0.range(of: #"^ppt/slides/slide\d{1,5}\.xml$"#, options: .regularExpression) != nil }
             .sorted { slideNumber($0) < slideNumber($1) }
+            .prefix(maximumPages)
         guard !slideNames.isEmpty else { throw ReadError.unreadable(fileURL.lastPathComponent) }
         return slideNames.map { slideName in
             let xml = runUnzip(["-p", fileURL.path, slideName])
@@ -142,8 +198,13 @@ nonisolated enum StudyMaterialReader {
         process.arguments = arguments
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = Pipe()
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
         do { try process.run() } catch { return "" }
+        // A damaged file must not keep unzip running for ever.
+        let watchdog = DispatchWorkItem { if process.isRunning { process.terminate() } }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 20, execute: watchdog)
+        defer { watchdog.cancel() }
         // A slide's XML is small; anything far bigger is not a real slide (or is a zip bomb).
         var data = Data()
         let handle = pipe.fileHandleForReading
@@ -192,6 +253,8 @@ final class StudyLibraryStore: ObservableObject {
     private var searchIndex = StudyLibrary.SearchIndex(passages: [])
 
     static let notesSubject = "My notes"
+    /// Files added at once (a folder can hold many more).
+    static let maximumFilesPerAdd = 200
 
     var subjects: [String] {
         Array(Set(materials.map(\.subject))).sorted { lhs, rhs in
@@ -247,6 +310,18 @@ final class StudyLibraryStore: ObservableObject {
         }
     }
 
+    /// Limits how many files are read at once.
+    private static let readingSlots = ReadingSlots(count: 2)
+    private var indexIsStale = false
+
+    /// The search index is rebuilt once a batch of files has been read, not after every file
+    /// (each rebuild goes through every passage in the library).
+    private func rebuildIndexWhenImportsFinish() async {
+        guard indexIsStale, !importItems.contains(where: { $0.status == .reading }) else { return }
+        indexIsStale = false
+        await rebuildIndex()
+    }
+
     private func rebuildIndex() async {
         subjectMemoryCache.removeAll()
         let allPassages = materials.flatMap { passagesByMaterial[$0.id] ?? [] }
@@ -270,17 +345,29 @@ final class StudyLibraryStore: ObservableObject {
         for url in urls {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { continue }
-            if isDirectory.boolValue {
+            // An .rtfd looks like a folder but is one document.
+            if isDirectory.boolValue, url.pathExtension.lowercased() != "rtfd" {
                 let folderSubject = subject ?? StudyLibrary.cleanedSubjectName(url.lastPathComponent)
-                let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-                while let fileURL = enumerator?.nextObject() as? URL {
-                    if StudyLibrary.kind(forFileExtension: fileURL.pathExtension) != nil { work.append((fileURL, folderSubject)) }
+                // Links inside a folder are skipped: a shared folder of "notes" could otherwise point
+                // at any file on this Mac, whose text would then be sent with questions. The walk
+                // stops early, so dropping a huge folder (a whole home folder) can't stall the app.
+                let folderPath = url.resolvingSymlinksInPath().standardizedFileURL.path
+                let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isRegularFileKey, .isPackageKey]
+                let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles, .skipsPackageDescendants])
+                var visited = 0
+                while let fileURL = enumerator?.nextObject() as? URL, work.count < Self.maximumFilesPerAdd, visited < 20_000 {
+                    visited += 1
+                    guard StudyLibrary.kind(forFileExtension: fileURL.pathExtension) != nil,
+                          let values = try? fileURL.resourceValues(forKeys: Set(keys)), values.isSymbolicLink != true,
+                          values.isRegularFile == true || (values.isPackage == true && fileURL.pathExtension.lowercased() == "rtfd"),
+                          StudyFileCheck.isPath(fileURL.resolvingSymlinksInPath().standardizedFileURL.path, inside: folderPath) else { continue }
+                    work.append((fileURL, folderSubject))
                 }
             } else {
                 work.append((url, subject ?? "General"))
             }
         }
-        for item in work.prefix(200) {
+        for item in work.prefix(Self.maximumFilesPerAdd) {
             addFile(item.url, subject: item.subject, kind: nil)
         }
     }
@@ -298,6 +385,9 @@ final class StudyLibraryStore: ObservableObject {
         let materialID = replacedID ?? UUID()
 
         Task {
+            // Two files are read at a time: a folder of 200 PDFs and scans read all at once would
+            // fill the memory and make every one of them slower.
+            await Self.readingSlots.acquire()
             let outcome = await Task.detached(priority: .userInitiated) { () -> Result<(StudyMaterial, [StudyPassage]), Error> in
                 do {
                     let readResult = try StudyMaterialReader.read(fileURL, kind: kind)
@@ -328,6 +418,7 @@ final class StudyLibraryStore: ObservableObject {
                     return .failure(error)
                 }
             }.value
+            await Self.readingSlots.release()
 
             switch outcome {
             case .success(let (material, passages)):
@@ -336,12 +427,14 @@ final class StudyLibraryStore: ObservableObject {
                 materials.insert(material, at: 0)
                 passagesByMaterial[material.id] = passages
                 saveMaterialsList()
-                await rebuildIndex()
+                indexIsStale = true
+                await rebuildIndexWhenImportsFinish()
                 print("📚 Added \(material.kind.rawValue): \(material.pageCount) pages, \(material.passageCount) passages")
             case .failure(let error):
                 if let index = importItems.firstIndex(where: { $0.id == importItem.id }) {
                     importItems[index].status = .failed(error.localizedDescription)
                 }
+                await rebuildIndexWhenImportsFinish()
             }
         }
         return materialID
@@ -355,7 +448,24 @@ final class StudyLibraryStore: ObservableObject {
         materials.removeAll { $0.id == material.id }
         passagesByMaterial[material.id] = nil
         try? FileManager.default.removeItem(at: Self.passagesFile(for: material.id))
-        if material.kind == .note { try? FileManager.default.removeItem(atPath: material.sourcePath) }
+        // Only Thambi's own note files are ever deleted, and only from its Notes folder.
+        let notePath = URL(fileURLWithPath: material.sourcePath).resolvingSymlinksInPath().standardizedFileURL.path
+        if material.kind == .note, StudyFileCheck.isPath(notePath, inside: Self.notesDirectory.resolvingSymlinksInPath().standardizedFileURL.path) {
+            try? FileManager.default.removeItem(atPath: notePath)
+        }
+        saveMaterialsList()
+        Task { await rebuildIndex() }
+    }
+
+    /// Removes every added material at once (the originals stay where they are; notes are kept).
+    func removeAllMaterials() {
+        let removed = materials.filter { $0.kind != .note }
+        guard !removed.isEmpty else { return }
+        for material in removed {
+            passagesByMaterial[material.id] = nil
+            try? FileManager.default.removeItem(at: Self.passagesFile(for: material.id))
+        }
+        materials.removeAll { $0.kind != .note }
         saveMaterialsList()
         Task { await rebuildIndex() }
     }
@@ -490,5 +600,29 @@ final class StudyLibraryStore: ObservableObject {
             let sources = StudyLibrary.sources(from: matches, in: index, materials: materialsByID)
             return (sources, StudyLibrary.matchesAreRelevant(matches))
         }.value
+    }
+}
+
+/// A fixed number of turns: `acquire` waits for a free one, `release` hands it to the next waiter.
+private actor ReadingSlots {
+    private var free: Int
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    init(count: Int) { free = count }
+
+    func acquire() async {
+        if free > 0 {
+            free -= 1
+            return
+        }
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    func release() {
+        if waiting.isEmpty {
+            free += 1
+        } else {
+            waiting.removeFirst().resume()
+        }
     }
 }

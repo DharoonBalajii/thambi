@@ -70,6 +70,9 @@ check(!ComputerControl.needsApproval(mode: .everyStep, stepNumber: 2, hasApprove
 check(ControlKeyCombo.parse("cmd+shift+4") != nil && ControlKeyCombo.parse("command+s")?.command == true, "key combos parse")
 
 // MARK: Notes
+let linkLine = NotesMarkdown.lines(from: "See [the slides](file:///Applications/Calculator.app), [share](smb://evil/x) and [docs](https://developer.apple.com).").first?.text
+check(linkLine.map { line in line.runs.compactMap(\.link).map(\.absoluteString) } == ["https://developer.apple.com"], "only web links stay clickable in notes")
+check(!NotesMarkdown.isSafeLink(URL(string: "x-apple.systempreferences:com.apple.preference.security")!) && !NotesMarkdown.isSafeLink(URL(string: "https:relative")!) && NotesMarkdown.isSafeLink(URL(string: "mailto:a@b.c")!), "link schemes")
 check(NotesMarkdown.userAskedToWrite("write down the key points"), "write gate")
 check(!NotesMarkdown.userAskedToWrite("what is write-ahead logging"), "write-ahead is not a write request")
 check(!NotesMarkdown.userAskedToWrite("explain read/write locks"), "read/write is not a write request")
@@ -103,6 +106,38 @@ check(combined.text == "[page 1]\na b" && combined.pagesRead == 2, "pdf: a page 
 let partial = OpenDocumentReader.combinedText(pageTexts: ["a", String(repeating: "x", count: 2000)], maximumCharacters: 1000)
 check(partial.pagesRead == 2 && partial.text.count <= 1000, "pdf: a long page is cut to fit")
 check(OpenDocumentReader.userAskedAboutDocument("summarise this whole PDF") && !OpenDocumentReader.userAskedAboutDocument("what is this button"), "document gate")
+
+// MARK: Usage counts for the Admin page (ThambiUsage)
+typealias TU = ThambiUsage
+var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+let usageNow = Date(timeIntervalSince1970: 1_800_000_000)   // a fixed moment, so the test never depends on today
+let usageEvents: [TU.Event] = [
+    TU.Event(at: usageNow.addingTimeInterval(-60), kind: .spoken, input: 1000, cached: 3000, cacheWrite: 0, output: 200, rupees: 0.5, seconds: 2),
+    TU.Event(at: usageNow.addingTimeInterval(-120), kind: .typed, input: 500, cached: 0, cacheWrite: 1000, output: 300, rupees: 0.8, seconds: 4),
+    TU.Event(at: usageNow.addingTimeInterval(-86_400 * 2), kind: .practice, input: 100, output: 900, rupees: 0.2, seconds: 6),
+    TU.Event(at: usageNow.addingTimeInterval(-30), kind: .spoken, seconds: 1, error: "Rate limited"),
+    TU.Event(at: usageNow.addingTimeInterval(-86_400 * 100), kind: .typed, rupees: 9, seconds: 1),
+]
+let usageLines = usageEvents.compactMap(TU.line(for:)).joined(separator: "\n") + "\nnot json\n{\"broken\": true}\n"
+let usageRead = TU.events(fromLines: usageLines)
+check(usageRead == usageEvents, "usage lines read back, damaged lines skipped")
+check(!usageLines.contains("question") && TU.line(for: usageEvents[0])!.count < 200, "a usage line holds counts only")
+let usageKept = TU.pruned(usageRead, now: usageNow)
+check(usageKept.count == 4 && usageKept.first?.kind == .practice, "old usage dropped, oldest first")
+check(TU.pruned((0..<6_000).map { TU.Event(at: usageNow.addingTimeInterval(-Double($0)), kind: .spoken) }, now: usageNow).count == TU.maximumEvents, "usage capped")
+let usageDays = TU.days(usageKept, count: 7, now: usageNow, calendar: utc)
+check(usageDays.count == 7 && usageDays.last?.answers == 2 && usageDays.last?.failures == 1 && usageDays[4].answers == 1 && usageDays.dropLast().dropLast(3).allSatisfy { $0.answers == 0 }, "usage per day, empty days included")
+check(abs((usageDays.last?.rupees ?? 0) - 1.3) < 0.0001 && usageDays.last?.tokens == 6000, "day cost and tokens")
+let usageTotals = TU.totals(usageKept, since: usageNow.addingTimeInterval(-86_400 * 30))
+check(usageTotals.answers == 3 && usageTotals.failures == 1 && abs(usageTotals.rupees - 1.5) < 0.0001, "usage totals")
+check(abs(usageTotals.cacheShare - 3000.0 / 5600.0) < 0.0001 && usageTotals.averageSeconds == 4 && abs(usageTotals.failureShare - 0.25) < 0.0001, "cache share, speed, failure share")
+check(usageTotals.byKind[.spoken]?.answers == 1 && usageTotals.byKind[.typed]?.answers == 1 && usageTotals.byKind[.practice]?.answers == 1, "usage by kind")
+check(TU.totals([], since: usageNow) == TU.Totals() && TU.Totals().cacheShare == 0 && TU.Totals().averageRupees == 0, "empty totals")
+check(TU.errorCounts(usageKept + [TU.Event(at: usageNow, kind: .typed, error: "Offline"), TU.Event(at: usageNow, kind: .typed, error: "Offline")], since: .distantPast).map(\.label) == ["Offline", "Rate limited"], "errors grouped, most first")
+check(TU.errorLabel(domain: "ClaudeAPI", code: 401) == "Key refused" && TU.errorLabel(domain: "ClaudeAPI", code: 402) == "Out of credit" && TU.errorLabel(domain: "ClaudeAPI", code: 503) == "Service error", "service error labels")
+check(TU.errorLabel(domain: NSURLErrorDomain, code: NSURLErrorCancelled) == nil && TU.errorLabel(domain: "Swift.CancellationError", code: 1) == nil, "a cancel is not an error")
+check(TU.errorLabel(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet) == "Offline" && TU.errorLabel(domain: "Some.Domain", code: 7) == "Other error", "network and other labels")
+check(TU.compactCount(980) == "980" && TU.compactCount(1_500) == "1.5k" && TU.compactCount(34_000) == "34k" && TU.compactCount(2_000_000) == "2M", "compact counts")
 
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

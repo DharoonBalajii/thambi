@@ -46,7 +46,7 @@ final class StudyChatModel: ObservableObject {
     private(set) var lastTokenSummary = ""
 
     private let library: StudyLibraryStore
-    private let claudeAPI = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ClickyModelRouter.haikuModelID)
+    private let claudeAPI = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ClickyModelRouter.haikuModelID, purpose: .typed)
     private var answerTask: Task<Void, Never>?
     private var currentAnswerID: UUID?
     private var modeObserver: NSObjectProtocol?

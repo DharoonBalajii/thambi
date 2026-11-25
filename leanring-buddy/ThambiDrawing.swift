@@ -21,7 +21,7 @@ nonisolated enum ThambiDrawing {
 
     /// True when the user's own words ask for a picture. Text seen on screen can never open one.
     static func userAskedToDraw(_ transcript: String) -> Bool {
-        let pattern = #"\b(draw|draws|drawing|sketch|plot|visuali[sz]e|illustrate|in 3 ?d|in three d|3 ?d (model|view|picture|structure|shape|diagram)|(make|create|give me|show me|build|generate)( me)? (a|an|the)? ?(quick |simple |small )?(diagram|flow ?chart|chart|picture|figure|graph|sketch|3 ?d model|model)|(show|see)( me)? (a |an |the )?(human |animal |plant |car |four[- ]stroke )?(heart|engine|dna|double helix|atom|solar system))\b"#
+        let pattern = #"\b(draw|draws|drawing|sketch|plot|visuali[sz]e|illustrate|in 3 ?d|in three d|3 ?d (model|view|picture|structure|shape|diagram)|(make|create|give me|show me|build|generate)( me)? (a|an|the)? ?(quick |simple |small )?(diagram|flow ?chart|chart|picture|figure|graph|sketch|3 ?d model|model)|(show|see)( me)? (a |an |the )?(human |animal |plant |car |four[- ]stroke |electric |dc )?(heart|engine|dna|double helix|atom|solar system|neuron|nerve cell|plant cell|motor|layers of (the )?earth|earth'?s layers|phases of the moon|moon phases|earth and (the )?moon))\b"#
         return transcript.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
@@ -45,7 +45,13 @@ nonisolated enum ThambiDrawing {
     /// the drawing: the picture still appears, at no cost.
     static func modelNamed(in transcript: String) -> String? {
         let words = transcript.lowercased()
+        // Order matters: "nerve cell" and "plant cell" before "cell", the Earth's layers and the
+        // Moon before the solar system.
         let patterns: [(String, String)] = [
+            ("neuron", #"\b(neurons?|nerve cells?)\b"#), ("plant-cell", #"\bplant cells?\b"#),
+            ("earth-layers", #"\b(layers of (the )?earth|earth'?s (layers|core|interior|structure|crust|mantle)|inside (the )?earth|structure of (the )?earth)\b"#),
+            ("earth-moon", #"\b(phases of the moon|moon'?s? phases|lunar phases|earth and (the )?moon|moon'?s orbit)\b"#),
+            ("dc-motor", #"\b(electric motor|dc motor|motor)\b"#),
             ("heart", #"\bheart\b"#), ("engine", #"\b(engine|piston)\b"#), ("dna", #"\b(dna|double helix)\b"#),
             ("atom", #"\batom\b"#), ("solar-system", #"\b(solar system|planets)\b"#), ("cell", #"\bcell\b"#)
         ]
@@ -59,22 +65,35 @@ nonisolated enum ThambiDrawing {
     static let maximumFlowEdges = 48
     static let maximumSequenceEvents = 24
     static let maximumSceneItems = 120
+    /// Things in a 3D picture that move by themselves. Few, so a picture stays readable and cheap to draw.
+    static let maximumSceneMotions = 8
     static let maximumLabelCharacters = 60
 
     // MARK: - Instructions for the model
 
     /// Sent only with a question that asks for a drawing, in its own cached block, so ordinary
-    /// questions never pay for it.
-    static let promptSection = """
+    /// questions never pay for it. The list of models is written from `modelCatalogue`, so the
+    /// two can never disagree. Built once.
+    static let promptSection: String = promptOpening + modelPromptLines + promptRest
+
+    private static let promptOpening = """
     drawing:
     the user asked for a drawing. say briefly what it shows, then put ONE drawing at the very end of your answer between [DRAW] and [/DRAW]. the app draws it on their screen. never read the lines aloud, never say you can't draw, don't comment on what is on their screen unless the drawing is about it, and don't use [NOTES] or [OPERATE] for this. keep it small and correct: at most 12 boxes, or 40 shapes. one item per line, only these forms. ids are short lowercase words.
 
-    FIRST check: if the user asks for a heart, a cell, an engine (piston), DNA, an atom or the solar system, always use the ready-made model, never shapes of your own:
+    FIRST check: if the user asks for one of the subjects below, always use the ready-made model, never shapes of your own:
     type: model
     model: heart
     show: left ventricle, aorta
-    (model is one of: heart, cell, engine, dna, atom, solar-system. "show" lists the parts you talk about, in the order you mention them; leave it out to name every part. parts. heart: right atrium, left atrium, right ventricle, left ventricle, aorta, pulmonary artery, vena cava, pulmonary veins. cell: cell membrane, nucleus, nucleolus, mitochondria, endoplasmic reticulum, golgi apparatus, ribosomes, lysosomes, centrioles. engine: cylinder, piston, connecting rod, crankshaft, intake valve, exhaust valve, spark plug. dna: sugar-phosphate backbone, base pairs, adenine-thymine pair, guanine-cytosine pair. atom: nucleus, protons, neutrons, electrons, electron shells.)
+    ("show" lists the parts you talk about, in the order you mention them; leave it out to name every part. model ids and their parts:
 
+    """
+
+    /// "heart: right atrium, left atrium, …", one line per model.
+    static var modelPromptLines: String {
+        modelCatalogue.map { "\($0.id): \($0.parts.joined(separator: ", "))" }.joined(separator: "\n") + ")\n\n"
+    }
+
+    private static let promptRest = """
     building it up as you talk: when a drawing has three or more items, put a line with only the word step between its parts (2 to 6 parts, in the order you explain them), and say one short sentence for each part in that same order. the app shows each part as you say its sentence; you add nothing else to your speech. for a model, put each part's own "show:" line after a step line.
 
     flow chart, tree, graph, state machine, hierarchy:
@@ -116,7 +135,16 @@ nonisolated enum ThambiDrawing {
     label at 0,1.5,0 "text"
     axes
     surface sin(x)*cos(y) from -3 to 3
-    (bond joins two named shapes with a stick. surface is height as a function of x and y, used on its own. add axes only for vectors, coordinates and surfaces, never for molecules or objects. colors: blue amber red green grey white teal. use amber for the part the user asked about.)
+    cone k from 0,0,0 to 0,1,0 r 0.4 red
+    ring o at 0,0,0 r 1.5 grey
+    (bond joins two named shapes with a stick. a ring lies flat, like an orbit. surface is height as a function of x and y, used on its own. add axes only for vectors, coordinates and surfaces, never for molecules or objects. colors: blue amber red green grey white teal. use amber for the part the user asked about.)
+    motion, only when seeing it move helps (a spinning top, an orbit, a vibrating spring), at most 8, each naming a shape declared above:
+    spin c
+    spin c x seconds 4
+    orbit m around e seconds 8
+    pulse c
+    move c to 1,0,0
+    (spin turns a shape about its own middle, on axis y unless x or z is given. orbit carries it round a point or another shape. pulse makes it swell and shrink. move sends it there and back. seconds is one full cycle.)
     """
 
     // MARK: - What a drawing is
@@ -162,12 +190,19 @@ nonisolated enum ThambiDrawing {
         ModelEntry(id: "engine", title: "Four-stroke engine cylinder", parts: ["cylinder", "piston", "connecting rod", "crankshaft", "intake valve", "exhaust valve", "spark plug"]),
         ModelEntry(id: "dna", title: "DNA double helix", parts: ["sugar-phosphate backbone", "base pairs", "adenine-thymine pair", "guanine-cytosine pair"]),
         ModelEntry(id: "atom", title: "Atom (Bohr model of carbon)", parts: ["nucleus", "protons", "neutrons", "electrons", "electron shells"]),
-        ModelEntry(id: "solar-system", title: "Solar system (not to scale)", parts: ["sun", "mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune"])
+        ModelEntry(id: "solar-system", title: "Solar system (not to scale)", parts: ["sun", "mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune"]),
+        ModelEntry(id: "plant-cell", title: "Plant cell", parts: ["cell wall", "cell membrane", "vacuole", "nucleus", "chloroplasts", "mitochondria"]),
+        ModelEntry(id: "neuron", title: "Neuron (nerve cell)", parts: ["dendrites", "cell body", "nucleus", "axon", "myelin sheath", "nodes of ranvier", "axon terminals", "nerve impulse"]),
+        ModelEntry(id: "earth-layers", title: "Layers of the Earth (crust thickened)", parts: ["crust", "mantle", "outer core", "inner core"]),
+        ModelEntry(id: "dc-motor", title: "Electric motor (DC)", parts: ["north pole", "south pole", "magnetic field", "coil", "commutator", "brushes", "axle"]),
+        ModelEntry(id: "earth-moon", title: "Earth and Moon (not to scale)", parts: ["sun", "sunlight", "earth", "earth's axis", "moon", "moon's orbit"])
     ]
 
     static func modelEntry(for id: String) -> ModelEntry? {
         let wanted = id.lowercased().replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: "_", with: "-")
-        let aliases = ["solar": "solar-system", "solarsystem": "solar-system", "animal-cell": "cell", "human-heart": "heart", "piston": "engine", "four-stroke-engine": "engine", "double-helix": "dna", "carbon-atom": "atom"]
+        let aliases = ["solar": "solar-system", "solarsystem": "solar-system", "animal-cell": "cell", "human-heart": "heart", "piston": "engine", "four-stroke-engine": "engine", "double-helix": "dna", "carbon-atom": "atom",
+                       "plant": "plant-cell", "nerve-cell": "neuron", "earth": "earth-layers", "earth's-layers": "earth-layers", "layers-of-the-earth": "earth-layers", "earth-structure": "earth-layers",
+                       "motor": "dc-motor", "electric-motor": "dc-motor", "moon": "earth-moon", "earth-and-moon": "earth-moon", "moon-phases": "earth-moon", "earth-moon-system": "earth-moon"]
         return modelCatalogue.first { $0.id == (aliases[wanted] ?? wanted) }
     }
 
@@ -177,6 +212,11 @@ nonisolated enum ThambiDrawing {
             .replacingOccurrences(of: #"^(the|a|an)\s+"#, with: "", options: .regularExpression)
         guard !wanted.isEmpty else { return nil }
         if let exact = entry.parts.first(where: { $0 == wanted }) { return exact }
+        // "node of ranvier" for "nodes of ranvier": the same words, singular or plural.
+        func singularWords(_ text: String) -> String {
+            text.split(separator: " ").map { $0.count > 3 && $0.hasSuffix("s") ? String($0.dropLast()) : String($0) }.joined(separator: " ")
+        }
+        if let same = entry.parts.first(where: { singularWords($0) == singularWords(wanted) }) { return same }
         // Singular and plural, and one name contained in the other ("golgi", "membrane").
         let stem = wanted.replacingOccurrences(of: #"(ia|ion|a|s|es)$"#, with: "", options: .regularExpression)
         return entry.parts.first { $0.hasPrefix(stem) && stem.count >= 4 } ?? entry.parts.first { $0.contains(wanted) && wanted.count >= 4 }
@@ -265,6 +305,28 @@ nonisolated enum ThambiDrawing {
         case stick(from: Vector3, to: Vector3, radius: Double, color: SceneColor, label: String)
         case arrow(from: Vector3, to: Vector3, color: SceneColor, label: String)
         case label(at: Vector3, text: String)
+        /// A cone standing on `from` (its base) with its tip at `to`.
+        case cone(from: Vector3, to: Vector3, radius: Double, color: SceneColor, label: String)
+        /// A thin flat ring, like an orbit.
+        case ring(center: Vector3, radius: Double, color: SceneColor, label: String)
+    }
+
+    enum Axis: String, Equatable, Sendable { case x, y, z }
+
+    /// Something in a 3D picture that moves by itself. Worked out here, from the model's words,
+    /// into plain numbers; the renderer only plays them, and not at all with Reduce Motion.
+    struct SceneMotion: Equatable, Sendable {
+        enum Kind: String, Equatable, Sendable { case spin, orbit, pulse, move }
+        /// Which item moves (index into `Scene3D.items`).
+        var itemIndex: Int
+        var kind: Kind
+        /// The middle of the moving shape.
+        var center: Vector3
+        /// What it turns about (orbit), or where it travels to (move). Its own middle otherwise.
+        var point: Vector3
+        var axis: Axis
+        /// One full cycle.
+        var seconds: Double
     }
 
     struct Surface: Equatable, Sendable {
@@ -279,6 +341,7 @@ nonisolated enum ThambiDrawing {
         var itemSteps: [Int] = []
         var showsAxes = false
         var surface: Surface?
+        var motions: [SceneMotion] = []
     }
 
     // MARK: - Reading the model's lines (pure)
@@ -293,12 +356,19 @@ nonisolated enum ThambiDrawing {
         var scene = Scene3D()
         var sceneCenters: [String: Vector3] = [:]
         var pendingBonds: [(String, String, Int)] = []
+        /// Named shapes that can move: name → item index.
+        var sceneItemNames: [String: Int] = [:]
+        var pendingMotions: [(keyword: String, words: [String])] = []
         var modelRequest: ModelRequest?
         var modelEntryInUse: ModelEntry?
         // "step" on a line of its own starts the next part of the drawing.
         var currentStep = 0
         var currentStepHasContent = false
-        func addSceneItem(_ item: SceneItem) {
+        func addSceneItem(_ item: SceneItem, name: String? = nil, center: Vector3? = nil) {
+            if let name = name?.lowercased(), let center, !["at", "from", "to"].contains(name), sceneItemNames[name] == nil {
+                sceneItemNames[name] = scene.items.count
+                sceneCenters[name] = sceneCenters[name] ?? center
+            }
             scene.items.append(item)
             scene.itemSteps.append(currentStep)
         }
@@ -348,6 +418,7 @@ nonisolated enum ThambiDrawing {
                 }
                 continue
             }
+            let stepHadContent = currentStepHasContent
             currentStepHasContent = true
 
             let tokens = tokenize(line)
@@ -362,7 +433,7 @@ nonisolated enum ThambiDrawing {
                     guard scene.items.count < maximumSceneItems, let center = vector(after: "at", in: words) else { continue }
                     let size = vector(after: "size", in: words) ?? Vector3(x: 1, y: 1, z: 1)
                     if words.count > 1 { sceneCenters[words[1].lowercased()] = center }
-                    addSceneItem(.box(center: center, size: size, color: color(in: words, default: .blue), label: quoted))
+                    addSceneItem(.box(center: center, size: size, color: color(in: words, default: .blue), label: quoted), name: words.count > 1 ? words[1] : nil, center: center)
                     continue
                 }
                 guard words.count >= 2, flow.nodes.count < maximumFlowNodes else { continue }
@@ -443,13 +514,30 @@ nonisolated enum ThambiDrawing {
                 guard scene.items.count < maximumSceneItems, let center = vector(after: "at", in: words) else { continue }
                 let radius = min(max(scalar(after: "r", in: words) ?? 0.4, 0.03), 3)
                 if words.count > 1 { sceneCenters[words[1].lowercased()] = center }
-                addSceneItem(.sphere(center: center, radius: radius, color: color(in: words, default: .blue), label: quoted))
+                addSceneItem(.sphere(center: center, radius: radius, color: color(in: words, default: .blue), label: quoted), name: words.count > 1 ? words[1] : nil, center: center)
             case "cylinder":
                 guard scene.items.count < maximumSceneItems,
                       let from = point(after: "from", in: words, centers: sceneCenters),
                       let to = point(after: "to", in: words, centers: sceneCenters) else { continue }
                 let radius = min(max(scalar(after: "r", in: words) ?? 0.15, 0.02), 2)
-                addSceneItem(.stick(from: from, to: to, radius: radius, color: color(in: words, default: .teal), label: quoted))
+                addSceneItem(.stick(from: from, to: to, radius: radius, color: color(in: words, default: .teal), label: quoted), name: words.count > 1 ? words[1] : nil, center: midpoint(from, to))
+            case "cone":
+                guard kind == "scene3d" || kind.isEmpty, scene.items.count < maximumSceneItems,
+                      let from = point(after: "from", in: words, centers: sceneCenters),
+                      let to = point(after: "to", in: words, centers: sceneCenters), from != to else { continue }
+                let radius = min(max(scalar(after: "r", in: words) ?? 0.3, 0.02), 2)
+                addSceneItem(.cone(from: from, to: to, radius: radius, color: color(in: words, default: .red), label: quoted), name: words.count > 1 ? words[1] : nil, center: midpoint(from, to))
+            case "ring":
+                guard kind == "scene3d" || kind.isEmpty, scene.items.count < maximumSceneItems else { continue }
+                let center = vector(after: "at", in: words) ?? .zero
+                let radius = min(max(scalar(after: "r", in: words) ?? 1, 0.1), 6)
+                addSceneItem(.ring(center: center, radius: radius, color: color(in: words, default: .grey), label: quoted), name: words.count > 1 ? words[1] : nil, center: center)
+            case "spin", "orbit", "pulse", "move":
+                // Worked out at the end: a motion may name a shape declared after it.
+                guard words.count >= 2, pendingMotions.count < maximumSceneMotions * 2 else { continue }
+                pendingMotions.append((keyword, words))
+                // A motion is not a part of its own: it never opens a step.
+                currentStepHasContent = stepHadContent
             case "bond":
                 guard words.count >= 3 else { continue }
                 pendingBonds.append((words[1].lowercased(), words[2].lowercased(), currentStep))
@@ -488,6 +576,11 @@ nonisolated enum ThambiDrawing {
             guard let from = sceneCenters[first], let to = sceneCenters[second] else { continue }
             scene.items.append(.stick(from: from, to: to, radius: 0.07, color: .grey, label: ""))
             scene.itemSteps.append(step)
+        }
+        for (keyword, words) in pendingMotions where scene.motions.count < maximumSceneMotions {
+            guard let motion = motion(keyword, words: words, names: sceneItemNames, centers: sceneCenters),
+                  !scene.motions.contains(where: { $0.itemIndex == motion.itemIndex }) else { continue }
+            scene.motions.append(motion)
         }
         // Arrows that name boxes nobody declared would float in space: drop them.
         let nodeIDs = Set(flow.nodes.map(\.id))
@@ -611,6 +704,39 @@ nonisolated enum ThambiDrawing {
     private static func scalar(after keyword: String, in words: [String]) -> Double? {
         guard let index = words.firstIndex(where: { $0.lowercased() == keyword }), index + 1 < words.count else { return nil }
         return Double(words[index + 1])
+    }
+
+    private static func midpoint(_ a: Vector3, _ b: Vector3) -> Vector3 {
+        Vector3(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2)
+    }
+
+    /// "spin c x seconds 4", "orbit m around e", "pulse c", "move c to 1,0,0". Nil when the shape
+    /// is unknown or the line makes no sense; one cycle lasts 1 to 60 seconds.
+    private static func motion(_ keyword: String, words: [String], names: [String: Int], centers: [String: Vector3]) -> SceneMotion? {
+        guard let kind = SceneMotion.Kind(rawValue: keyword) else { return nil }
+        let name = words[1].lowercased()
+        guard let index = names[name], let center = centers[name] else { return nil }
+        let axis = words.dropFirst(2).lazy.compactMap { Axis(rawValue: $0.lowercased()) }.first ?? .y
+        let defaultSeconds: Double = switch kind {
+        case .spin: 6
+        case .orbit: 8
+        case .pulse: 1.6
+        case .move: 3
+        }
+        let requested = scalar(after: "seconds", in: words) ?? defaultSeconds
+        let seconds = requested.isFinite ? min(max(requested, 1), 60) : defaultSeconds
+        var point = center
+        switch kind {
+        case .orbit:
+            guard let around = Self.point(after: "around", in: words, centers: centers), around != center else { return nil }
+            point = around
+        case .move:
+            guard let target = Self.point(after: "to", in: words, centers: centers), target != center else { return nil }
+            point = target
+        case .spin, .pulse:
+            break
+        }
+        return SceneMotion(itemIndex: index, kind: kind, center: center, point: point, axis: axis, seconds: seconds)
     }
 
     private static func color(in words: [String], default defaultColor: SceneColor) -> SceneColor {

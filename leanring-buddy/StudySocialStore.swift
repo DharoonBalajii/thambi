@@ -51,6 +51,7 @@ final class StudySocialStore: ObservableObject {
     /// When each friend's recent messages arrived, to stop a flood.
     private var recentArrivals: [UUID: [Date]] = [:]
     private static let maximumPendingRequests = 10
+    private static let maximumNearbyPeople = 60
     private static let maximumMessagesPerMinute = 40
     private var observers: [NSObjectProtocol] = []
 
@@ -272,6 +273,8 @@ final class StudySocialStore: ObservableObject {
         switch event {
         case .found(let id, let rawName):
             let name = StudySocial.cleanedName(rawName)
+            // A room never holds this many real people; a Mac pretending to be hundreds is ignored.
+            guard nearby.count < Self.maximumNearbyPeople || nearby.contains(where: { $0.id == id }) || friend(id) != nil else { return }
             nearby.removeAll { $0.id == id }
             nearby.append(NearbyPerson(id: id, name: name.isEmpty ? "Someone" : name))
             // Between friends the one with the smaller id calls, so they don't both call at once.

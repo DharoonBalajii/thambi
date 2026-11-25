@@ -2,7 +2,8 @@
 //  ThambiModels.swift
 //  leanring-buddy
 //
-//  The ready-made 3D models: heart, animal cell, engine cylinder, DNA, atom, solar system.
+//  The ready-made 3D models: heart, animal and plant cells, engine cylinder, DNA, atom, solar
+//  system, neuron, the Earth's layers, an electric motor, and the Earth and Moon.
 //
 //  Every one is built here, in code, from spheres, tubes and rings. There are no model files in
 //  the app, so nothing is borrowed, nothing needs a licence, and nothing is downloaded. They are
@@ -40,6 +41,11 @@ enum ThambiModels {
         case "dna": return dna()
         case "atom": return atom(isMoving: isMoving)
         case "solar-system": return solarSystem(isMoving: isMoving)
+        case "plant-cell": return plantCell()
+        case "neuron": return neuron(isMoving: isMoving)
+        case "earth-layers": return earthLayers()
+        case "dc-motor": return motor(isMoving: isMoving)
+        case "earth-moon": return earthAndMoon(isMoving: isMoving)
         default: return nil
         }
     }
@@ -96,6 +102,31 @@ enum ThambiModels {
             }
         }
         return group
+    }
+
+    /// A see-through or solid box with rounded edges.
+    private static func roundedBox(at center: SCNVector3, size: SCNVector3, chamfer: Double, color: NSColor, opacity: CGFloat = 1) -> SCNNode {
+        let box = SCNBox(width: size.x, height: size.y, length: size.z, chamferRadius: CGFloat(chamfer))
+        box.chamferSegmentCount = 6
+        let material = DrawingSceneBuilder.material(color)
+        if opacity < 1 {
+            material.transparency = opacity
+            material.writesToDepthBuffer = false
+        }
+        box.materials = [material]
+        let node = SCNNode(geometry: box)
+        node.position = center
+        if opacity < 1 { node.renderingOrder = 10 }
+        return node
+    }
+
+    private static func capsule(at center: SCNVector3, radius: Double, length: Double, angles: SCNVector3, color: NSColor) -> SCNNode {
+        let shape = SCNCapsule(capRadius: CGFloat(radius), height: CGFloat(length))
+        shape.materials = [DrawingSceneBuilder.material(color)]
+        let node = SCNNode(geometry: shape)
+        node.position = center
+        node.eulerAngles = angles
+        return node
     }
 
     private static func ring(radius: Double, thickness: Double, color: NSColor) -> SCNNode {
@@ -480,6 +511,276 @@ enum ThambiModels {
             root.addChildNode(orbit)
             built.anchors[planet.name] = PartAnchor(node: body, offset: point(0, planet.radius + 0.1, 0))
         }
+        return built
+    }
+
+    // MARK: - Plant cell
+
+    /// A box-shaped cell inside a stiff wall, with a large central vacuole and chloroplasts.
+    private static func plantCell() -> Built {
+        let root = SCNNode()
+        var built = Built(root: root)
+        func anchor(_ name: String, _ x: Double, _ y: Double, _ z: Double) {
+            built.anchors[name] = PartAnchor(node: root, offset: point(x, y, z))
+        }
+
+        root.addChildNode(roundedBox(at: point(0, 0, 0), size: point(3.7, 2.7, 2.3), chamfer: 0.32, color: green, opacity: 0.2))
+        anchor("cell wall", -1.95, 1.5, 0.9)
+        root.addChildNode(roundedBox(at: point(0, 0, 0), size: point(3.45, 2.45, 2.05), chamfer: 0.3, color: teal, opacity: 0.12))
+        anchor("cell membrane", -1.5, -1.4, 0.95)
+
+        root.addChildNode(ellipsoid(at: point(0.25, -0.05, 0), radii: point(1.0, 0.72, 0.62), color: blue, opacity: 0.38))
+        anchor("vacuole", 0.35, -0.05, 0.75)
+
+        let nucleusCenter = point(-1.12, 0.52, 0.2)
+        root.addChildNode(ellipsoid(at: nucleusCenter, radii: point(0.4, 0.38, 0.38), color: deepBlue, opacity: 0.75))
+        root.addChildNode(ball(at: point(-1.08, 0.56, 0.32), radius: 0.13, color: blue))
+        anchor("nucleus", -1.15, 1.0, 0.45)
+
+        // Chloroplasts: flattened green discs with a darker stack (granum) inside.
+        for (position, tilt) in [(point(1.3, 0.85, 0.4), 0.4), (point(1.32, -0.82, -0.3), -0.5), (point(-0.4, -0.95, 0.5), 0.2),
+                                 (point(-1.3, -0.62, -0.4), -0.3), (point(0.5, 0.92, -0.5), 0.6), (point(-0.35, 0.95, 0.62), -0.2)] {
+            let chloroplast = ellipsoid(at: position, radii: point(0.28, 0.11, 0.17), color: green)
+            chloroplast.eulerAngles = point(tilt, tilt * 1.3, tilt * 0.5)
+            root.addChildNode(chloroplast)
+        }
+        anchor("chloroplasts", 1.5, 1.1, 0.45)
+
+        for (position, tilt) in [(point(-1.3, -0.1, 0.62), 0.9), (point(1.3, 0.05, 0.68), -0.7), (point(0.95, -0.98, 0.5), 1.4)] {
+            root.addChildNode(capsule(at: position, radius: 0.1, length: 0.46, angles: point(tilt, 0.3, 1.1 - tilt), color: amber))
+        }
+        anchor("mitochondria", 1.45, -0.25, 0.85)
+        return built
+    }
+
+    // MARK: - Neuron
+
+    /// A nerve cell: dendrites into the cell body, the axon wrapped in myelin, the terminals.
+    /// Moving, a signal jumps from gap to gap down the axon, as it does in a myelinated nerve.
+    private static func neuron(isMoving: Bool) -> Built {
+        let root = SCNNode()
+        var built = Built(root: root, isAnimated: isMoving)
+        func anchor(_ name: String, _ x: Double, _ y: Double, _ z: Double) {
+            built.anchors[name] = PartAnchor(node: root, offset: point(x, y, z))
+        }
+        let bodyCenter = (x: -2.2, y: 0.0)
+
+        root.addChildNode(ellipsoid(at: point(bodyCenter.x, bodyCenter.y, 0), radii: point(0.55, 0.5, 0.5), color: teal, opacity: 0.55))
+        anchor("cell body", -2.2, -0.78, 0.4)
+        root.addChildNode(ball(at: point(bodyCenter.x, bodyCenter.y, 0), radius: 0.2, color: deepBlue))
+        anchor("nucleus", -2.2, 0.0, 0.55)
+
+        // Dendrites: branching twigs reaching out from the cell body.
+        for (angle, lean) in [(2.05, 0.3), (2.7, -0.25), (3.3, 0.2), (3.95, -0.3), (4.5, 0.25)] {
+            let direction = (x: cos(angle), y: sin(angle))
+            let start = point(bodyCenter.x + 0.45 * direction.x, bodyCenter.y + 0.42 * direction.y, 0)
+            let middle = point(bodyCenter.x + 1.0 * direction.x, bodyCenter.y + 0.95 * direction.y, lean)
+            root.addChildNode(tube(through: [start, middle], radius: 0.05, color: teal))
+            for fork in [-0.5, 0.5] {
+                let forkAngle = angle + fork
+                let end = point(Double(middle.x) + 0.45 * cos(forkAngle), Double(middle.y) + 0.45 * sin(forkAngle), lean * 1.6)
+                root.addChildNode(tube(through: [middle, end], radius: 0.03, color: teal))
+            }
+        }
+        anchor("dendrites", -3.25, 1.0, 0.3)
+
+        root.addChildNode(tube(through: [point(-1.66, 0, 0), point(2.4, 0, 0)], radius: 0.07, color: teal))
+        anchor("axon", 1.65, -0.38, 0.1)
+
+        // Myelin sheath in segments; the bare gaps between them are the nodes of Ranvier.
+        let segmentCenters = [-1.1, -0.3, 0.5, 1.3]
+        for x in segmentCenters {
+            root.addChildNode(capsule(at: point(x, 0, 0), radius: 0.16, length: 0.7, angles: point(0, 0, Double.pi / 2), color: white))
+        }
+        anchor("myelin sheath", -0.9, 0.55, 0.1)
+        anchor("nodes of ranvier", 0.1, -0.42, 0.15)
+
+        let terminalEnds = [point(2.95, 0.48, 0.12), point(3.08, 0, -0.1), point(2.92, -0.48, 0.15)]
+        for end in terminalEnds {
+            root.addChildNode(tube(through: [point(2.4, 0, 0), end], radius: 0.035, color: teal))
+            root.addChildNode(ball(at: end, radius: 0.1, color: amber))
+        }
+        anchor("axon terminals", 3.15, 0.75, 0.1)
+
+        // The signal: a small glowing bead.
+        let impulse = ball(at: point(0, 0, 0), radius: 0.11, color: amber)
+        impulse.geometry?.materials = [DrawingSceneBuilder.material(amber, isFlat: true)]
+        root.addChildNode(impulse)
+        built.anchors["nerve impulse"] = PartAnchor(node: impulse, offset: point(0, 0.28, 0))
+        let stops = [-1.66, -0.7, 0.1, 0.9, 1.7, 2.4]
+        guard isMoving else {
+            impulse.position = point(0.1, 0, 0)
+            return built
+        }
+        impulse.position = point(stops[0], 0, 0)
+        impulse.opacity = 0
+        var hops: [SCNAction] = [.fadeIn(duration: 0.1)]
+        for x in stops.dropFirst() {
+            hops.append(.move(to: point(x, 0, 0), duration: 0.14))
+            hops.append(.wait(duration: 0.22))
+        }
+        hops.append(.group([.move(to: terminalEnds[1], duration: 0.2), .fadeOut(duration: 0.3)]))
+        hops.append(.wait(duration: 0.9))
+        hops.append(.move(to: point(stops[0], 0, 0), duration: 0))
+        impulse.runAction(.repeatForever(.sequence(hops)))
+        return built
+    }
+
+    // MARK: - The Earth's layers
+
+    /// The Earth cut through the middle: crust, mantle, outer and inner core. The crust is drawn
+    /// far thicker than it is (at true scale it would be thinner than a line).
+    private static func earthLayers() -> Built {
+        let root = SCNNode()
+        var built = Built(root: root)
+        func anchor(_ name: String, _ x: Double, _ y: Double, _ z: Double) {
+            built.anchors[name] = PartAnchor(node: root, offset: point(x, y, z))
+        }
+        let layers: [(name: String, outer: Double, inner: Double, color: NSColor, shellOpacity: CGFloat)] = [
+            ("crust", 2.0, 1.84, green, 0.14), ("mantle", 1.84, 1.1, red, 0.16),
+            ("outer core", 1.1, 0.42, amber, 0.24), ("inner core", 0.42, 0, white, 1)
+        ]
+        // The cut face: flat rings, one per layer.
+        for layer in layers {
+            let face: SCNGeometry = layer.inner > 0
+                ? SCNTube(innerRadius: CGFloat(layer.inner), outerRadius: CGFloat(layer.outer), height: 0.04)
+                : SCNCylinder(radius: CGFloat(layer.outer), height: 0.04)
+            face.materials = [DrawingSceneBuilder.material(layer.color)]
+            let node = SCNNode(geometry: face)
+            node.eulerAngles = point(Double.pi / 2, 0, 0)
+            root.addChildNode(node)
+        }
+        // Each layer as a faint shell around the cut, so the picture still reads from the side.
+        for layer in layers {
+            root.addChildNode(ellipsoid(at: point(0, 0, 0), radii: point(layer.outer, layer.outer, layer.outer), color: layer.color, opacity: layer.shellOpacity))
+        }
+        anchor("crust", 0.0, 2.22, 0.1)
+        anchor("mantle", 1.15, 0.95, 0.1)
+        anchor("outer core", 0.55, -0.55, 0.1)
+        anchor("inner core", 0.0, 0.0, 0.1)
+        return built
+    }
+
+    // MARK: - Electric motor
+
+    /// A simple DC motor: a coil on an axle between two magnets, with a split-ring commutator
+    /// and brushes. Moving, the coil turns.
+    private static func motor(isMoving: Bool) -> Built {
+        let root = SCNNode()
+        var built = Built(root: root, isAnimated: isMoving)
+        func anchor(_ name: String, _ x: Double, _ y: Double, _ z: Double) {
+            built.anchors[name] = PartAnchor(node: root, offset: point(x, y, z))
+        }
+
+        root.addChildNode(roundedBox(at: point(-1.55, 0, 0), size: point(0.6, 1.5, 1.3), chamfer: 0.05, color: red))
+        anchor("north pole", -1.55, 0.98, 0.3)
+        root.addChildNode(roundedBox(at: point(1.55, 0, 0), size: point(0.6, 1.5, 1.3), chamfer: 0.05, color: blue))
+        anchor("south pole", 1.55, 0.98, 0.3)
+        // Field lines run from north to south.
+        for (y, z) in [(0.45, 0.35), (-0.45, 0.35), (0.45, -0.35), (-0.45, -0.35)] {
+            let line = SCNNode()
+            line.addChildNode(DrawingSceneBuilder.stick(from: point(-1.2, y, z), to: point(1.05, y, z), radius: 0.012, color: teal))
+            let head = SCNCone(topRadius: 0, bottomRadius: 0.045, height: 0.14)
+            head.materials = [DrawingSceneBuilder.material(teal)]
+            let headNode = SCNNode(geometry: head)
+            headNode.position = point(1.12, y, z)
+            headNode.eulerAngles = point(0, 0, -Double.pi / 2)
+            line.addChildNode(headNode)
+            root.addChildNode(line)
+        }
+        anchor("magnetic field", 0, -0.78, 0.55)
+
+        // Everything that turns sits on the rotor; the axle runs front to back (z).
+        let rotor = SCNNode()
+        rotor.addChildNode(DrawingSceneBuilder.stick(from: point(0, 0, -1.7), to: point(0, 0, 1.15), radius: 0.05, color: grey))
+        rotor.addChildNode(tube(through: [point(0.2, 0, -1.02), point(0.8, 0, -0.72), point(0.8, 0, 0.72), point(-0.8, 0, 0.72), point(-0.8, 0, -0.72), point(-0.2, 0, -1.02)], radius: 0.05, color: amber))
+        for half in [0.0, Double.pi] {
+            let segment = SCNTube(innerRadius: 0.1, outerRadius: 0.2, height: 0.28)
+            segment.materials = [DrawingSceneBuilder.material(amber)]
+            let node = SCNNode(geometry: segment)
+            node.position = point(0, 0, -1.12)
+            node.eulerAngles = point(Double.pi / 2, half, 0)
+            node.scale = point(1, 1, 0.92)
+            rotor.addChildNode(node)
+        }
+        root.addChildNode(rotor)
+        built.anchors["coil"] = PartAnchor(node: root, offset: point(0.0, 0.95, 0.75))
+        anchor("commutator", 0.0, 0.55, -1.15)
+        anchor("axle", 0.0, 0.25, 1.35)
+
+        for x in [-0.3, 0.3] {
+            root.addChildNode(roundedBox(at: point(x, 0, -1.12), size: point(0.2, 0.16, 0.2), chamfer: 0.02, color: grey))
+            root.addChildNode(DrawingSceneBuilder.stick(from: point(x * 1.3, 0, -1.12), to: point(x * 2.4, -0.9, -1.12), radius: 0.018, color: grey))
+        }
+        anchor("brushes", -0.75, -0.55, -1.15)
+
+        guard isMoving else {
+            rotor.eulerAngles = point(0, 0, 0.5)
+            return built
+        }
+        rotor.runAction(.repeatForever(.rotateBy(x: 0, y: 0, z: CGFloat.pi * 2, duration: 3)))
+        return built
+    }
+
+    // MARK: - Earth and Moon
+
+    /// Sunlight from one side, the Earth turning on its tilted axis, the Moon going round it.
+    /// The half of the Moon facing the Sun is lit, which is what makes its phases.
+    private static func earthAndMoon(isMoving: Bool) -> Built {
+        let root = SCNNode()
+        var built = Built(root: root, isAnimated: isMoving)
+
+        let sun = ball(at: point(-3.2, 0, 0), radius: 0.5, color: amber)
+        sun.geometry?.materials = [DrawingSceneBuilder.material(amber, isFlat: true)]
+        root.addChildNode(sun)
+        built.anchors["sun"] = PartAnchor(node: root, offset: point(-3.2, 0.68, 0))
+        for y in [0.42, 0, -0.42] {
+            let ray = SCNNode()
+            ray.addChildNode(DrawingSceneBuilder.stick(from: point(-2.55, y, 0), to: point(-1.95, y, 0), radius: 0.015, color: amber))
+            let head = SCNCone(topRadius: 0, bottomRadius: 0.05, height: 0.14)
+            head.materials = [DrawingSceneBuilder.material(amber)]
+            let headNode = SCNNode(geometry: head)
+            headNode.position = point(-1.88, y, 0)
+            headNode.eulerAngles = point(0, 0, -Double.pi / 2)
+            ray.addChildNode(headNode)
+            root.addChildNode(ray)
+        }
+        built.anchors["sunlight"] = PartAnchor(node: root, offset: point(-2.25, 0.62, 0))
+        // Light from the Sun's side, so the far halves of the Earth and Moon are darker.
+        let sunlight = SCNLight()
+        sunlight.type = .directional
+        sunlight.intensity = 900
+        let sunlightNode = SCNNode()
+        sunlightNode.light = sunlight
+        sunlightNode.eulerAngles = point(0, -Double.pi / 2, 0)
+        root.addChildNode(sunlightNode)
+
+        // The Earth leans 23.4° and turns about that lean.
+        let tilt = SCNNode()
+        tilt.eulerAngles = point(0, 0, -23.4 * Double.pi / 180)
+        let earth = ball(at: point(0, 0, 0), radius: 0.45, color: blue)
+        let land = ellipsoid(at: point(0.22, 0.18, 0.3), radii: point(0.2, 0.16, 0.13), color: green)
+        earth.addChildNode(land)
+        tilt.addChildNode(earth)
+        tilt.addChildNode(DrawingSceneBuilder.stick(from: point(0, -0.68, 0), to: point(0, 0.68, 0), radius: 0.015, color: white))
+        root.addChildNode(tilt)
+        built.anchors["earth"] = PartAnchor(node: root, offset: point(0.0, -0.66, 0.3))
+        built.anchors["earth's axis"] = PartAnchor(node: tilt, offset: point(0, 0.86, 0))
+
+        root.addChildNode(ring(radius: 1.55, thickness: 0.006, color: NSColor(DS.Colors.borderStrong)))
+        built.anchors["moon's orbit"] = PartAnchor(node: root, offset: point(0.2, 0.12, -1.75))
+        let orbit = SCNNode()
+        let moon = ball(at: point(1.55, 0, 0), radius: 0.13, color: white)
+        orbit.addChildNode(moon)
+        root.addChildNode(orbit)
+        built.anchors["moon"] = PartAnchor(node: moon, offset: point(0, 0.25, 0))
+
+        guard isMoving else {
+            orbit.eulerAngles = point(0, 0.9, 0)
+            return built
+        }
+        earth.runAction(.repeatForever(.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 4)))
+        orbit.runAction(.repeatForever(.rotateBy(x: 0, y: CGFloat.pi * 2, z: 0, duration: 20)))
         return built
     }
 }

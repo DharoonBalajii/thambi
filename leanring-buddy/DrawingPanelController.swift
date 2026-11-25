@@ -851,14 +851,18 @@ enum DrawingSceneBuilder {
         var pendingLabels: [(text: String, position: SCNVector3, parent: SCNNode, step: Int)] = []
         var showsAxes = false
         var turnsSlowly = isMoving
+        /// How far a moving shape can travel from where it starts (orbits), so framing allows for it.
+        var motionReach: [(center: SCNVector3, reach: CGFloat)] = []
 
         switch content {
         case .scene(let description):
+            var holders: [SCNNode] = []
             for (index, item) in description.items.enumerated() {
                 let step = index < description.itemSteps.count ? description.itemSteps[index] : 0
                 let holder = SCNNode()
                 contentNode.addChildNode(holder)
                 stepNodes.append((step, holder))
+                holders.append(holder)
                 switch item {
                 case .sphere(let center, let radius, let itemColor, let text):
                     let sphere = SCNSphere(radius: CGFloat(radius))
@@ -883,7 +887,38 @@ enum DrawingSceneBuilder {
                     if !text.isEmpty { pendingLabels.append((text, SCNVector3(CGFloat(to.x), CGFloat(to.y + 0.14), CGFloat(to.z)), holder, step)) }
                 case .label(let position, let text):
                     pendingLabels.append((text, vector(position), holder, step))
+                case .cone(let from, let to, let radius, let itemColor, let text):
+                    let dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z
+                    let cone = SCNCone(topRadius: 0, bottomRadius: CGFloat(radius), height: CGFloat((dx * dx + dy * dy + dz * dz).squareRoot()))
+                    cone.radialSegmentCount = 32
+                    cone.materials = [material(color(itemColor))]
+                    let node = SCNNode(geometry: cone)
+                    orient(node, from: vector(from), to: vector(to))
+                    holder.addChildNode(node)
+                    if !text.isEmpty { pendingLabels.append((text, SCNVector3(CGFloat(to.x), CGFloat(to.y + 0.14), CGFloat(to.z)), holder, step)) }
+                case .ring(let center, let radius, let itemColor, let text):
+                    let torus = SCNTorus(ringRadius: CGFloat(radius), pipeRadius: CGFloat(max(0.012, radius * 0.012)))
+                    torus.ringSegmentCount = 96
+                    torus.pipeSegmentCount = 8
+                    torus.materials = [material(color(itemColor), isFlat: true)]
+                    let node = SCNNode(geometry: torus)
+                    node.position = vector(center)
+                    holder.addChildNode(node)
+                    if !text.isEmpty { pendingLabels.append((text, SCNVector3(CGFloat(center.x + radius), CGFloat(center.y + 0.14), CGFloat(center.z)), holder, step)) }
                 }
+            }
+            // Shapes that move by themselves. With Reduce Motion (or for a still copy) they stay put.
+            if isMoving {
+                for motion in description.motions where motion.itemIndex < holders.count {
+                    let holder = holders[motion.itemIndex]
+                    play(motion, on: holder)
+                    if motion.kind == .orbit {
+                        let reach = distance(motion.center, motion.point)
+                        motionReach.append((vector(motion.point), CGFloat(reach) + 0.4))
+                    }
+                }
+                // Something moving on its own is easier to follow when the picture keeps still.
+                if !description.motions.isEmpty { turnsSlowly = false }
             }
             if let surface = description.surface {
                 contentNode.addChildNode(surfaceNode(surface))
@@ -914,6 +949,11 @@ enum DrawingSceneBuilder {
             let sphere = contentNode.boundingSphere
             center = sphere.center
             radius = max(CGFloat(sphere.radius), 0.5)
+            // An orbit sweeps a whole circle; keep all of it in view, not just where it starts.
+            for entry in motionReach {
+                let dx = entry.center.x - center.x, dy = entry.center.y - center.y, dz = entry.center.z - center.z
+                radius = max(radius, sqrt(dx * dx + dy * dy + dz * dz) + entry.reach)
+            }
         }
         measure()
 
@@ -969,6 +1009,48 @@ enum DrawingSceneBuilder {
         cameraNode.addChildNode(keyNode)
 
         return BuiltScene(scene: scene, camera: cameraNode, stepNodes: stepNodes)
+    }
+
+    private static func distance(_ a: ThambiDrawing.Vector3, _ b: ThambiDrawing.Vector3) -> Double {
+        ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)).squareRoot()
+    }
+
+    /// Plays one motion on the node that holds a shape (and its label). SceneKit runs it on the
+    /// render thread; nothing is recomputed per frame here.
+    private static func play(_ motion: ThambiDrawing.SceneMotion, on holder: SCNNode) {
+        let seconds = TimeInterval(motion.seconds)
+        let turn = CGFloat.pi * 2
+        func rotation() -> SCNAction {
+            switch motion.axis {
+            case .x: return .rotateBy(x: turn, y: 0, z: 0, duration: seconds)
+            case .y: return .rotateBy(x: 0, y: turn, z: 0, duration: seconds)
+            case .z: return .rotateBy(x: 0, y: 0, z: turn, duration: seconds)
+            }
+        }
+        /// Turn or grow about `point` rather than about the scene's origin.
+        func pivot(on point: ThambiDrawing.Vector3) {
+            holder.pivot = SCNMatrix4MakeTranslation(CGFloat(point.x), CGFloat(point.y), CGFloat(point.z))
+            holder.position = vector(point)
+        }
+        switch motion.kind {
+        case .spin:
+            pivot(on: motion.center)
+            holder.runAction(.repeatForever(rotation()), forKey: "motion")
+        case .orbit:
+            pivot(on: motion.point)
+            holder.runAction(.repeatForever(rotation()), forKey: "motion")
+        case .pulse:
+            pivot(on: motion.center)
+            let grow = SCNAction.scale(to: 1.15, duration: seconds / 2)
+            grow.timingMode = .easeInEaseOut
+            let shrink = SCNAction.scale(to: 1, duration: seconds / 2)
+            shrink.timingMode = .easeInEaseOut
+            holder.runAction(.repeatForever(.sequence([grow, shrink])), forKey: "motion")
+        case .move:
+            let there = SCNAction.moveBy(x: CGFloat(motion.point.x - motion.center.x), y: CGFloat(motion.point.y - motion.center.y), z: CGFloat(motion.point.z - motion.center.z), duration: seconds / 2)
+            there.timingMode = .easeInEaseOut
+            holder.runAction(.repeatForever(.sequence([there, there.reversed()])), forKey: "motion")
+        }
     }
 
     /// A still picture of the whole drawing, for Copy, Save and tests.

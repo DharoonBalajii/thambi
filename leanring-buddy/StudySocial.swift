@@ -113,7 +113,8 @@ nonisolated struct StudyMessage: Codable, Identifiable, Equatable, Sendable {
     var id = UUID()
     var from: UUID
     var to: UUID
-    var sentAt = Date()
+    /// Whole milliseconds, which is what the wire carries, so both Macs hold the same time.
+    var sentAt = StudyWire.wireTime(Date())
     var text: String
     var attachment: StudySharedItem?
     /// Set on the sender's copy once the friend's Mac confirmed it arrived.
@@ -135,6 +136,11 @@ nonisolated enum StudyWire: Codable, Equatable, Sendable {
     case unfriend
 
     static let maximumBytes = 600_000
+
+    /// A time as the wire carries it (milliseconds since 1970), so it reads back unchanged.
+    static func wireTime(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: (date.timeIntervalSince1970 * 1000).rounded() / 1000)
+    }
 
     func encoded() -> Data? {
         let encoder = JSONEncoder()

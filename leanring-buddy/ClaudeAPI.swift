@@ -12,6 +12,8 @@ class ClaudeAPI {
 
     private let apiURL: URL
     var model: String
+    /// What this helper answers, for the on-device usage counts on the Admin page.
+    let purpose: ThambiUsage.Kind
     private let session: URLSession
     /// Token counts of the most recent answer (for the log and for cost checks). Counts only, no content.
     private(set) var lastTokenUsage = TokenUsage()
@@ -29,9 +31,10 @@ class ClaudeAPI {
         }
     }
 
-    init(proxyURL: String, model: String = "anthropic/claude-haiku-5.5") {
+    init(proxyURL: String, model: String = "anthropic/claude-haiku-5.5", purpose: ThambiUsage.Kind = .spoken) {
         self.apiURL = URL(string: proxyURL)!
         self.model = model
+        self.purpose = purpose
 
         // Use .default instead of .ephemeral so TLS session tickets are cached.
         // Ephemeral sessions do a full TLS handshake on every request, which causes
@@ -178,6 +181,7 @@ class ClaudeAPI {
     /// Send a vision request to Claude with streaming.
     /// Calls `onTextChunk` on the main actor each time new text arrives so the UI updates progressively.
     /// Returns the full accumulated text and total duration when the stream completes.
+    /// Every call is counted on this Mac for the Admin page (counts and an error label, no text).
     func analyzeImageStreaming(
         images: [(data: Data, label: String)],
         systemPrompt: String,
@@ -190,6 +194,40 @@ class ClaudeAPI {
         userPrompt: String,
         onTextChunk: @MainActor @Sendable (String) -> Void
     ) async throws -> (text: String, duration: TimeInterval) {
+        let startTime = Date()
+        do {
+            let result = try await streamAnswer(
+                images: images, systemPrompt: systemPrompt, subjectMemoryText: subjectMemoryText, documentText: documentText,
+                cachesDocumentText: cachesDocumentText, extraInstructions: extraInstructions, maximumOutputTokens: maximumOutputTokens,
+                conversationHistory: conversationHistory, userPrompt: userPrompt, onTextChunk: onTextChunk
+            )
+            let usage = result.usage
+            ThambiUsageLog.record(ThambiUsage.Event(
+                at: startTime, kind: purpose, input: usage.inputTokens, cached: usage.cachedInputTokens,
+                cacheWrite: usage.cacheWriteTokens, output: usage.outputTokens, rupees: usage.rupees, seconds: result.duration
+            ))
+            return (result.text, result.duration)
+        } catch {
+            let nsError = error as NSError
+            if !(error is CancellationError), !Task.isCancelled, let label = ThambiUsage.errorLabel(domain: nsError.domain, code: nsError.code) {
+                ThambiUsageLog.record(ThambiUsage.Event(at: startTime, kind: purpose, seconds: Date().timeIntervalSince(startTime), error: label))
+            }
+            throw error
+        }
+    }
+
+    private func streamAnswer(
+        images: [(data: Data, label: String)],
+        systemPrompt: String,
+        subjectMemoryText: String?,
+        documentText: String?,
+        cachesDocumentText: Bool,
+        extraInstructions: String?,
+        maximumOutputTokens: Int,
+        conversationHistory: [(userPlaceholder: String, assistantResponse: String)],
+        userPrompt: String,
+        onTextChunk: @MainActor @Sendable (String) -> Void
+    ) async throws -> (text: String, duration: TimeInterval, usage: TokenUsage) {
         let startTime = Date()
 
         var request = makeAPIRequest()
@@ -307,7 +345,7 @@ class ClaudeAPI {
         let duration = Date().timeIntervalSince(startTime)
         lastTokenUsage = tokenUsage
         print("🧮 Tokens: \(tokenUsage.summary)")
-        return (text: accumulatedResponseText, duration: duration)
+        return (text: accumulatedResponseText, duration: duration, usage: tokenUsage)
     }
 
 }

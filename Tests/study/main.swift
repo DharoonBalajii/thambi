@@ -119,6 +119,7 @@ check(!ashaFriend.isOnline(at: focusStart.addingTimeInterval(600), connected: tr
 check(!ashaFriend.isOnline(at: focusStart.addingTimeInterval(60), connected: false), "not connected is offline")
 let wire = StudyWire.message(StudyMessage(from: me.id, to: asha, text: "hi", attachment: .cards(subject: "DBMS", cards: [.init(front: "f", back: "b")])))
 check(StudyWire.decoded(wire.encoded()!) == wire, "message survives the wire")
+check((0..<500).allSatisfy { _ in let w = StudyWire.message(StudyMessage(from: me.id, to: asha, text: "x")); return StudyWire.decoded(w.encoded()!) == w }, "message time survives the wire every time")
 check(StudyWire.decoded(StudyWire.hello(profile: me, token: "abc").encoded()!) == .hello(profile: me, token: "abc"), "hello survives the wire")
 check(StudyWire.decoded(Data("not json".utf8)) == nil && StudyWire.decoded(Data(count: 700_000)) == nil, "bad and oversized packets dropped")
 check(StudyWire.message(StudyMessage(from: me.id, to: asha, text: String(repeating: "x", count: 700_000))).encoded() == nil, "oversized message not sent")

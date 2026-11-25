@@ -615,3 +615,117 @@ nonisolated extension StudyLibrary {
         return (result, offsets)
     }
 }
+
+// MARK: - Checking uploaded files before reading them (pure)
+
+/// Rules applied to every file a student adds, before any reader touches it. A file must be what
+/// its name says, must not unpack into something enormous, and must not lead outside the folder
+/// that was chosen. Pure, so each rule is unit-tested.
+nonisolated enum StudyFileCheck {
+
+    /// The largest file of each kind Thambi will open.
+    static func maximumBytes(for kind: StudyMaterial.Kind) -> Int {
+        switch kind {
+        case .pdf: return 400_000_000
+        case .image: return 60_000_000
+        case .text, .note, .document, .slides: return 30_000_000
+        }
+    }
+
+    /// Pictures bigger than this (in pixels) are refused: decoding one could use gigabytes.
+    static let maximumImagePixels = 150_000_000
+    /// Pictures are shrunk to at most this many pixels on their long side before text is read
+    /// from them: plenty for reading, and far quicker than the full size.
+    static let readingImageSide = 4_096
+
+    /// Does the start of the file match its extension? Text must not be binary; Office files
+    /// must be zips (or the old Word format); HTML that calls itself a Word file is refused.
+    /// Pictures are checked by the system's image decoder instead (nil = not checked here).
+    static func contentMatches(fileExtension: String, header: [UInt8]) -> Bool? {
+        func startsWith(_ bytes: [UInt8]) -> Bool { header.count >= bytes.count && Array(header.prefix(bytes.count)) == bytes }
+        let zip: [UInt8] = [0x50, 0x4B, 0x03, 0x04]
+        let oldOffice: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+        let rtf = Array("{\\rtf".utf8)
+        switch fileExtension.lowercased() {
+        case "pdf":
+            // The marker may follow a little junk, but must be in the first kilobyte.
+            let pdf = Array("%PDF-".utf8)
+            let window = Array(header.prefix(1024))
+            guard window.count >= pdf.count else { return false }
+            return (0...(window.count - pdf.count)).contains { Array(window[$0..<($0 + pdf.count)]) == pdf }
+        case "docx", "pptx", "odt": return startsWith(zip)
+        case "doc": return startsWith(oldOffice) || startsWith(rtf)
+        case "rtf": return startsWith(rtf)
+        case "rtfd": return true   // a folder, read by the system's RTFD reader
+        case "html", "htm", "txt", "md", "markdown", "csv", "tex", "py", "java", "c", "cpp", "swift", "js", "kt", "sql":
+            return looksLikeText(header)
+        default:
+            return nil
+        }
+    }
+
+    /// Text has no NUL bytes (UTF-16 files are the exception: they start with a byte-order mark).
+    static func looksLikeText(_ header: [UInt8]) -> Bool {
+        if header.starts(with: [0xFF, 0xFE]) || header.starts(with: [0xFE, 0xFF]) { return true }
+        return !header.prefix(8_192).contains(0)
+    }
+
+    /// The totals line of `unzip -Zt`: "12 files, 345678 bytes uncompressed, 12345 bytes compressed:  96.4%".
+    static func zipTotals(fromSummary summary: String) -> (files: Int, uncompressed: Int, compressed: Int)? {
+        guard let range = summary.range(of: #"(\d+) files?, (\d+) bytes? uncompressed, (\d+) bytes? compressed"#, options: .regularExpression) else { return nil }
+        let numbers = summary[range].split(whereSeparator: { !$0.isNumber }).compactMap { Int($0) }
+        guard numbers.count == 3 else { return nil }
+        return (numbers[0], numbers[1], numbers[2])
+    }
+
+    /// A zip that unpacks into far more than any slide deck or Word file does (a "zip bomb").
+    static func isZipBomb(files: Int, uncompressed: Int, compressed: Int) -> Bool {
+        if files > 20_000 || uncompressed > 500_000_000 { return true }
+        // Real Office files squeeze about 2 to 20 times; a bomb squeezes thousands of times.
+        return uncompressed > 50_000_000 && uncompressed / max(compressed, 1) > 200
+    }
+
+    /// True when `path` is `folder` itself or somewhere inside it. Both must already be resolved
+    /// (symbolic links followed, ".." removed); "/a/bc" is not inside "/a/b".
+    static func isPath(_ path: String, inside folder: String) -> Bool {
+        let base = folder.hasSuffix("/") ? String(folder.dropLast()) : folder
+        return path == base || path.hasPrefix(base + "/")
+    }
+
+    /// The words of an HTML page, without its tags, scripts or styles, and without loading
+    /// anything it links to. Thambi never hands HTML to a web view: a page could fetch from
+    /// the internet as it was read.
+    static func textOfHTML(_ html: String) -> String {
+        var text = html
+        for pattern in [#"(?is)<script\b.*?</script\s*>"#, #"(?is)<style\b.*?</style\s*>"#, #"(?s)<!--.*?-->"#, #"(?is)<head\b.*?</head\s*>"#] {
+            text = text.replacingOccurrences(of: pattern, with: " ", options: .regularExpression)
+        }
+        text = text.replacingOccurrences(of: #"(?i)<(br|/p|/div|/li|/tr|/h[1-6]|/title|/blockquote|/pre)\b[^>]*>"#, with: "\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: #"<[^>]*>"#, with: " ", options: .regularExpression)
+        text = decodedEntities(text)
+        text = text.replacingOccurrences(of: #"[ \t\u{00A0}]+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #" *\n[ \n]*"#, with: "\n\n", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// &amp; &lt; &gt; &quot; &apos; &nbsp; and numbered ones (&#8217; &#x2019;).
+    static func decodedEntities(_ text: String) -> String {
+        guard text.contains("&") else { return text }
+        var result = text.replacingOccurrences(of: "&nbsp;", with: " ").replacingOccurrences(of: "&lt;", with: "<")
+            .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&quot;", with: "\"")
+            .replacingOccurrences(of: "&apos;", with: "'").replacingOccurrences(of: "&#39;", with: "'")
+        if let regex = try? NSRegularExpression(pattern: #"&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});"#) {
+            let source = result as NSString
+            let decoded = NSMutableString(string: result)
+            for match in regex.matches(in: result, range: NSRange(location: 0, length: source.length)).reversed() {
+                let code = source.substring(with: match.range(at: 1))
+                let value = code.hasPrefix("x") ? UInt32(code.dropFirst(), radix: 16) : UInt32(code)
+                // Control characters and invalid code points are dropped, not decoded.
+                let replacement = value.flatMap { $0 >= 32 ? Unicode.Scalar($0) : nil }.map { String(Character($0)) } ?? ""
+                decoded.replaceCharacters(in: match.range, with: replacement)
+            }
+            result = decoded as String
+        }
+        return result.replacingOccurrences(of: "&amp;", with: "&")
+    }
+}
