@@ -75,6 +75,7 @@ final class StudyPlanStore: ObservableObject {
 
     private func save() {
         ThambiFiles.write(plans, to: Self.file)
+        StudyReminder.shared.reschedule()
     }
 
     func plan(for subject: String) -> SavedStudyPlan? { plans.first { $0.subject == subject } }

@@ -209,5 +209,51 @@ check(ics.components(separatedBy: "\r\n").allSatisfy { $0.utf8.count <= 75 }, "c
 check(ics.components(separatedBy: "BEGIN:VEVENT").count - 1 == basePlan.filter { !$0.tasks.isEmpty }.count + 1, "one event per day plus the exam")
 check(StudyPractice.ankiText(for: [StudyCard(front: "a\tb", back: "c\nd", subject: "My Sub")]).contains("c<br>d"), "anki export")
 
+// MARK: Weak topics, mistakes, suggestions
+let nowI = Date(timeIntervalSince1970: 1_800_000_000)
+func attempt(_ topic: String, _ verdict: StudyAttempt.Verdict, daysAgo: Double = 0, q: String = UUID().uuidString, sure: Bool = false) -> StudyAttempt {
+    StudyAttempt(at: nowI.addingTimeInterval(-daysAgo * 86_400), subject: "OS", topic: topic, question: q, expected: "e", studentAnswer: "s", verdict: verdict, wasSure: sure)
+}
+let mixed = [attempt("Paging", .wrong), attempt("Paging", .wrong), attempt("Paging", .partly), attempt("Threads", .correct), attempt("Threads", .wrong), attempt("Threads", .correct), attempt("Files", .wrong)]
+let weakest = StudyInsights.weakTopics(mixed, now: nowI)
+check(weakest.map(\.topic) == ["Paging", "Threads"], "weakest first, one answer is not enough")
+check(weakest[0].percentRight == 17 && weakest[1].percentRight == 67, "percent right")
+let oldMisses = StudyInsights.weakTopics([attempt("Old", .wrong, daysAgo: 90), attempt("Old", .wrong, daysAgo: 90), attempt("Old", .correct), attempt("Old", .correct)], now: nowI)
+check(oldMisses.first!.weakness < 0.35, "old misses fade")
+check(StudyInsights.weakTopics([], lapses: [("OS", "Cards", 3)], now: nowI).first?.topic == "Cards", "forgotten cards count")
+check(StudyInsights.weakTopics([attempt("A", .wrong, sure: true), attempt("A", .correct), attempt("B", .wrong), attempt("B", .correct)], now: nowI).first?.topic == "A", "sure but wrong ranks higher")
+check(StudyInsights.weakTopics(mixed, now: nowI, subject: "DBMS").isEmpty, "weak topics by subject")
+let book = [attempt("T", .wrong, daysAgo: 2, q: "Q1"), attempt("T", .correct, daysAgo: 1, q: "q1"), attempt("T", .wrong, daysAgo: 1, q: "Q2"), attempt("T", .wrong, daysAgo: 0, q: "Q2")]
+check(StudyInsights.mistakes(book).map(\.question) == ["Q2"], "answered right since is not a mistake, same question once")
+check(StudyInsights.topic(of: "what is paging", units: ["Unit 1 Files", "Unit 2 Paging"], fallback: "Book") == "Unit 2 Paging" && StudyInsights.topic(of: "what is x", units: ["Unit 1 Files"], fallback: "Book") == "Book", "topic by unit else material")
+check(StudyInsights.suggestions(dueCards: 0, weak: [], subjects: [], lastPractised: [:]) == [.addMaterials], "nothing yet")
+let sugg = StudyInsights.suggestions(dueCards: 3, weak: weakest, subjects: ["OS", "DBMS"], lastPractised: ["OS": nowI])
+check(sugg == [.review(count: 3), .weakTopic(subject: "OS", topic: "Paging"), .quiz(subject: "DBMS")], "suggestions in order")
+check(StudyInsights.suggestions(dueCards: 0, weak: [], subjects: ["OS", "DBMS"], lastPractised: ["OS": nowI]) == [.quiz(subject: "DBMS")], "quiz the subject left longest")
+check(StudyInsights.accuracy(mixed, days: 7, now: nowI) == (2, 7), "accuracy")
+
+// MARK: Teach-back
+let teach = TeachBack.parse("""
+RIGHT: You said a deadlock is a set of processes waiting on each other.
+- **MISSING:** Hold and wait, one of the four
+conditions.
+WRONG: none
+ASK: Why does ordering resources help? || It breaks circular wait.
+ASK: broken question
+ASK: What if one process releases? || The cycle breaks.
+ASK: third? || ignored
+""")
+check(teach?.gotRight.count == 1 && teach?.missing == ["Hold and wait, one of the four conditions."] && teach?.wrong.isEmpty == true, "teach-back points")
+check(teach?.followUps.map(\.answer) == ["It breaks circular wait.", "The cycle breaks."] && teach?.verdict == .partly, "teach-back follow-ups")
+check(TeachBack.parse("I think it is fine.") == nil, "unreadable teach-back")
+check(TeachBackReview(gotRight: ["a"]).verdict == .correct && TeachBackReview(wrong: ["a"]).verdict == .wrong, "teach-back verdict")
+check(TeachBack.prompt(topic: "t", explanation: String(repeating: "x", count: 9_000)).count < 4_200, "explanation capped")
+
+// MARK: Reminders
+let remindNow = cal.date(from: DateComponents(year: 2026, month: 11, day: 25, hour: 20))!
+let reminders = StudyReminderPlan.upcoming(dueDates: [remindNow, cal.date(byAdding: .day, value: 2, to: remindNow)!], planTasks: ["2026-11-27": 2], hour: 19, minute: 0, now: remindNow, calendar: cal)
+check(reminders.count == 6 && reminders[0].body == "1 card to review." && reminders[1].body == "1 card to review and 2 tasks on today's plan.", "reminders say what is due")
+check(StudyReminderPlan.upcoming(dueDates: [], planTasks: [:], hour: 19, minute: 0, now: remindNow, calendar: cal).isEmpty, "quiet when nothing is due")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

@@ -9,7 +9,9 @@ swiftc -o $OUT/drawing Tests/drawing/main.swift $src/ThambiDrawing.swift $src/Sp
 swiftc -o $OUT/core Tests/core/main.swift $src/ThambiMemory.swift $src/ThambiDictionary.swift $src/ComputerControl.swift \
   $src/NotesMarkdown.swift $src/SpeechAcronymSpeller.swift $src/SpeechSentenceSplitter.swift $src/ThambiSettings.swift \
   $src/ClickyModelRouter.swift $src/OpenDocumentReader.swift $src/StudyLibrary.swift $src/ThambiUsage.swift
-swiftc -o $OUT/study Tests/study/main.swift $src/StudyAnswerFormat.swift $src/StudyPractice.swift $src/StudyPlanner.swift $src/StudyLanguage.swift $src/StudySocial.swift $src/StudyLibrary.swift
+# The reminder rules sit in a file that also talks to the system; only the rules are tested.
+{ echo 'import Foundation'; sed -n '/^nonisolated enum StudyReminderPlan/,/^}/p' $src/StudyReminder.swift; } > $OUT/StudyReminderPlan.swift
+swiftc -o $OUT/study Tests/study/main.swift $src/StudyAnswerFormat.swift $src/StudyPractice.swift $src/StudyPlanner.swift $src/StudyLanguage.swift $src/StudySocial.swift $src/StudyLibrary.swift $src/StudyInsights.swift $OUT/StudyReminderPlan.swift
 result=0
 for suite in library drawing core study; do
   echo "== $suite"; $OUT/$suite || result=1

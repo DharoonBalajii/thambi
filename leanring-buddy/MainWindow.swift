@@ -62,10 +62,11 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         case "friends": return .friends
         case "admin": return .admin
         case "plan": return .plan
-        default: return .ask
+        case "ask": return .ask
+        default: return .today
         }
         #else
-        return .ask
+        return .today
         #endif
     }
 
@@ -85,9 +86,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 // MARK: - Root
 
 enum MainWindowPage: Hashable {
-    case ask, library, notes, practice, plan, friends, admin
+    case today, ask, library, notes, practice, plan, friends, admin
 
-    static let ordered: [MainWindowPage] = [.ask, .library, .notes, .practice, .plan, .friends, .admin]
+    static let ordered: [MainWindowPage] = [.today, .ask, .library, .notes, .practice, .plan, .friends, .admin]
 }
 
 struct MainWindowView: View {
@@ -95,11 +96,12 @@ struct MainWindowView: View {
     @ObservedObject var chat: StudyChatModel
     @ObservedObject private var practice = StudyPracticeStore.shared
     @ObservedObject private var planner = StudyPlanStore.shared
+    @ObservedObject private var insights = StudyInsightsStore.shared
     @ObservedObject private var social = StudySocialStore.shared
     @ObservedObject private var progress = StudyProgressStore.shared
     @ObservedObject private var focusTimer = StudyFocusTimer.shared
 
-    @State var page: MainWindowPage = .ask
+    @State var page: MainWindowPage = .today
     @State private var pendingAdd: [URL]?
     @State private var needsConsent = !ThambiPrivacy.hasAcceptedCurrentVersion
     @State private var legalDocument: ThambiPrivacy.Document?
@@ -111,6 +113,7 @@ struct MainWindowView: View {
             Rectangle().fill(DS.Colors.borderSubtle).frame(width: 1)
             Group {
                 switch page {
+                case .today: TodayPage(library: library, chat: chat, practice: practice, planner: planner, insights: insights, progress: progress, social: social, page: $page, onAdd: chooseFilesToAdd)
                 case .ask: AskPage(library: library, chat: chat, onAdd: chooseFilesToAdd)
                 case .library: LibraryPage(library: library, chat: chat, onAdd: chooseFilesToAdd)
                 case .notes: NotesPage(library: library, chat: chat)
@@ -215,6 +218,7 @@ private struct MainSidebar: View {
             .padding(.bottom, 18)
 
             VStack(spacing: 2) {
+                SidebarRow(title: "Today", systemImage: "sun.max", isSelected: page == .today) { page = .today }
                 SidebarRow(title: "Ask", systemImage: "text.bubble", isSelected: page == .ask) { page = .ask }
                 SidebarRow(title: "Library", systemImage: "books.vertical", count: library.materials.filter { $0.kind != .note }.count, isSelected: page == .library) { page = .library }
                 SidebarRow(title: "Notes", systemImage: "note.text", count: library.notes.count, isSelected: page == .notes) { page = .notes }
@@ -496,7 +500,11 @@ private struct AskPage: View {
                 .padding(.top, 8)
                 .frame(maxWidth: .infinity)
         }
-        .onAppear { isComposerFocused = true }
+        .onAppear {
+            isComposerFocused = true
+            if question.isEmpty, let suggested = chat.suggestedQuestion { question = suggested }
+            chat.suggestedQuestion = nil
+        }
     }
 
     private var subtitle: String {

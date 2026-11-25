@@ -42,6 +42,8 @@ final class StudyChatModel: ObservableObject {
     @Published private(set) var mode: StudyMode = ThambiSettings.studyMode
     /// Marks the next answers are written for. "for 5 marks" in a question wins over this.
     @Published var answerFormat: StudyAnswerFormat = .normal
+    /// Put in the question box when Ask opens (the guided start).
+    var suggestedQuestion: String?
     /// The language answers are written in, shared with quizzes and cards.
     @Published var answerLanguage: StudyLanguage = .current { didSet { StudyLanguage.current = answerLanguage } }
     /// Token counts of the last answer (counts only), for the log and cost checks.
@@ -89,6 +91,7 @@ final class StudyChatModel: ObservableObject {
         let answerID = answer.id
         isAnswering = true
         currentAnswerID = answerID
+        StudyGuide.didAsk = true
 
         // Earlier turns ride along (shortened) so follow-ups like "give an example" work.
         let history: [(userPlaceholder: String, assistantResponse: String)] = messages.dropLast(2).pairsForHistory()

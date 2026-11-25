@@ -13,6 +13,34 @@ import Foundation
 
 @MainActor
 enum MainWindowDebug {
+    /// Made-up study history for looking at pages. Only ever written to a test library.
+    private static func seed(_ library: StudyLibraryStore) async {
+        StudySample.add(to: library)
+        while library.importItems.contains(where: { $0.status == .reading }) { try? await Task.sleep(nanoseconds: 200_000_000) }
+        let practice = StudyPracticeStore.shared
+        practice.loadIfNeeded()
+        let material = library.materials.first
+        for number in 1...4 {
+            practice.addCard(StudyCard(front: "Sample card \(number): what is ageing?", back: "Raising a waiting process's priority.", subject: StudySample.subject, materialID: material?.id))
+        }
+        StudyPlanStore.shared.loadIfNeeded()
+        StudyPlanStore.shared.makePlan(subject: StudySample.subject, examDate: Date().addingTimeInterval(12 * 86_400),
+                                       units: ["Processes and threads", "CPU scheduling", "Deadlock"], paperMaterialIDs: [])
+        while StudyPlanStore.shared.isWorking { try? await Task.sleep(nanoseconds: 100_000_000) }
+        let insights = StudyInsightsStore.shared
+        for (question, verdict) in [("What four conditions cause deadlock?", StudyAttempt.Verdict.wrong), ("How is deadlock prevented?", .partly),
+                                    ("What does the CPU scheduling quantum decide?", .correct), ("Which CPU scheduling method starves long jobs?", .wrong),
+                                    ("What is a process control block in processes?", .correct)] {
+            insights.record(subject: StudySample.subject, question: question, expected: "The expected idea, in one sentence.", studentAnswer: "A short answer",
+                            verdict: verdict, materialTitle: material?.title, sourceLabel: "page 1", wasSure: verdict == .wrong)
+        }
+        if UserDefaults.standard.bool(forKey: "ThambiDebugTeachBack") {
+            insights.startTeachBack(topic: "Deadlock", subject: StudySample.subject)
+            insights.teachBack?.review = TeachBackReview(gotRight: ["A set of processes each waiting on another."], missing: ["Hold and wait, one of the four conditions."],
+                                                         wrong: ["Ordering resources breaks circular wait, not mutual exclusion."], followUps: [.init(question: "Why must all four hold?", answer: "Breaking one breaks the cycle.")])
+        }
+    }
+
     static func runIfAsked(_ controller: MainWindowController) {
         let defaults = UserDefaults.standard
         guard let outputDirectory = defaults.string(forKey: "ThambiDebugWindowOutput") else { return }
@@ -31,6 +59,7 @@ enum MainWindowDebug {
                     try? await Task.sleep(nanoseconds: 200_000_000)
                 }
             }
+            if defaults.bool(forKey: "ThambiDebugSeed"), defaults.string(forKey: "ThambiDebugLibraryDirectory") != nil { await seed(library) }
             if let kept = defaults.string(forKey: "ThambiDebugKeepInMemory") { library.setKeptInMemory(kept, true) }
             if let scope = defaults.string(forKey: "ThambiDebugScope") { chat.subjectScope = scope }
             if let rename = defaults.string(forKey: "ThambiDebugRenameNote")?.components(separatedBy: "|"), rename.count == 2,

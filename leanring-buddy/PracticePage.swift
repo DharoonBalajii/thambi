@@ -15,7 +15,9 @@ struct PracticePage: View {
     @ObservedObject var chat: StudyChatModel
     @ObservedObject var progress: StudyProgressStore
 
+    @ObservedObject private var insights = StudyInsightsStore.shared
     @State private var isReviewing = false
+    @State private var showsMistakes = false
     @State private var cardPendingRemoval: StudyCard?
 
     private var scope: String? { chat.subjectScope == StudyLibraryStore.notesSubject ? nil : chat.subjectScope }
@@ -25,9 +27,11 @@ struct PracticePage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: "Practice", subtitle: subtitle) {
-                if isReviewing || practice.quiz != nil {
+                if isReviewing || practice.quiz != nil || insights.teachBack != nil || showsMistakes {
                     WindowButton(title: "Done") {
                         isReviewing = false
+                        if practice.quiz == nil { showsMistakes = false }
+                        insights.endTeachBack()
                         practice.endQuiz()
                     }
                 }
@@ -36,11 +40,20 @@ struct PracticePage: View {
                 QuizView(practice: practice, library: library)
             } else if isReviewing {
                 ReviewView(practice: practice, subject: scope) { isReviewing = false }
+            } else if insights.teachBack != nil {
+                TeachBackView(insights: insights)
+            } else if showsMistakes {
+                MistakeNotebookView(insights: insights, practice: practice, subject: scope)
             } else {
                 overview
             }
         }
-        .onAppear { practice.loadIfNeeded() }
+        .onAppear {
+            practice.loadIfNeeded()
+            insights.loadIfNeeded()
+            openReviewIfAsked()
+        }
+        .onChange(of: practice.wantsReview) { openReviewIfAsked() }
         .confirmationDialog("Delete this flashcard?", isPresented: Binding(get: { cardPendingRemoval != nil }, set: { if !$0 { cardPendingRemoval = nil } }), titleVisibility: .visible) {
             Button("Delete card", role: .destructive) {
                 if let card = cardPendingRemoval { practice.delete(card.id) }
@@ -48,6 +61,12 @@ struct PracticePage: View {
             }
             Button("Cancel", role: .cancel) { cardPendingRemoval = nil }
         }
+    }
+
+    private func openReviewIfAsked() {
+        guard practice.wantsReview else { return }
+        practice.wantsReview = false
+        isReviewing = true
     }
 
     private var subtitle: String {
@@ -71,6 +90,14 @@ struct PracticePage: View {
                                detail: "Thambi reads \(scopeName) and writes cards for the ideas worth remembering. About ₹0.05.", buttonTitle: "Make cards",
                                isPrimary: false, isEnabled: !practice.isWorking && !library.materials.isEmpty) { practice.makeCards(subject: scope) }
                 }
+                HStack(alignment: .top, spacing: 12) {
+                    ActionCard(icon: "person.wave.2", title: "Explain it back",
+                               detail: "Teach a topic in your own words. Thambi shows what you left out and asks two questions. About ₹0.03.", buttonTitle: "Start explaining",
+                               isPrimary: false, isEnabled: true) { insights.startTeachBack(topic: "", subject: scope) }
+                    ActionCard(icon: "text.badge.xmark", title: mistakeCount == 0 ? "Mistake notebook" : "\(mistakeCount) \(mistakeCount == 1 ? "mistake" : "mistakes") to put right",
+                               detail: "Every question you missed, with the correct idea. Retrying is free.", buttonTitle: "Open notebook",
+                               isPrimary: false, isEnabled: true) { showsMistakes = true }
+                }
                 if practice.isWorking {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
@@ -83,6 +110,12 @@ struct PracticePage: View {
                 } else if library.materials.isEmpty {
                     Text("Add notes or a textbook in Library first; quizzes and cards are made from them.")
                         .font(DS.font(13)).foregroundColor(DS.Colors.textTertiary)
+                }
+
+                let weak = insights.weakTopics(subject: scope, cards: practice.cards)
+                if !weak.isEmpty {
+                    WeakTopicList(topics: weak) { insights.startTeachBack(topic: $0.topic, subject: $0.subject) }
+                        .padding(.top, 6)
                 }
 
                 let cards = practice.cards(subject: scope)
@@ -125,6 +158,8 @@ struct PracticePage: View {
             .padding(.bottom, 22)
         }
     }
+
+    private var mistakeCount: Int { insights.mistakes(subject: scope).count }
 
     private func dueLabel(_ card: StudyCard) -> String {
         if card.due <= Date() { return "due now" }
@@ -265,6 +300,7 @@ private struct ReviewView: View {
 
 private struct QuizView: View {
     @ObservedObject var practice: StudyPracticeStore
+    @ObservedObject private var insights = StudyInsightsStore.shared
     @ObservedObject var library: StudyLibraryStore
 
     @State private var answer = ""
@@ -331,8 +367,14 @@ private struct QuizView: View {
                         }
                         .keyboardShortcut(.return, modifiers: [.command])
                         .help("Thambi checks it, about ₹0.01. Command-Return.")
-                        WindowButton(title: "Show the answer, I'll mark it") { showsExpected = true }
-                            .help("Free")
+                        WindowButton(title: "Show the answer, I'll mark it") {
+                            practice.setAnswer(answer, for: question.id)
+                            showsExpected = true
+                        }
+                        .help("Free")
+                        Toggle("I'm sure", isOn: Binding(get: { quiz.sure.contains(question.id) }, set: { practice.setSure($0, for: question.id) }))
+                            .toggleStyle(.checkbox).font(DS.font(12)).tint(DS.Colors.accent)
+                            .help("Tick before checking. Being sure and wrong is the gap worth finding.")
                     }
                     if let error = practice.errorText {
                         Text(error).font(DS.font(13)).foregroundColor(DS.Colors.destructiveText)
@@ -418,8 +460,9 @@ private struct QuizView: View {
                 .foregroundColor(DS.Colors.textTertiary)
             HStack(spacing: 8) {
                 WindowButton(title: "Another quiz", prominence: .primary) {
+                    let mistakes = quiz.mistakes.isEmpty ? [] : insights.mistakes(subject: nil)
                     practice.endQuiz()
-                    practice.startQuiz(subject: quiz.sources.first?.subject)
+                    if mistakes.isEmpty { practice.startQuiz(subject: quiz.sources.first?.subject) } else { practice.startMistakeQuiz(Array(mistakes.prefix(10))) }
                 }
                 WindowButton(title: "Done") { practice.endQuiz() }
             }

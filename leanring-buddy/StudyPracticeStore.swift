@@ -57,6 +57,10 @@ final class StudyPracticeStore: ObservableObject {
         var results: [UUID: QuizResult] = [:]
         var currentIndex = 0
         var costRupees: Double = 0
+        /// Questions the student said they were sure of before checking.
+        var sure: Set<UUID> = []
+        /// Retrying mistakes: the notebook entry each question came from, and its subject.
+        var mistakes: [UUID: StudyAttempt] = [:]
 
         var isFinished: Bool { currentIndex >= questions.count }
         var score: (right: Int, half: Int, total: Int) {
@@ -72,6 +76,8 @@ final class StudyPracticeStore: ObservableObject {
     @Published private(set) var isWorking = false
     @Published private(set) var workStatus = ""
     @Published var errorText: String?
+    /// Set by Today: Practice opens straight into the review.
+    @Published var wantsReview = false
     /// Quiz questions answered and cards reviewed, for the study streak.
     @Published private(set) var reviewedToday = 0
 
@@ -97,11 +103,8 @@ final class StudyPracticeStore: ObservableObject {
     }
 
     private func save() {
-        let snapshot = cards
-        Task.detached(priority: .utility) {
-            try? FileManager.default.createDirectory(at: Self.cardsFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: Self.cardsFile, options: .atomic) }
-        }
+        ThambiFiles.write(cards, to: Self.cardsFile)
+        StudyReminder.shared.reschedule()
     }
 
     // MARK: Cards
@@ -184,6 +187,23 @@ final class StudyPracticeStore: ObservableObject {
         }
     }
 
+    /// Missed questions again, marked by the student. Free.
+    func startMistakeQuiz(_ mistakes: [StudyAttempt]) {
+        guard !mistakes.isEmpty else { return }
+        var session = QuizSession(title: "Your mistakes", questions: [], sources: [])
+        for mistake in mistakes {
+            let question = StudyQuizQuestion(question: mistake.question, answer: mistake.expected, sourceNumber: nil)
+            session.questions.append(question)
+            session.mistakes[question.id] = mistake
+        }
+        errorText = nil
+        quiz = session
+    }
+
+    func setSure(_ isSure: Bool, for questionID: UUID) {
+        if isSure { quiz?.sure.insert(questionID) } else { quiz?.sure.remove(questionID) }
+    }
+
     func setAnswer(_ text: String, for questionID: UUID) {
         quiz?.answers[questionID] = text
     }
@@ -228,14 +248,22 @@ final class StudyPracticeStore: ObservableObject {
     private func record(_ verdict: StudyAnswerVerdict, feedback: String, for question: StudyQuizQuestion, markedByStudent: Bool) {
         guard let session = quiz else { return }
         var added = false
+        let source = session.source(for: question)
+        let mistake = session.mistakes[question.id]
+        let subject = mistake?.subject ?? source?.subject ?? session.title
         if verdict != .correct {
-            let source = session.source(for: question)
             let before = cards.count
-            addCard(StudyCard(front: question.question, back: question.answer, subject: source?.subject ?? session.title,
-                              materialID: source?.materialID, sourceLabel: source?.placeLabel, page: source?.page, origin: .quiz))
+            addCard(StudyCard(front: question.question, back: question.answer, subject: subject,
+                              materialID: source?.materialID, sourceLabel: source?.placeLabel ?? mistake?.sourceLabel, page: source?.page, origin: .quiz))
             added = cards.count > before
         }
         quiz?.results[question.id] = QuizResult(verdict: verdict, feedback: feedback, addedCard: added, markedByStudent: markedByStudent)
+        StudyInsightsStore.shared.record(
+            subject: subject, question: question.question, expected: question.answer, studentAnswer: session.answers[question.id] ?? "",
+            verdict: StudyAttempt.Verdict(rawValue: verdict.rawValue) ?? .wrong, materialTitle: mistake?.topic ?? source?.materialTitle,
+            sourceLabel: source?.placeLabel ?? mistake?.sourceLabel, wasSure: session.sure.contains(question.id))
+        if verdict == .correct, let mistake { StudyInsightsStore.shared.resolve(mistake.id) }
+        StudyGuide.didQuiz = true
         StudyProgressStore.shared.recordReview()
     }
 
