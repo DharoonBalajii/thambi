@@ -136,9 +136,8 @@ public class StudyLibraryStoreTests
         Assert.Equal(["DBMS"], store.Subjects); // the folder name became the subject
 
         var reopened = Open(folder);
-        // (Whether a match counts as "relevant" is the core rule, tested in Thambi.Core.Tests; with
-        // three passages BM25's word weights are too low to pass it, exactly as on the Mac.)
-        var (sources, _) = await reopened.FindSourcesAsync("what is third normal form", null, 4, CancellationToken.None);
+        var (sources, isRelevant) = await reopened.FindSourcesAsync("what is third normal form", null, 4, CancellationToken.None);
+        Assert.True(isRelevant); // a student's first files count, however few passages there are
         Assert.Equal("unit3", sources[0].MaterialTitle);
         Assert.Equal(2, sources[0].Page);
         var (none, _) = await reopened.FindSourcesAsync("primary key", "Physics", 4, CancellationToken.None);

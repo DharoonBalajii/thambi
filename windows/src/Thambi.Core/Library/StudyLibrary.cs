@@ -251,13 +251,13 @@ public static class StudyLibrary
 
     public sealed record Match(int PassageIndex, double Score, double WordScore, double MeaningScore);
 
-    /// <summary>BM25: the standard keyword score. Rare words in the question count more than common ones.</summary>
-    public static Dictionary<int, double> WordScores(string question, SearchIndex index, Func<int, bool> allowed)
+    /// <summary>BM25: the standard keyword score. Rare words in the question count more than common ones. <paramref name="minimumPassages"/> scores a small library as if it were that big.</summary>
+    public static Dictionary<int, double> WordScores(string question, SearchIndex index, Func<int, bool> allowed, int minimumPassages = 0)
     {
         var questionWords = SearchWords(question).ToHashSet();
         var scores = new Dictionary<int, double>();
         if (questionWords.Count == 0) return scores;
-        double passageCount = index.Passages.Count;
+        double passageCount = Math.Max(index.Passages.Count, minimumPassages);
         const double k1 = 1.4, b = 0.75;
         foreach (var word in questionWords)
         {
@@ -299,6 +299,10 @@ public static class StudyLibrary
         bool Allowed(int i) => allowedMaterials is null || allowedMaterials.Contains(index.Passages[i].MaterialId);
         var wordScores = WordScores(question, index, Allowed);
         var bestWordScore = wordScores.Count == 0 ? 0 : wordScores.Values.Max();
+        // A word is never rare in a library of one file. How well a passage matches (not which comes first)
+        // is judged as in a bigger library, so a student's first file can be found relevant.
+        const int smallLibrary = 20;
+        var matchScores = index.Passages.Count >= smallLibrary ? wordScores : WordScores(question, index, Allowed, smallLibrary);
 
         var matches = new List<Match>();
         for (var i = 0; i < index.Passages.Count; i++)
@@ -314,7 +318,7 @@ public static class StudyLibrary
                 ? normalizedWords
                 : 0.55 * normalizedWords + 0.45 * stretchedMeaning;
             if (combined <= 0.05) continue;
-            matches.Add(new Match(i, combined, wordScore, meaningScore));
+            matches.Add(new Match(i, combined, matchScores.GetValueOrDefault(i), meaningScore));
         }
         matches.Sort((x, y) => y.Score.CompareTo(x.Score));
 

@@ -309,12 +309,11 @@ nonisolated enum StudyLibrary {
     }
 
     /// BM25: the standard keyword score. Rare words in the question count more than common ones.
-    static func wordScores(for question: String, in index: SearchIndex, allowed: (Int) -> Bool) -> [Int: Double] {
+    /// `minimumPassages` scores a small library as if it were that big.
+    static func wordScores(for question: String, in index: SearchIndex, minimumPassages: Int = 0, allowed: (Int) -> Bool) -> [Int: Double] {
         let questionWords = Set(searchWords(in: question))
         guard !questionWords.isEmpty else { return [:] }
-        // A word is never rare in a library of one file, so a small library is scored as if it were bigger:
-        // otherwise a student's first file could not be found relevant to anything.
-        let passageCount = Double(max(index.passages.count, 20))
+        let passageCount = Double(max(index.passages.count, minimumPassages))
         let k1 = 1.4, b = 0.75
         var scores: [Int: Double] = [:]
         for word in questionWords {
@@ -354,8 +353,12 @@ nonisolated enum StudyLibrary {
             guard let allowedMaterials else { return true }
             return allowedMaterials.contains(index.passages[passageIndex].materialID)
         }
-        let wordScores = wordScores(for: question, in: index, allowed: allowed)
+        let wordScores = Self.wordScores(for: question, in: index, allowed: allowed)
         let bestWordScore = wordScores.values.max() ?? 0
+        // A word is never rare in a library of one file. How well a passage matches (not which comes first)
+        // is judged as in a bigger library, so a student's first file can be found relevant.
+        let smallLibrary = 20
+        let matchScores = index.passages.count >= smallLibrary ? wordScores : Self.wordScores(for: question, in: index, minimumPassages: smallLibrary, allowed: allowed)
 
         var matches: [Match] = []
         for passageIndex in index.passages.indices where allowed(passageIndex) {
@@ -369,7 +372,7 @@ nonisolated enum StudyLibrary {
                 ? normalizedWords
                 : 0.55 * normalizedWords + 0.45 * stretchedMeaning
             guard combined > 0.05 else { continue }
-            matches.append(Match(passageIndex: passageIndex, score: combined, wordScore: wordScore, meaningScore: meaningScore))
+            matches.append(Match(passageIndex: passageIndex, score: combined, wordScore: matchScores[passageIndex] ?? 0, meaningScore: meaningScore))
         }
         matches.sort { $0.score > $1.score }
 
