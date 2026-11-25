@@ -335,5 +335,19 @@ check(StudyConversationRules.overflow((0..<305).map { convo("q\($0)", daysAgo: $
 check(StudyPalette.snippet("deadlock", in: "Some long words come before this. A deadlock is a set of processes.").hasPrefix("…before this. A deadlock is") || StudyPalette.snippet("deadlock", in: "Some long words come before this. A deadlock is a set of processes.").contains("A deadlock is a set"), "snippet around the match")
 check(StudyPalette.snippet("zzz", in: "Short text") == "Short text", "snippet without a match")
 
+// MARK: Answers on this Mac
+check(AnswerEngine.automatic.place(isOnline: true, hasLocalModel: true) == .cloud && AnswerEngine.automatic.place(isOnline: false, hasLocalModel: true) == .thisMac && AnswerEngine.automatic.place(isOnline: false, hasLocalModel: false) == nil, "automatic")
+check(AnswerEngine.cloud.place(isOnline: false, hasLocalModel: true) == nil && AnswerEngine.onThisMac.place(isOnline: true, hasLocalModel: true) == .thisMac, "never the other place when one was chosen")
+let installed = [("nomic-embed-text:latest", 270_000_000), ("llama3.2:latest", 2_000_000_000), ("qwen2.5-coder:7b", 4_700_000_000), ("llama3:70b", 40_000_000_000)]
+check(LocalAnswerRules.bestModel(installed, chosen: nil, memoryBytes: 16_000_000_000) == "llama3.2:latest", "a general model that fits")
+check(LocalAnswerRules.bestModel(installed, chosen: "qwen2.5-coder:7b", memoryBytes: 16_000_000_000) == "qwen2.5-coder:7b" && LocalAnswerRules.bestModel([("nomic-embed-text", 1)], chosen: nil, memoryBytes: 16_000_000_000) == nil, "chosen model, embeddings can't answer")
+check(LocalAnswerRules.bestModel([("llama3.2:latest", 2_000_000_000), ("someone/model:9b", 6_000_000_000)], chosen: nil, memoryBytes: 16_000_000_000) == "llama3.2:latest", "ollama's own library first")
+check(LocalAnswerRules.models(fromTags: Data(#"{"models":[{"name":"llama3.2:latest","size":2019393189}]}"#.utf8)).first?.name == "llama3.2:latest" && LocalAnswerRules.models(fromTags: Data("x".utf8)).isEmpty, "ollama tags")
+check(LocalAnswerRules.chunk(fromLine: #"{"message":{"role":"assistant","content":"Hi"},"done":false}"#)?.text == "Hi" && LocalAnswerRules.chunk(fromLine: #"{"error":"no model"}"#)?.error == "no model" && LocalAnswerRules.chunk(fromLine: "junk") == nil, "ollama chunks")
+check(LocalAnswerRules.withoutThinking("<think>hmm</think>Answer") == "Answer" && LocalAnswerRules.withoutThinking("<think>still") == "", "thinking hidden")
+let longSources = (1...6).map { StudySource(number: $0, materialID: UUID(), materialTitle: "B", subject: "S", page: 1, text: String(repeating: "x", count: 2_000), score: 1) }
+let fitted = LocalAnswerRules.fitting(longSources, characters: 4_200)
+check(fitted.count == 3 && fitted.reduce(0) { $0 + $1.text.count } <= 4_200, "passages fit a small model")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

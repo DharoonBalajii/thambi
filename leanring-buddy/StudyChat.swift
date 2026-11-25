@@ -30,6 +30,8 @@ nonisolated struct StudyChatMessage: Identifiable, Equatable, Sendable {
     var format: StudyAnswerFormat = .normal
     /// What this answer cost, from its token counts.
     var costRupees: Double?
+    /// The model on this Mac that wrote it; nil when it came from the cloud.
+    var localModel: String?
 }
 
 @MainActor
@@ -110,7 +112,8 @@ final class StudyChatModel: ObservableObject {
             // English notes can't be searched with Tamil or Hindi words, so those become English
             // search words first (one tiny call, well under a paisa). If that fails, search as typed.
             var searchText = question
-            if StudyLanguage.isMostlyIndianScript(question), !library.materials.isEmpty,
+            let place = AnswerEngine.current.place(isOnline: ThambiNetwork.shared.isOnline, hasLocalModel: true)
+            if place == .cloud, StudyLanguage.isMostlyIndianScript(question), !library.materials.isEmpty,
                let translated = try? await StudyAI.complete(system: StudyLanguage.searchTranslationPrompt, document: nil, prompt: question, maximumOutputTokens: 60),
                !translated.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 searchText = question + " " + translated.text
@@ -119,6 +122,14 @@ final class StudyChatModel: ObservableObject {
             let found = await library.sources(for: searchText, subject: scope)
             self.update(answerID) { $0.sources = found.sources }
 
+            guard let place else {
+                self.update(answerID) { $0.isStreaming = false; $0.errorText = "You're offline, and answers are set to the cloud only." }
+                return
+            }
+            if place == .thisMac {
+                await self.answerOnThisMac(answerID, question: question, format: format, mode: modeForThisQuestion, found: found.sources, history: history)
+                return
+            }
             let modelDecision = ClickyModelRouter.chooseModel(forTranscript: question, selectedMode: UserDefaults.standard.string(forKey: "selectedModelMode") ?? ClickyModelRouter.autoModeIdentifier)
             claudeAPI.model = modelDecision.modelID
             let writeRule = modeForThisQuestion.mayWrite
@@ -168,6 +179,12 @@ final class StudyChatModel: ObservableObject {
                 update(answerID) { $0.isStreaming = false }
             } catch {
                 let isCancelled = (error as NSError).code == NSURLErrorCancelled
+                // The cloud can't be reached: this Mac answers instead, when it can.
+                if !isCancelled, AnswerEngine.current == .automatic, (error as NSError).domain == NSURLErrorDomain || (error as NSError).code == 401,
+                   messages.first(where: { $0.id == answerID })?.text.isEmpty == true, await LocalAnswers.shared.refresh() != nil {
+                    await answerOnThisMac(answerID, question: question, format: format, mode: modeForThisQuestion, found: found.sources, history: history)
+                    return
+                }
                 print("📚 Ask failed: \((error as NSError).code)")
                 update(answerID) {
                     $0.isStreaming = false
@@ -177,6 +194,48 @@ final class StudyChatModel: ObservableObject {
                             : "Couldn't reach the AI service. Check your internet and try again."
                     }
                 }
+            }
+        }
+    }
+
+    /// The same question answered by a model on this Mac: free, private and slower, with fewer
+    /// passages because a small model holds less.
+    private func answerOnThisMac(_ answerID: UUID, question: String, format: StudyAnswerFormat, mode: StudyMode, found: [StudySource],
+                                 history: [(userPlaceholder: String, assistantResponse: String)]) async {
+        let local = LocalAnswers.shared
+        guard let model = await local.refresh() else {
+            update(answerID) {
+                $0.isStreaming = false
+                $0.errorText = (ThambiNetwork.shared.isOnline ? "" : "You're offline. ") + (LocalAnswers.LocalError.none.errorDescription ?? "")
+            }
+            return
+        }
+        let sources = LocalAnswerRules.fitting(found, characters: local.sourceCharacters)
+        update(answerID) { $0.sources = sources; $0.localModel = model.name }
+        let section = library.materials.isEmpty && !mode.usesOnlyMaterials ? nil : StudyLibrary.promptSection(sources: sources, mode: mode, isSpoken: false)
+        let writeRule = mode.mayWrite ? "" : "\nExplain and guide. Do not write essays, full assignment answers or code to submit."
+        do {
+            let text = try await local.answer(
+                system: LocalAnswerRules.systemPrompt + StudyLanguage.current.instruction(answeringStudent: true) + writeRule, history: history, document: section,
+                prompt: "Question: \(question)" + (format.instruction.map { "\n(\($0))" } ?? ""), maximumOutputTokens: format.maximumOutputTokens
+            ) { [weak self] partial in self?.update(answerID) { $0.text = partial } }
+            guard !Task.isCancelled else { return }
+            let cleaned = StudyLibrary.withoutUnknownCitations(text, sourceCount: sources.count)
+            update(answerID) {
+                $0.text = cleaned
+                $0.citedNumbers = StudyLibrary.citedSourceNumbers(in: cleaned, sourceCount: sources.count)
+                $0.isStreaming = false
+                if cleaned.isEmpty { $0.errorText = "The model on this Mac gave no answer. Try asking it differently." }
+            }
+            print("📚 Ask: answered on this Mac")
+            if mode.mayWrite, NotesMarkdown.userAskedToWrite(question) { saveAsNote(answerID) }
+        } catch is CancellationError {
+            update(answerID) { $0.isStreaming = false }
+        } catch {
+            let isCancelled = (error as NSError).code == NSURLErrorCancelled
+            update(answerID) {
+                $0.isStreaming = false
+                if !isCancelled { $0.errorText = error.localizedDescription }
             }
         }
     }
@@ -206,7 +265,7 @@ final class StudyChatModel: ObservableObject {
             id: conversationID, subject: kept.last(where: { $0.role == .student })?.subjectScope, createdAt: conversationStartedAt, updatedAt: Date(),
             messages: kept.map {
                 SavedConversation.Message(isStudent: $0.role == .student, text: $0.text, sources: $0.sources, citedNumbers: $0.citedNumbers,
-                                          subject: $0.subjectScope, format: $0.format, costRupees: $0.costRupees, savedNotePath: $0.savedNotePath)
+                                          subject: $0.subjectScope, format: $0.format, costRupees: $0.costRupees, savedNotePath: $0.savedNotePath, localModel: $0.localModel)
             }))
     }
 
@@ -220,7 +279,7 @@ final class StudyChatModel: ObservableObject {
         messages = conversation.messages.map { message in
             StudyChatMessage(role: message.isStudent ? .student : .thambi, text: message.text, sources: message.sources, citedNumbers: message.citedNumbers,
                              savedNotePath: message.savedNotePath.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil },
-                             subjectScope: message.subject, format: message.format ?? .normal, costRupees: message.costRupees)
+                             subjectScope: message.subject, format: message.format ?? .normal, costRupees: message.costRupees, localModel: message.localModel)
         }
     }
 

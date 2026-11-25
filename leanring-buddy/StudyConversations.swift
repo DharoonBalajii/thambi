@@ -19,6 +19,7 @@ nonisolated struct SavedConversation: Codable, Identifiable, Equatable, Sendable
         var format: StudyAnswerFormat?
         var costRupees: Double?
         var savedNotePath: String?
+        var localModel: String?
     }
 
     var id = UUID()

@@ -20,7 +20,19 @@ enum StudyAI {
     private static let api = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ClickyModelRouter.haikuModelID, purpose: .practice)
 
     static func complete(system: String, document: String?, prompt: String, images: [(data: Data, label: String)] = [], maximumOutputTokens: Int = 1_200,
-                         onText: @MainActor @Sendable (String) -> Void = { _ in }) async throws -> (text: String, rupees: Double) {
+                         onText: @escaping @MainActor @Sendable (String) -> Void = { _ in }) async throws -> (text: String, rupees: Double) {
+        // Quizzes and checks follow the same choice as answers. A picture needs the cloud.
+        switch AnswerEngine.current.place(isOnline: ThambiNetwork.shared.isOnline, hasLocalModel: true) {
+        case .thisMac where images.isEmpty:
+            let reply = try await LocalAnswers.shared.answer(system: system, document: document.map { String($0.prefix(LocalAnswers.shared.sourceCharacters)) },
+                                                             prompt: prompt, maximumOutputTokens: maximumOutputTokens, onText: onText)
+            return (reply, 0)
+        case .thisMac:
+            throw LocalAnswers.LocalError.failed("Reading pictures needs the cloud. Change where answers come from on the Ask page.")
+        case nil:
+            throw LocalAnswers.LocalError.failed("You're offline, and answers are set to the cloud only.")
+        case .cloud: break
+        }
         api.model = ClickyModelRouter.haikuModelID
         let (text, _) = try await api.analyzeImageStreaming(
             images: images, systemPrompt: system, documentText: document, cachesDocumentText: false,
@@ -31,7 +43,8 @@ enum StudyAI {
     }
 
     static func friendlyError(_ error: Error) -> String {
-        (error as NSError).code == 401
+        if let local = error as? LocalAnswers.LocalError { return local.localizedDescription }
+        return (error as NSError).code == 401
             ? "No AI key is set up yet. Add your OpenRouter key from the menu bar panel."
             : "Couldn't reach the AI service. Check your internet and try again."
     }

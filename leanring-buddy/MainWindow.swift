@@ -562,6 +562,8 @@ private struct AskPage: View {
     let onAdd: () -> Void
 
     @ObservedObject private var conversations = StudyConversationStore.shared
+    @ObservedObject private var localAnswers = LocalAnswers.shared
+    @ObservedObject private var network = ThambiNetwork.shared
     @State private var showsHistory = false
     @State private var question = ""
     @FocusState private var isComposerFocused: Bool
@@ -615,6 +617,7 @@ private struct AskPage: View {
         .onAppear {
             isComposerFocused = true
             conversations.loadIfNeeded()
+            Task { await localAnswers.refresh() }
             if question.isEmpty, let suggested = chat.suggestedQuestion { question = suggested }
             chat.suggestedQuestion = nil
         }
@@ -721,6 +724,24 @@ private struct AskPage: View {
                 .fixedSize()
                 .help("The language of answers, quizzes and cards. Technical terms stay in English.")
                 .accessibilityLabel("Answer language: \(chat.answerLanguage.title)")
+                Menu {
+                    ForEach(AnswerEngine.allCases, id: \.self) { engine in
+                        Button(engine.title) { localAnswers.engine = engine }
+                    }
+                    Divider()
+                    Text(localAnswers.model.map { "On this Mac: \($0.name)" } ?? "No model on this Mac. \(localAnswers.appleStatus).")
+                    if localAnswers.ollamaModels.count > 1 {
+                        Menu("Ollama model") { ForEach(localAnswers.ollamaModels, id: \.self) { name in Button(name) { localAnswers.choose(name) } } }
+                    }
+                } label: {
+                    Text(localAnswers.engine == .onThisMac ? "On this Mac" : (network.isOnline ? "Cloud" : "Offline"))
+                        .font(DS.font(12, .medium))
+                        .foregroundColor(localAnswers.engine == .onThisMac || !network.isOnline ? DS.Colors.accentText : DS.Colors.textSecondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Where answers are made. On this Mac is free, works offline and sends nothing, but answers are simpler.")
+                .accessibilityLabel("Where answers are made: \(localAnswers.engine.title)")
                 Text(modeLine)
                     .font(DS.font(12))
                     .foregroundColor(DS.Colors.textTertiary)
@@ -846,7 +867,9 @@ private struct ChatMessageView: View {
                     .help("Write this answer again\(chat.answerFormat == .normal ? "" : " for \(chat.answerFormat.title)")")
             }
             Spacer()
-            if let cost = message.costRupees {
+            if let localModel = message.localModel {
+                Text("On this Mac, free").font(DS.font(11)).foregroundColor(DS.Colors.textTertiary).help("Written by \(localModel)")
+            } else if let cost = message.costRupees {
                 Text(StudyCost.label(rupees: cost))
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundColor(DS.Colors.textTertiary)
