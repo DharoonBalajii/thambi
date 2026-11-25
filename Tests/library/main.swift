@@ -35,6 +35,9 @@ check(m3.isEmpty, "subject filter excludes other subjects")
 check(StudyLibrary.search("weather in chennai today", questionMeaning: [], in: index).isEmpty, "unrelated question finds nothing")
 check(!StudyLibrary.matchesAreRelevant([]), "no matches not relevant")
 check(StudyLibrary.matchesAreRelevant(m2), "clear match relevant")
+let onePassage = StudyLibrary.SearchIndex(passages: [StudyPassage(materialID: dbms, page: 1, text: "Osmosis is the movement of water across a membrane.")])
+check(StudyLibrary.matchesAreRelevant(StudyLibrary.search("what is osmosis", questionMeaning: [], in: onePassage)), "a student's first file can be relevant")
+check(!StudyLibrary.matchesAreRelevant(StudyLibrary.search("what is recursion", questionMeaning: [], in: onePassage)), "and is not relevant to everything")
 // meaning only
 let vectorPassages = [StudyPassage(materialID: dbms, page: 1, text: "photosynthesis converts light", meaning: [1, 0, 0]),
                       StudyPassage(materialID: dbms, page: 2, text: "mitochondria", meaning: [0, 1, 0])]

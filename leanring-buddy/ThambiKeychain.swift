@@ -31,6 +31,7 @@ enum ThambiKeychain {
     /// the real keys belong to the installed app, and macOS would ask for a password each time.
     private static let isOffLimits: Bool = {
         #if DEBUG
+        if ThambiTestRun.isActive { return true }
         return CommandLine.arguments.contains { $0.hasPrefix("-ThambiDebug") } && !CommandLine.arguments.contains("-ThambiDebugUseKeys")
         #else
         return false

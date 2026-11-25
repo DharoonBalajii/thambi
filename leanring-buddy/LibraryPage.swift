@@ -306,10 +306,12 @@ struct MaterialRow: View {
             Text("\(material.pageCount)")
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundColor(DS.Colors.textSecondary)
+                .accessibilityLabel("\(material.pageCount) \(material.pageCount == 1 ? "page" : "pages")")
                 .frame(width: 56, alignment: .trailing)
             Text("\(material.passageCount)")
                 .font(.system(size: 12, design: .monospaced))
                 .foregroundColor(DS.Colors.textSecondary)
+                .accessibilityLabel("\(material.passageCount) \(material.passageCount == 1 ? "passage" : "passages")")
                 .frame(width: 70, alignment: .trailing)
             Text(material.addedAt.formatted(.dateTime.day().month(.abbreviated)))
                 .font(DS.font(12))
@@ -336,6 +338,9 @@ struct MaterialRow: View {
         .onHover { isHovered = $0 }
         .onTapGesture(count: 2) { library.openOriginal(material) }
         .contextMenu { rowMenu }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(material.title)
+        .accessibilityAction(named: "Open") { library.openOriginal(material) }
     }
 
     @ViewBuilder

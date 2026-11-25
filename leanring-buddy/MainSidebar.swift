@@ -167,7 +167,11 @@ struct SidebarRow: View {
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .pointerCursor()
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isScope ? "Subject, \(title)" : title)
+        .accessibilityValue((count ?? 0) > 0 ? "\(count ?? 0)" : "")
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(.default, action)
     }
 }
 

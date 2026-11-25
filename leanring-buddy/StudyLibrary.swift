@@ -312,7 +312,9 @@ nonisolated enum StudyLibrary {
     static func wordScores(for question: String, in index: SearchIndex, allowed: (Int) -> Bool) -> [Int: Double] {
         let questionWords = Set(searchWords(in: question))
         guard !questionWords.isEmpty else { return [:] }
-        let passageCount = Double(index.passages.count)
+        // A word is never rare in a library of one file, so a small library is scored as if it were bigger:
+        // otherwise a student's first file could not be found relevant to anything.
+        let passageCount = Double(max(index.passages.count, 20))
         let k1 = 1.4, b = 0.75
         var scores: [Int: Double] = [:]
         for word in questionWords {

@@ -1,0 +1,84 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Only reads the code. No secrets: nothing here talks to a paid service.
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac app
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Rules
+        run: scripts/run-tests.sh
+      - name: App tests
+        run: >
+          xcodebuild test -project leanring-buddy.xcodeproj -scheme leanring-buddy
+          -destination 'platform=macOS' -derivedDataPath build/tests CODE_SIGNING_ALLOWED=NO
+      - name: Release build
+        run: >
+          xcodebuild build -project leanring-buddy.xcodeproj -scheme leanring-buddy -configuration Release
+          -destination 'platform=macOS' -derivedDataPath build/release CODE_SIGNING_ALLOWED=NO
+      - name: Test hooks stay out of the release build
+        run: |
+          binary=build/release/Build/Products/Release/Thambi.app/Contents/MacOS/Thambi
+          test -f "$binary"
+          if strings "$binary" | grep -q ThambiDebug; then echo "Test hooks are in the release build"; exit 1; fi
+
+  windows-rules:
+    name: Windows rules and services
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: windows/global.json
+      - run: windows/scripts/test.sh
+
+  windows-app:
+    name: Windows app builds
+    runs-on: windows-latest
+    timeout-minutes: 40
+    # The WinUI app has never been compiled on a Windows PC by its author, so a failure here is
+    # information, not a block. Remove this once it has been green.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: windows/global.json
+      - run: dotnet build src/Thambi.App/Thambi.App.csproj -c Debug -p:Platform=x64
+        working-directory: windows
+
+  secrets:
+    name: No keys in the code
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Look for key shapes
+        run: |
+          if git grep -nIE 'sk-or-v1-[0-9a-f]{20}|sk-ant-[A-Za-z0-9_-]{20}|ntn_[A-Za-z0-9]{20}|secret_[A-Za-z0-9]{30}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY' -- . ; then
+            echo "Something that looks like a key is in the code"; exit 1
+          fi

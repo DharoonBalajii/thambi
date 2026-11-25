@@ -28,6 +28,14 @@ struct leanring_buddyApp: App {
     }
 }
 
+#if DEBUG
+/// Xcode starts the app to run its tests inside it. Then nothing else starts: no Keychain, no
+/// microphone, no windows, no library.
+nonisolated enum ThambiTestRun {
+    static let isActive = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+}
+#endif
+
 /// Manages the companion lifecycle: creates the menu bar panel and starts
 /// the companion voice pipeline on launch.
 @MainActor
@@ -38,6 +46,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private let voiceServerLauncher = VoiceServerLauncher()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if ThambiTestRun.isActive { return }
+        #endif
         print("🎯 Thambi: Starting...")
         print("🎯 Thambi: Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")")
 

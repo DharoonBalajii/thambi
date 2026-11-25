@@ -78,6 +78,10 @@ struct AskPage: View {
             takeSuggestion()
         }
         .onChange(of: chat.suggestedQuestion) { takeSuggestion() }
+        .onChange(of: chat.isAnswering) { _, isAnswering in
+            // The answer appears word by word, so VoiceOver is told once when it is whole.
+            if !isAnswering, let last = chat.messages.last, last.role == .thambi, last.errorText == nil { AccessibilityNotification.Announcement("Answer ready").post() }
+        }
     }
 
     private var subtitle: String {

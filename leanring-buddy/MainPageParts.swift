@@ -23,6 +23,7 @@ struct PageHeader<Trailing: View>: View {
                 Text(title)
                     .font(DS.font(20, .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
                 Text(subtitle)
                     .font(DS.font(12))
                     .foregroundColor(DS.Colors.textTertiary)
@@ -53,18 +54,17 @@ struct WindowButton: View {
                 if let systemImage { Image(systemName: systemImage).font(DS.font(11, .semibold)) }
                 Text(title).font(DS.font(13, .medium))
             }
-            .foregroundColor(prominence == .primary ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
+            .foregroundColor(!isEnabled ? DS.Colors.textSecondary : (prominence == .primary ? DS.Colors.textOnAccent : DS.Colors.textPrimary))
             .padding(.horizontal, 12)
             .frame(height: 30)
             .background(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                    .fill(prominence == .primary ? (isHovered ? DS.Colors.accentHover : DS.Colors.accent) : (isHovered ? DS.Colors.surface3 : DS.Colors.surface2))
+                    .fill(prominence == .primary && isEnabled ? (isHovered ? DS.Colors.accentHover : DS.Colors.accent) : (isHovered ? DS.Colors.surface3 : DS.Colors.surface2))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                    .strokeBorder(prominence == .primary ? Color.clear : DS.Colors.borderStrong, lineWidth: 1)
+                    .strokeBorder(prominence == .primary && isEnabled ? Color.clear : (isEnabled ? DS.Colors.borderStrong : DS.Colors.borderSubtle), lineWidth: 1)
             )
-            .opacity(isEnabled ? 1 : 0.45)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

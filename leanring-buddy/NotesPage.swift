@@ -139,6 +139,7 @@ struct NotesPage: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 TextField("Title", text: $draftTitle)
+                    .accessibilityLabel("Note title")
                     .textFieldStyle(.plain)
                     .font(DS.font(16, .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
@@ -160,6 +161,7 @@ struct NotesPage: View {
                 .scrollContentBackground(.hidden)
                 .padding(12)
                 .onChange(of: draftText) { _ in isDirty = true }
+                .accessibilityLabel("Note text")
         }
         .background(DS.Colors.background)
     }

@@ -567,7 +567,8 @@ struct BlueCursorView: View {
 
         // Flight duration scales with distance: short hops are quick, long
         // flights are more dramatic. Clamped to 0.6s–1.4s.
-        let flightDurationSeconds = min(max(distance / 800.0, 0.6), 1.4)
+        // With Reduce Motion on, Thambi is simply there instead of flying across the screen.
+        let flightDurationSeconds = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.05 : min(max(distance / 800.0, 0.6), 1.4)
         let frameInterval: Double = 1.0 / 60.0
         let totalFrames = Int(flightDurationSeconds / frameInterval)
         var currentFrame = 0
@@ -1016,6 +1017,7 @@ struct TargetHighlightView: View {
             withAnimation(.easeIn(duration: 0.15).delay(0.35)) {
                 arrowHeadOpacity = 1.0
             }
+            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
             // A small repeating nudge toward the target (max 7pt, leaving the gap intact).
             withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true).delay(0.6)) {
                 arrowNudgeTowardTargetDistance = 7

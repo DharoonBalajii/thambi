@@ -211,6 +211,8 @@ struct MainWindowView: View {
             }
             Button("") { if showsPalette { showsPalette = false } else { openPalette() } }
                 .keyboardShortcut("k", modifiers: .command)
+            Button("") { page = .ask; if !chat.messages.isEmpty { chat.clear() } }
+                .keyboardShortcut("n", modifiers: .command)
         }
         .opacity(0)
         .accessibilityHidden(true)

@@ -57,7 +57,7 @@ enum DS {
         static let textSecondary = Color(light: "#474A63", dark: "#BBBDD8")
 
         /// Tertiary text — very muted, used for section labels, timestamps, disabled text.
-        static let textTertiary = Color(light: "#6B6E88", dark: "#8C8FB0")
+        static let textTertiary = Color(light: "#5D6079", dark: "#9396B6")
 
         /// Text on top of the amber accent fill, like the primary button label (about 10:1).
         static let textOnAccent = Color(light: "#FFFFFF", dark: "#2A1000")
@@ -101,7 +101,7 @@ enum DS {
         static let accentHover = Color(light: "#A3360A", dark: "#FDA65B")
 
         /// Accent-coloured text and icons on dark backgrounds.
-        static let accentText = Color(light: "#C2410C", dark: "#FB923C")
+        static let accentText = Color(light: "#AF3A0B", dark: "#FB923C")
 
         /// Quiet amber tint behind the current choice.
         static let accentSubtle = Color(light: "#FFEDD9", dark: "#3A1F0C")
@@ -127,19 +127,19 @@ enum DS {
         static let destructiveHover = Color(light: "#B91C1C", dark: "#FCA5A5")
 
         /// Destructive used for text on dark backgrounds (brighter for readability).
-        static let destructiveText = Color(light: "#C81E1E", dark: "#F87171")
+        static let destructiveText = Color(light: "#B91C1C", dark: "#F87171")
 
         /// Success — checkmarks, granted status, completion indicators.
         /// Independent green so success states are visually distinct from the blue accent.
-        static let success = Color(light: "#15803D", dark: "#4ADE80")
+        static let success = Color(light: "#136B33", dark: "#4ADE80")
         static let successSubtle = Color(light: "#E3F6E9", dark: "#12281B")
         static let destructiveSubtle = Color(light: "#FDE8E8", dark: "#321A1C")
 
         /// Warning — caution messages, manual verification failure explanations.
-        static let warning = Color(light: "#B45309", dark: "#FBBF24")
+        static let warning = Color(light: "#954407", dark: "#FBBF24")
 
         /// Warning text — brighter variant for text on dark backgrounds.
-        static let warningText = Color(light: "#B45309", dark: "#FBBF24")
+        static let warningText = Color(light: "#954407", dark: "#FBBF24")
 
         /// Info/feature highlight — used for prompt card headers, code highlights.
         /// Lighter than accentText so informational elements are visually distinct
