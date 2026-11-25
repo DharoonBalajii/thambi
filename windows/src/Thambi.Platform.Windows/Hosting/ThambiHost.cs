@@ -1,5 +1,6 @@
 using Thambi.Core;
 using Thambi.Core.Ask;
+using Thambi.Core.Drawing;
 using Thambi.Core.Input;
 using Thambi.Core.Memory;
 using Thambi.Platform.Windows.Audio;
@@ -36,6 +37,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public StudyLibraryStore Library { get; }
     public AskPipeline Pipeline { get; }
     public PushToTalkSession Session { get; }
+    /// <summary>The drawing being shown. The drawing window listens to it.</summary>
+    public DrawingBoard Drawings { get; } = new();
 
     private readonly OpenRouterAnswerModel _model;
     private readonly AssemblyAITranscriber _assemblyAI;
@@ -85,7 +88,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         _capturer = new WindowsScreenCapturer(Log);
         _overlay = new OverlayPresenter(Log);
         Pipeline = new AskPipeline(_capturer, new SkiaBusynessMapBuilder(), _model, _speech, _overlay, Library, Memory, Dictionary,
-            Settings, this, Log);
+            Settings, this, Log, drawings: Drawings);
 
         _assemblyAI = new AssemblyAITranscriber(Secrets, log: Log);
         var transcriber = new TranscriberSelector(_assemblyAI, () => _assemblyAI.HasKey && !Settings.Current.QuestionSpeechOnDevice,

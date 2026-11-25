@@ -51,6 +51,7 @@ public sealed class AskPipeline
     private readonly ITextFileStore _dictionary;
     private readonly IAskSettings _settings;
     private readonly INotesPresenter _notes;
+    private readonly IDrawingPresenter _drawings;
     private readonly IThambiLog _log;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
@@ -62,8 +63,10 @@ public sealed class AskPipeline
     public AskPipeline(
         IScreenCapturer capturer, IBusynessMapBuilder busynessMaps, IAnswerModel model, ISpeechOutput speech,
         IOverlayPresenter overlay, IStudyLibrarySearch library, ITextFileStore memory, ITextFileStore dictionary,
-        IAskSettings settings, INotesPresenter notes, IThambiLog? log = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+        IAskSettings settings, INotesPresenter notes, IThambiLog? log = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
+        IDrawingPresenter? drawings = null)
     {
+        _drawings = drawings ?? new DrawingBoard();
         _capturer = capturer;
         _busynessMaps = busynessMaps;
         _model = model;
@@ -136,6 +139,8 @@ public sealed class AskPipeline
         }
         finally
         {
+            // Whatever the voice has not shown by the time it ends is shown then.
+            _drawings.RevealAll();
             lock (_gate)
             {
                 if (_current == cancellation)
@@ -183,7 +188,7 @@ public sealed class AskPipeline
         token.ThrowIfCancellationRequested();
 
         var extraInstructions = new List<string>();
-        if (userAskedForDrawing) extraInstructions.Add(Prompts.DrawingNotAvailableSection);
+        if (userAskedForDrawing) extraInstructions.Add(DrawingRules.PromptSection);
         if (TimedTags.UserAskedToMark(transcript) && !userAskedForDrawing) extraInstructions.Add(TimedTags.MarkRequestSection);
 
         List<ConversationTurn> history;
@@ -208,7 +213,10 @@ public sealed class AskPipeline
         // 3. Read the answer. Nothing below is spoken unless it survives every gate.
         var raw = answer.Text.Replace("[OPERATE]", "", StringComparison.Ordinal);
         var drawing = DrawingRules.ExtractDrawing(raw);
-        if (drawing.Source is not null) _log.Info("Drawing dropped: the Windows build cannot show drawings yet");
+        // Drawn only when the user asked for one. The reply forgot the drawing but the words named a ready-made model: show it anyway.
+        var picture = userAskedForDrawing && drawing.Source is not null ? DrawingParser.Parse(drawing.Source) : null;
+        if (picture is null && userAskedForDrawing && DrawingRules.ModelNamed(transcript) is { } modelId) picture = DrawingParser.Parse($"type: model\nmodel: {modelId}");
+        if (picture is null && drawing.Source is not null) _log.Info(userAskedForDrawing ? "Drawing dropped: it could not be read" : "Drawing dropped: the question didn't ask for one");
         var timed = TimedTags.Extract(TimedTags.WithoutLeakedReasoning(drawing.SpokenText));
 
         // Memory and dictionary change only when the user's own words asked for it.
@@ -256,7 +264,8 @@ public sealed class AskPipeline
         {
             if (index < timed.Events.Count && timed.Events[index] is TimedEvent.Mark && marks.TryGetValue(index, out var mark))
                 _overlay.ShowMark(mark, captures[mark.MonitorIndex]);
-            // [STEP] reveals the next part of a drawing: nothing to reveal until drawings are ported.
+            else if (index < timed.Events.Count && timed.Events[index] is TimedEvent.RevealStep)
+                _drawings.RevealNextStep();
         }
 
         var segments = new List<SpokenSegment>();
@@ -281,9 +290,19 @@ public sealed class AskPipeline
         }
         _log.Info($"Pointing: {targetCount} target(s), {marks.Count} mark(s) synced to the voice");
 
+        if (picture is not null)
+        {
+            // A drawing in parts always builds up. [STEP] tags set the timing; without them the parts are spread over the sentences.
+            var buildsUp = picture.StepCount > 1;
+            _drawings.Show(picture, buildsUp);
+            _log.Info($"Drawing shown ({picture.StepCount} part(s))");
+            if (buildsUp && !timed.Events.Any(e => e is TimedEvent.RevealStep)) SpreadParts(segments, picture.StepCount);
+        }
+
         lock (_gate)
         {
-            var remembered = (notesToShow is null ? spokenText : spokenText + "\n[NOTES]\n" + notesToShow + "\n[/NOTES]");
+            var remembered = (notesToShow is null ? spokenText : spokenText + "\n[NOTES]\n" + notesToShow + "\n[/NOTES]")
+                + (picture is null ? "" : $" (you also showed a drawing titled \"{picture.Title}\")");
             _history.Add(new ConversationTurn(transcript, ShortenedForHistory(remembered)));
             if (_history.Count > MaximumHistoryExchanges) _history.RemoveRange(0, _history.Count - MaximumHistoryExchanges);
         }
@@ -306,6 +325,26 @@ public sealed class AskPipeline
         if (notesToShow is not null) _notes.ShowNotes(notesToShow);
 
         return new AskOutcome(spokenText, notesToShow, targetCount, marks.Count, librarySourceCount, decision.ModelId, answer.Usage, memoryChanged, dictionaryChanged);
+    }
+
+    /// <summary>One sentence per piece, so each part of a drawing can arrive with its own.</summary>
+    private void SpreadParts(List<SpokenSegment> segments, int partCount)
+    {
+        var pieces = new List<SpokenSegment>();
+        foreach (var segment in segments)
+        {
+            var sentences = SentenceSplitter.Sentences(segment.Text);
+            if (sentences.Count <= 1) { pieces.Add(segment); continue; }
+            for (var i = 0; i < sentences.Count; i++) pieces.Add(new SpokenSegment(sentences[i], i == 0 ? segment.OnStartedSpeaking : null));
+        }
+        for (var part = 0; part < partCount && pieces.Count > 0; part++)
+        {
+            var index = Math.Min(pieces.Count - 1, part * pieces.Count / partCount);
+            var existing = pieces[index].OnStartedSpeaking;
+            pieces[index] = pieces[index] with { OnStartedSpeaking = () => { existing?.Invoke(); _drawings.RevealNextStep(); } };
+        }
+        segments.Clear();
+        segments.AddRange(pieces);
     }
 
     /// <summary>A typed question in the study window: no screenshot, answered in markdown with numbered sources.</summary>

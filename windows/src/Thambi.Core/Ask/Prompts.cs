@@ -93,11 +93,6 @@ public static class Prompts
         you can't click or type on this computer; thambi for windows can't operate apps yet. if the user asks you to do something on the computer (open an app, click, type), say in one short sentence that you can't do that yet, then tell them how to do it themselves, pointing at the controls.
         """;
 
-    /// <summary>Sent only when the user asked for a drawing: the Windows build cannot show one yet.</summary>
-    public const string DrawingNotAvailableSection = """
-        drawing request:
-        the user asked for a drawing, but thambi for windows can't show drawings or 3D models yet. say so in a few words, then explain it in words, and point or mark on their screen where that helps. don't write a [DRAW] block.
-        """;
 
     /// <summary>Port of StudyChat.systemPrompt: typed questions in the study window, read on screen.</summary>
     public const string StudyChatSystemPrompt = """

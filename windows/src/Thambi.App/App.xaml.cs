@@ -15,6 +15,7 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private EventWaitHandle? _showEvent;
     private MainWindow? _window;
+    private DrawingWindow? _drawings;
 
     public static ThambiHost Host { get; private set; } = null!;
 
@@ -47,6 +48,7 @@ public partial class App : Application
         Host = new ThambiHost();
 #endif
         _window = new MainWindow(Host);
+        _drawings = new DrawingWindow(Host.Drawings);
         var dispatcher = _window.DispatcherQueue;
 
         Host.OpenRequested += typed => dispatcher.TryEnqueue(() => _window.ShowAndFocus(typed));

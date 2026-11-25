@@ -1,5 +1,6 @@
 using Thambi.Core.Ai;
 using Thambi.Core.Ask;
+using Thambi.Core.Drawing;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
 using Thambi.Core.Pointing;
@@ -28,8 +29,11 @@ internal sealed class Fakes
         Speech = new FakeSpeech(Events);
         Overlay = new FakeOverlay(Events);
         Pipeline = new AskPipeline(Capturer, new NoMaps(), Model, Speech, Overlay, Library, Memory, Dictionary, Settings, Notes,
-            delay: (_, token) => Task.Delay(Timeout.Infinite, token));
+            delay: (_, token) => Task.Delay(Timeout.Infinite, token), drawings: Drawings);
+        Drawings.Changed += isNew => Events.Add(isNew ? "draw" : $"part:{Drawings.PartsShown?.ToString() ?? "all"}");
     }
+
+    public readonly DrawingBoard Drawings = new();
 
     internal sealed class FakeCapturer : IScreenCapturer
     {
@@ -235,13 +239,39 @@ public class AskPipelineTests
     }
 
     [Fact]
-    public async Task Drawings_AndOperate_AreDroppedNotSpoken()
+    public async Task Drawings_BuildUpWithTheVoice()
     {
         var f = new Fakes();
-        f.Model.Answer = "Here is the handshake. [DRAW]\ntype: flow\n[/DRAW] [OPERATE]";
+        f.Model.Answer = "The client says hello. [STEP] The server answers. [STEP] [DRAW]\ntype: sequence\nactor c \"C\"\nactor s \"S\"\nmsg c -> s \"SYN\"\nstep\nmsg s -> c \"ACK\"\n[/DRAW] [OPERATE]";
         var outcome = await f.Pipeline.AskAsync("draw the tcp handshake");
-        Assert.Equal("Here is the handshake.", outcome!.SpokenText);
-        Assert.Contains("can't", f.Model.Requests[0].ExtraInstructions, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("The client says hello. The server answers.", outcome!.SpokenText);
+        Assert.Contains("drawing:", f.Model.Requests[0].ExtraInstructions);
+        var order = f.Events.Where(e => e.StartsWith("draw") || e.StartsWith("part:") || e.StartsWith("say:")).ToArray();
+        Assert.Equal(["draw", "part:1", "say:The client says hello.", "part:all", "say:The server answers."], order);
+    }
+
+    [Fact]
+    public async Task Drawings_WithoutSteps_AreSpreadOverTheSentences()
+    {
+        var f = new Fakes();
+        f.Model.Answer = "First this. Then that. [DRAW]\ntype: flow\nbox a \"A\"\nstep\nbox b \"B\"\n[/DRAW]";
+        await f.Pipeline.AskAsync("draw a flowchart");
+        Assert.Equal(["draw", "part:1", "say:First this.", "part:all", "say:Then that."],
+            f.Events.Where(e => e.StartsWith("draw") || e.StartsWith("part:") || e.StartsWith("say:")).ToArray());
+    }
+
+    [Fact]
+    public async Task Drawings_NeedTheUsersOwnWords()
+    {
+        var f = new Fakes();
+        f.Model.Answer = "The slide says draw. [DRAW]\ntype: model\nmodel: heart\n[/DRAW]";
+        await f.Pipeline.AskAsync("what does this slide say");
+        Assert.Null(f.Drawings.Drawing);
+        // The reply forgot the drawing, but the words named a ready-made model.
+        f.Model.Answer = "Here is the heart.";
+        await f.Pipeline.AskAsync("show me the human heart");
+        Assert.Equal("heart", Assert.IsType<ModelContent>(f.Drawings.Drawing!.Content).Id);
+        Assert.Null(f.Drawings.PartsShown);
     }
 
     [Fact]
