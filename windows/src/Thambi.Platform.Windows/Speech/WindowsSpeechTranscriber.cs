@@ -5,9 +5,10 @@ using Windows.Media.SpeechRecognition;
 namespace Thambi.Platform.Windows.Speech;
 
 /// <summary>
-/// Free, on-device speech to text with Windows dictation (the Mac's Apple Speech fallback). The
-/// recogniser listens to the default microphone itself, so the PCM Thambi sends is not needed.
-/// Needs Settings → Privacy → Speech → "Online speech recognition" on for the dictation grammar.
+/// Free speech to text with Windows' own dictation (the Mac's Apple Speech fallback). The recogniser
+/// listens to the default microphone itself, so the PCM Thambi sends is not needed. Not on-device:
+/// the dictation grammar uses Microsoft's online speech service, and needs Settings → Privacy →
+/// Speech → "Online speech recognition" on. Settings and PRIVACY.md say so.
 /// </summary>
 public sealed class WindowsSpeechTranscriber(IThambiLog? log = null) : ITranscriber
 {
@@ -52,7 +53,7 @@ public sealed class WindowsSpeechTranscriber(IThambiLog? log = null) : ITranscri
             };
             recognizer.ContinuousRecognitionSession.Completed += (_, args) =>
             {
-                if (args.Status != SpeechRecognitionResultStatus.Success) _log.Info($"On-device recognition ended: {args.Status}");
+                if (args.Status != SpeechRecognitionResultStatus.Success) _log.Info($"Windows recognition ended: {args.Status}");
                 _completed.TrySetResult();
             };
         }
@@ -77,7 +78,7 @@ public sealed class WindowsSpeechTranscriber(IThambiLog? log = null) : ITranscri
 }
 
 /// <summary>
-/// AssemblyAI when a key is saved and the user has not chosen on-device recognition; Windows
+/// AssemblyAI when a key is saved and the user has not chosen Windows recognition; Windows
 /// dictation otherwise, and whenever AssemblyAI cannot be reached, so a question is never lost.
 /// </summary>
 public sealed class TranscriberSelector(ITranscriber cloud, Func<bool> cloudIsUsable, ITranscriber onDevice, IThambiLog? log = null) : ITranscriber

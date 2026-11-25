@@ -30,7 +30,9 @@
                 <Button Grid.Column="2" Content="Remove" Click="OnRemoveAssemblyAI" VerticalAlignment="Bottom" />
             </Grid>
             <TextBlock x:Name="AssemblyAIState" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
-            <ToggleSwitch x:Name="OnDeviceToggle" Header="Hear questions on this PC instead (free, less accurate)" Toggled="OnOnDeviceToggled" />
+            <ToggleSwitch x:Name="OnDeviceToggle" Header="Use Windows speech recognition instead (free, less accurate)" Toggled="OnOnDeviceToggled" />
+
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Windows speech recognition sends the sound to Microsoft. It needs Online speech recognition on in Windows Settings, Privacy, Speech." />
 
             <TextBlock Text="Shortcut" Style="{StaticResource ThambiSectionTitleStyle}" />
             <ComboBox x:Name="ShortcutBox" Header="Hold to talk" SelectionChanged="OnShortcutChanged" MinWidth="260" />
@@ -44,6 +46,13 @@
             <ComboBox x:Name="ModelBox" Header="Model" SelectionChanged="OnModelChanged" MinWidth="260" />
             <Slider x:Name="SpeedSlider" Header="Voice speed" Minimum="0.5" Maximum="1.5" StepFrequency="0.05" ValueChanged="OnSpeedChanged" MaxWidth="320" HorizontalAlignment="Left" />
             <TextBlock x:Name="SpeedText" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
+
+            <ToggleSwitch x:Name="CaptionsToggle" Header="Captions at the bottom of the screen" Toggled="OnCaptionsToggled" />
+
+            <TextBlock Text="Type by voice" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <ComboBox x:Name="DictationBox" Header="Hold to type into any app" SelectionChanged="OnDictationChanged" MinWidth="260" />
+            <ComboBox x:Name="CleanupBox" Header="Tidy up" SelectionChanged="OnCleanupChanged" MinWidth="260" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Say “new line” or “new paragraph” for layout. Simple removes fillers on this PC. AI also fixes punctuation; the words go to OpenRouter and your own words are kept if it changes them. Never types into password fields." />
 
             <TextBlock Text="Do it for me" Style="{StaticResource ThambiSectionTitleStyle}" />
             <ToggleSwitch x:Name="ControlToggle" Header="Let Thambi click and type when you ask" Toggled="OnControlToggled" />

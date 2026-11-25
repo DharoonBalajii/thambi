@@ -1,6 +1,7 @@
 using Thambi.Core;
 using Thambi.Core.Ask;
 using Thambi.Core.ComputerControl;
+using Thambi.Core.Dictation;
 using Thambi.Core.Drawing;
 using Thambi.Core.Input;
 using Thambi.Core.Memory;
@@ -54,6 +55,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     private readonly OverlayPresenter _overlay;
     private readonly WasapiMicrophone _microphone;
     private readonly LowLevelKeyboardHook _hook;
+    private readonly DictationSession _dictation;
+    private readonly CaptionsPresenter _captions;
     private readonly TrayIcon _tray;
 
     /// <summary>Notes the user asked for ("write down the key points"), to show in the study window.</summary>
@@ -96,7 +99,10 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         _speech = new WindowsSpeechOutput(_voiceServer, () => Settings.Current.VoiceSpeed, Log);
         _capturer = new WindowsScreenCapturer(Log);
         _overlay = new OverlayPresenter(Log);
-        Control = new ControlAgent(new WindowsControlDevice(_capturer, ControlScreenshotMaxDimension, Log), Log);
+        var device = new WindowsControlDevice(_capturer, ControlScreenshotMaxDimension, Log);
+        Control = new ControlAgent(device, Log);
+        _captions = new CaptionsPresenter(Log);
+        _speech.CaptionChanged += caption => _captions.Show(Settings.Current.CaptionsEnabled ? caption : null);
         Control.Aiming += (point, label, capture) => _overlay.PointAt(
             new ResolvedPointTarget(0, new PointD((point.X - capture.MonitorBounds.X) / capture.Scale, (point.Y - capture.MonitorBounds.Y) / capture.Scale), label.Length == 0 ? null : label, null), capture);
         Pipeline = new AskPipeline(_capturer, new SkiaBusynessMapBuilder(), _model, _speech, _overlay, Library, Memory, Dictionary,
@@ -110,7 +116,13 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         Session.TranscriptReady += text => QuestionHeard?.Invoke(text);
         Session.TypeQuestionRequested += () => OpenRequested?.Invoke(true);
 
-        _hook = new LowLevelKeyboardHook(Settings.Shortcut, Log);
+        // Never AssemblyAI: dictation can run for minutes and that is billed by the minute.
+        _dictation = new DictationSession(new WindowsSpeechTranscriber(Log), new WindowsTextTyper(device), Dictionary, () => Settings.Current.DictationCleanup,
+            _model, _overlay, Pipeline.Stop, Log);
+        _dictation.Status += text => Notice?.Invoke(text);
+
+        _hook = new LowLevelKeyboardHook(Settings.Shortcut, Settings.Current.DictationShortcut, Log);
+        _hook.DictationSignal += signal => _ = HandleDictationAsync(signal);
         // Each signal starts its work without waiting: Released runs a whole answer, and Escape
         // must still get through while it does. Order is kept because each handler records its
         // state before its first await.
@@ -126,9 +138,10 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         _hook.Signal += signal => _ = HandleSignalAsync(signal);
         Settings.Changed += updated =>
         {
-            _hook.ChangeOption(updated.Shortcut);
+            _hook.ChangeOption(updated.Shortcut, updated.DictationShortcut);
             _overlay.SetVisible(updated.ShowBuddy);
             if (!updated.ControlEnabled) Control.Stop();
+            if (!updated.CaptionsEnabled) _captions.Show(null);
         };
         _overlay.SetVisible(Settings.Current.ShowBuddy);
 
@@ -163,6 +176,12 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         }
     }
 
+    private async Task HandleDictationAsync(ShortcutSignal signal)
+    {
+        try { await _dictation.Handle(signal).ConfigureAwait(false); }
+        catch (Exception error) { Log.Warn($"Dictation {signal} failed: {error.GetType().Name}"); }
+    }
+
     private async Task WarmUpAsync()
     {
         try
@@ -187,6 +206,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         _tray.Dispose();
         _microphone.Dispose();
         _overlay.Dispose();
+        _captions.Dispose();
         _speech.Dispose();
         _capturer.Dispose();
         _assemblyAI.Dispose();

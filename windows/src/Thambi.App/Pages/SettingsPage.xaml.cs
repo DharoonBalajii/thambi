@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Thambi.Core;
 using Thambi.Core.ComputerControl;
+using Thambi.Core.Dictation;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
 using Thambi.Core.Routing;
@@ -28,6 +29,9 @@ public sealed partial class SettingsPage : Page
         (ControlApprovalMode.Never, "Only risky steps"),
     ];
 
+    private static readonly (DictationCleanupMode Mode, string Title)[] Cleanups =
+        [(DictationCleanupMode.Off, "Off"), (DictationCleanupMode.Simple, "Simple"), (DictationCleanupMode.Ai, "AI")];
+
     private bool _loading = true;
 
     public SettingsPage()
@@ -49,6 +53,11 @@ public sealed partial class SettingsPage : Page
         SpeedText.Text = settings.VoiceSpeed.ToString("0.00", CultureInfo.InvariantCulture) + "×";
         OnDeviceToggle.IsOn = settings.QuestionSpeechOnDevice;
         BuddyToggle.IsOn = settings.ShowBuddy;
+        CaptionsToggle.IsOn = settings.CaptionsEnabled;
+        foreach (var option in DictationShortcut.MenuOrder) DictationBox.Items.Add(option.MenuTitle());
+        DictationBox.SelectedIndex = DictationShortcut.MenuOrder.ToList().IndexOf(settings.DictationShortcut);
+        foreach (var cleanup in Cleanups) CleanupBox.Items.Add(cleanup.Title);
+        CleanupBox.SelectedIndex = Math.Max(0, Array.FindIndex(Cleanups, c => c.Mode == settings.DictationCleanup));
         ControlToggle.IsOn = settings.ControlEnabled;
         foreach (var approval in Approvals) ControlApprovalBox.Items.Add(approval.Title);
         ControlApprovalBox.SelectedIndex = Math.Max(0, Array.FindIndex(Approvals, a => a.Mode == settings.ControlApprovalMode));
@@ -62,7 +71,7 @@ public sealed partial class SettingsPage : Page
     {
         // Whether a key is saved, never the key itself.
         OpenRouterState.Text = App.Host.HasOpenRouterKey ? "saved" : "not saved";
-        AssemblyAIState.Text = App.Host.HasAssemblyAIKey ? "saved" : "not saved: questions are heard on this PC";
+        AssemblyAIState.Text = App.Host.HasAssemblyAIKey ? "saved" : "not saved: Windows speech recognition is used";
     }
 
     private void SaveKey(SecretKind kind, PasswordBox box)
@@ -130,6 +139,25 @@ public sealed partial class SettingsPage : Page
     {
         if (_loading) return;
         App.Host.Settings.Update(s => s with { ShowBuddy = BuddyToggle.IsOn });
+    }
+
+    private void OnCaptionsToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) App.Host.Settings.Update(s => s with { CaptionsEnabled = CaptionsToggle.IsOn });
+    }
+
+    private void OnDictationChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || DictationBox.SelectedIndex < 0) return;
+        var option = DictationShortcut.MenuOrder[DictationBox.SelectedIndex];
+        App.Host.Settings.Update(s => s with { DictationShortcut = option });
+    }
+
+    private void OnCleanupChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || CleanupBox.SelectedIndex < 0) return;
+        var mode = Cleanups[CleanupBox.SelectedIndex].Mode;
+        App.Host.Settings.Update(s => s with { DictationCleanup = mode });
     }
 
     private void OnControlToggled(object sender, RoutedEventArgs e)

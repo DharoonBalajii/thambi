@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Thambi.Core;
 using Thambi.Core.ComputerControl;
+using Thambi.Core.Dictation;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
 using Thambi.Core.Routing;
@@ -56,6 +57,9 @@ public sealed record ThambiSettings
     /// <summary>Subjects whose whole text rides along with every question about them (cached for an hour).</summary>
     public IReadOnlyList<string> MemorySubjects { get; init; } = [];
 
+    /// <summary>The keys held to type by voice into any app. Off until chosen.</summary>
+    public DictationShortcutOption DictationShortcut { get; init; } = DictationShortcutOption.Off;
+    public DictationCleanupMode DictationCleanup { get; init; } = DictationCleanupMode.Simple;
     /// <summary>"Do it for me": open, click and type when asked. Off until switched on.</summary>
     public bool ControlEnabled { get; init; }
     public ControlApprovalMode ControlApprovalMode { get; init; } = ControlApprovalMode.EveryStep;
@@ -69,6 +73,8 @@ public sealed record ThambiSettings
         SelectedModel = SelectedModel is ModelRouter.AutoModeIdentifier or ModelRouter.HaikuModelId or ModelRouter.SonnetModelId ? SelectedModel : ModelRouter.AutoModeIdentifier,
         Shortcut = Enum.IsDefined(Shortcut) ? Shortcut : PushToTalkShortcut.Default,
         StudyMode = Enum.IsDefined(StudyMode) ? StudyMode : StudyMode.Write,
+        DictationShortcut = Enum.IsDefined(DictationShortcut) ? DictationShortcut : DictationShortcutOption.Off,
+        DictationCleanup = Enum.IsDefined(DictationCleanup) ? DictationCleanup : DictationCleanupMode.Simple,
         ControlApprovalMode = Enum.IsDefined(ControlApprovalMode) ? ControlApprovalMode : ControlApprovalMode.EveryStep,
     };
 }

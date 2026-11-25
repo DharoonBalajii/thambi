@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Thambi.Core;
+using Thambi.Core.Dictation;
 using Thambi.Core.Input;
 using static Thambi.Platform.Windows.Interop.NativeMethods;
 
@@ -20,7 +21,8 @@ public sealed class LowLevelKeyboardHook : IDisposable
     private const uint InjectMenuMaskMessage = WM_APP + 2;
 
     private readonly KeyboardStateMachine _machine;
-    private readonly Channel<ShortcutSignal> _signals = Channel.CreateUnbounded<ShortcutSignal>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly DictationKeyMachine _dictation;
+    private readonly Channel<(ShortcutSignal Signal, bool IsDictation)> _signals = Channel.CreateUnbounded<(ShortcutSignal, bool)>(new UnboundedChannelOptions { SingleReader = true });
     private readonly IThambiLog _log;
     private readonly Thread _thread;
     private readonly LowLevelKeyboardProc _callback; // kept alive: the OS holds only a raw pointer
@@ -32,9 +34,13 @@ public sealed class LowLevelKeyboardHook : IDisposable
     /// <summary>Raised in order, on a thread-pool thread, for every signal.</summary>
     public event Action<ShortcutSignal>? Signal;
 
-    public LowLevelKeyboardHook(PushToTalkShortcutOption option, IThambiLog? log = null)
+    /// <summary>The same, for the keys held to dictate into the app in front.</summary>
+    public event Action<ShortcutSignal>? DictationSignal;
+
+    public LowLevelKeyboardHook(PushToTalkShortcutOption option, DictationShortcutOption dictation = DictationShortcutOption.Off, IThambiLog? log = null)
     {
         _machine = new KeyboardStateMachine(option);
+        _dictation = new DictationKeyMachine(dictation);
         _log = log ?? NullLog.Instance;
         _callback = HookCallback;
         _thread = new Thread(Run) { IsBackground = true, Name = "Thambi keyboard hook", Priority = ThreadPriority.AboveNormal };
@@ -53,7 +59,11 @@ public sealed class LowLevelKeyboardHook : IDisposable
     public bool IsInstalled => _hook != IntPtr.Zero;
 
     /// <summary>Settings changed the shortcut.</summary>
-    public void ChangeOption(PushToTalkShortcutOption option) => PostToHookThread(() => _machine.ChangeOption(option));
+    public void ChangeOption(PushToTalkShortcutOption option, DictationShortcutOption dictation) => PostToHookThread(() =>
+    {
+        if (_machine.Option != option) _machine.ChangeOption(option);
+        if (_dictation.Option != dictation) _dictation.ChangeOption(dictation);
+    });
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<Action> _hookThreadWork = new();
     private const uint RunWorkMessage = WM_APP + 3;
@@ -106,14 +116,14 @@ public sealed class LowLevelKeyboardHook : IDisposable
                     var vk = (int)data.vkCode;
                     var isOurs = data.dwExtraInfo == InjectedMarker;
                     // Key-ups can be lost (Ctrl + Alt + Del, UAC, lock screen): drop stuck keys first.
-                    if (isDown && VirtualKeys.IsModifier(vk)) _machine.Resync(key => (GetAsyncKeyState(key) & 0x8000) != 0);
-                    var signals = _machine.Process(new KeyEvent(vk, isDown, data.time, isOurs));
-                    foreach (var signal in signals)
+                    if (isDown && VirtualKeys.IsModifier(vk))
                     {
-                        // Injecting from inside the callback re-enters the hook; do it from the loop instead.
-                        if (signal == ShortcutSignal.InjectMenuMask) PostThreadMessage(_threadId, InjectMenuMaskMessage, IntPtr.Zero, IntPtr.Zero);
-                        else _signals.Writer.TryWrite(signal);
+                        _machine.Resync(key => (GetAsyncKeyState(key) & 0x8000) != 0);
+                        _dictation.Resync(key => (GetAsyncKeyState(key) & 0x8000) != 0);
                     }
+                    var key = new KeyEvent(vk, isDown, data.time, isOurs);
+                    foreach (var signal in _machine.Process(key)) Send(signal, isDictation: false);
+                    foreach (var signal in _dictation.Process(key)) Send(signal, isDictation: true);
                     if (ShouldSwallow(vk, isDown, (data.flags & LLKHF_INJECTED) != 0)) return 1;
                 }
             }
@@ -123,6 +133,13 @@ public sealed class LowLevelKeyboardHook : IDisposable
             }
         }
         return CallNextHookEx(_hook, code, wParam, lParam);
+    }
+
+    private void Send(ShortcutSignal signal, bool isDictation)
+    {
+        // Injecting from inside the callback re-enters the hook; do it from the loop instead.
+        if (signal == ShortcutSignal.InjectMenuMask) PostThreadMessage(_threadId, InjectMenuMaskMessage, IntPtr.Zero, IntPtr.Zero);
+        else _signals.Writer.TryWrite((signal, isDictation));
     }
 
     private bool ShouldSwallow(int vk, bool isDown, bool isInjected)
@@ -168,9 +185,9 @@ public sealed class LowLevelKeyboardHook : IDisposable
 
     private async Task ReadSignalsAsync()
     {
-        await foreach (var signal in _signals.Reader.ReadAllAsync().ConfigureAwait(false))
+        await foreach (var (signal, isDictation) in _signals.Reader.ReadAllAsync().ConfigureAwait(false))
         {
-            try { Signal?.Invoke(signal); }
+            try { (isDictation ? DictationSignal : Signal)?.Invoke(signal); }
             catch (Exception error) { _log.Warn($"Shortcut handler failed: {error.GetType().Name}"); }
         }
     }
