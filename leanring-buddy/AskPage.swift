@@ -1,0 +1,519 @@
+//
+//  AskPage.swift
+//  leanring-buddy
+//
+//  The Ask page: the conversation, the question box, answers and their sources.
+//
+
+import AppKit
+import Combine
+import SwiftUI
+import UniformTypeIdentifiers
+
+// MARK: - Ask
+
+struct AskPage: View {
+    @ObservedObject var library: StudyLibraryStore
+    @ObservedObject var chat: StudyChatModel
+    let onAdd: () -> Void
+
+    @ObservedObject private var conversations = StudyConversationStore.shared
+    @ObservedObject private var skills = StudySkillStore.shared
+    @ObservedObject private var localAnswers = LocalAnswers.shared
+    @ObservedObject private var network = ThambiNetwork.shared
+    @State private var showsHistory = false
+    @State private var question = ""
+    @FocusState private var isComposerFocused: Bool
+
+    private var scopeLabel: String { chat.subjectScope ?? "All subjects" }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageHeader(title: "Ask", subtitle: subtitle) {
+                WindowButton(title: "History", systemImage: "clock.arrow.circlepath") { showsHistory = true }
+                    .popover(isPresented: $showsHistory, arrowEdge: .bottom) {
+                        ConversationList(store: conversations, currentID: chat.conversationID) { conversation in
+                            showsHistory = false
+                            chat.open(conversation)
+                        }
+                    }
+                if !chat.messages.isEmpty {
+                    WindowButton(title: "New conversation", action: chat.clear)
+                }
+            }
+
+            if chat.messages.isEmpty {
+                askEmptyState
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 22) {
+                            ForEach(chat.messages) { message in
+                                ChatMessageView(message: message, chat: chat, library: library)
+                                    .id(message.id)
+                            }
+                        }
+                        .frame(maxWidth: 760, alignment: .leading)
+                        .padding(.horizontal, 28)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .onChange(of: chat.messages.last?.text) { _ in
+                        if let lastID = chat.messages.last?.id { proxy.scrollTo(lastID, anchor: .bottom) }
+                    }
+                }
+            }
+
+            composer
+                .frame(maxWidth: 760)
+                .padding(.horizontal, 28)
+                .padding(.bottom, 22)
+                .padding(.top, 8)
+                .frame(maxWidth: .infinity)
+        }
+        .onAppear {
+            isComposerFocused = true
+            conversations.loadIfNeeded()
+            Task { await localAnswers.refresh() }
+            takeSuggestion()
+        }
+        .onChange(of: chat.suggestedQuestion) { takeSuggestion() }
+    }
+
+    private var subtitle: String {
+        let materialCount = library.materials.filter { chat.subjectScope == nil || $0.subject == chat.subjectScope }.count
+        if materialCount == 0 { return "Searching \(scopeLabel.lowercased() == "all subjects" ? "your library" : scopeLabel): nothing added yet" }
+        return "Searching \(scopeLabel): \(materialCount) \(materialCount == 1 ? "material" : "materials")"
+    }
+
+    private var askEmptyState: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            ThambiMascot(mood: .idle, size: 56)
+            Text(library.materials.isEmpty ? "Add what you study, then ask" : "Ask about your materials")
+                .font(DS.font(22, .semibold))
+                .foregroundColor(DS.Colors.textPrimary)
+            Text(library.materials.isEmpty
+                 ? "Thambi answers from your own notes and textbooks and shows where each answer came from."
+                 : "Answers come from \(scopeLabel == "All subjects" ? "your library" : scopeLabel), with the page each one came from.")
+                .font(DS.font(14))
+                .foregroundColor(DS.Colors.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 440)
+            if library.materials.isEmpty {
+                WindowButton(title: "Add materials", systemImage: "plus", prominence: .primary, action: onAdd)
+                    .padding(.top, 4)
+            }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 28)
+    }
+
+    /// A skill or the guided start puts its words in the question box.
+    private func takeSuggestion() {
+        guard let suggested = chat.suggestedQuestion else { return }
+        if question.isEmpty || question.hasPrefix("/") { question = suggested }
+        chat.suggestedQuestion = nil
+    }
+
+    /// Skills that fit what is typed after "/".
+    private var skillMatches: [StudySkill] { StudySkill.matches(typed: question, in: skills.skills) ?? [] }
+
+    private var skillList: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(skillMatches.prefix(7)) { skill in
+                Button {
+                    if let topic = skill.topic(inTyped: question) { question = "/\(skill.name) \(topic)"; send() }
+                    else if skill.needsTopic { question = "/\(skill.name) "; isComposerFocused = true }
+                    else { question = "/\(skill.name)"; send() }
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(skill.name).font(DS.font(13, .medium)).foregroundColor(DS.Colors.textPrimary)
+                        Text(skill.needsTopic ? "then type a topic" : skill.prompt).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10).frame(height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).pointerCursor().accessibilityLabel("Skill: \(skill.name)")
+            }
+        }
+        .padding(5)
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.surface1))
+        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).strokeBorder(DS.Colors.borderStrong, lineWidth: 1))
+    }
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !skillMatches.isEmpty { skillList }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(chat.mode == .restricted ? "Ask about your materials" : "Ask a question", text: $question, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(DS.font(14))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .lineLimit(1...6)
+                    .focused($isComposerFocused)
+                    .onSubmit(send)
+                    .padding(.vertical, 9)
+                    .accessibilityLabel("Question")
+
+                if chat.isAnswering {
+                    WindowButton(title: "Stop", action: chat.stop)
+                        .padding(.bottom, 4)
+                } else {
+                    WindowButton(title: "Ask", prominence: .primary, isEnabled: !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: send)
+                        .padding(.bottom, 4)
+                        .keyboardShortcut(.return, modifiers: [.command])
+                }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.well))
+            .overlay(
+                RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
+                    .strokeBorder(isComposerFocused ? DS.Colors.accent : DS.Colors.borderStrong, lineWidth: 1)
+            )
+
+            HStack(spacing: 6) {
+                Menu {
+                    Button("All subjects") { chat.subjectScope = nil }
+                    Divider()
+                    ForEach(library.subjects, id: \.self) { subject in
+                        Button(subject) { chat.subjectScope = subject }
+                    }
+                } label: {
+                    Text("In \(chat.subjectScope ?? "all subjects")")
+                        .font(DS.font(12, .medium))
+                        .foregroundColor(DS.Colors.textSecondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Which subject to search")
+                Menu {
+                    ForEach(StudyAnswerFormat.allCases, id: \.self) { format in
+                        Button(format.title) { chat.answerFormat = format }
+                    }
+                } label: {
+                    Text(chat.answerFormat.shortTitle)
+                        .font(DS.font(12, .medium))
+                        .foregroundColor(chat.answerFormat == .normal ? DS.Colors.textSecondary : DS.Colors.accentText)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Write answers the way an exam marks them. Writing \"for 5 marks\" in a question works too.")
+                .accessibilityLabel("Answer length: \(chat.answerFormat.title)")
+                Menu {
+                    ForEach(StudyLanguage.allCases, id: \.self) { language in
+                        Button(language.title) { chat.answerLanguage = language }
+                    }
+                } label: {
+                    Text(chat.answerLanguage == .sameAsQuestion ? "Language" : chat.answerLanguage.title)
+                        .font(DS.font(12, .medium))
+                        .foregroundColor(chat.answerLanguage == .sameAsQuestion ? DS.Colors.textSecondary : DS.Colors.accentText)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("The language of answers, quizzes and cards. Technical terms stay in English.")
+                .accessibilityLabel("Answer language: \(chat.answerLanguage.title)")
+                Menu {
+                    ForEach(AnswerEngine.allCases, id: \.self) { engine in
+                        Button(engine.title) { localAnswers.engine = engine }
+                    }
+                    Divider()
+                    Text(localAnswers.model.map { "On this Mac: \($0.name)" } ?? "No model on this Mac. \(localAnswers.appleStatus).")
+                    if localAnswers.ollamaModels.count > 1 {
+                        Menu("Ollama model") { ForEach(localAnswers.ollamaModels, id: \.self) { name in Button(name) { localAnswers.choose(name) } } }
+                    }
+                } label: {
+                    Text(localAnswers.engine == .onThisMac ? "On this Mac" : (network.isOnline ? "Cloud" : "Offline"))
+                        .font(DS.font(12, .medium))
+                        .foregroundColor(localAnswers.engine == .onThisMac || !network.isOnline ? DS.Colors.accentText : DS.Colors.textSecondary)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Where answers are made. On this Mac is free, works offline and sends nothing, but answers are simpler.")
+                .accessibilityLabel("Where answers are made: \(localAnswers.engine.title)")
+                Text(modeLine)
+                    .font(DS.font(12))
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .lineLimit(1)
+                Spacer()
+            }
+            .padding(.leading, 4)
+        }
+    }
+
+    private var modeLine: String {
+        switch chat.mode {
+        case .restricted: return "Restricted: only your materials, hints not finished work"
+        case .read: return "Read: Thambi explains, it doesn't save anything"
+        case .write: return "Write: you can save answers as notes"
+        }
+    }
+
+    private func send() {
+        let text = question
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !chat.isAnswering else { return }
+        // "/quiz me osmosis": the skill's words are what is asked.
+        if text.hasPrefix("/"), let skill = skillMatches.first(where: { $0.topic(inTyped: text) != nil || text.dropFirst().trimmingCharacters(in: .whitespaces).lowercased() == $0.name.lowercased() }) {
+            question = ""
+            chat.ask(skill.filled(topic: skill.topic(inTyped: text), subject: chat.subjectScope))
+            return
+        }
+        // Return picks the only skill that fits.
+        if text.hasPrefix("/"), skillMatches.count == 1 { question = "/\(skillMatches[0].name) "; return }
+        question = ""
+        chat.ask(text)
+    }
+}
+
+struct ChatMessageView: View {
+    let message: StudyChatMessage
+    @ObservedObject var chat: StudyChatModel
+    @ObservedObject var library: StudyLibraryStore
+
+    @State private var openSourceNumber: Int?
+    @State private var pageSource: StudySource?
+    @State private var didCopy = false
+
+    var body: some View {
+        switch message.role {
+        case .student:
+            HStack {
+                Spacer(minLength: 80)
+                Text(message.text)
+                    .font(DS.font(14))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface2))
+            }
+        case .thambi:
+            HStack(alignment: .top, spacing: 12) {
+                ThambiMascot(mood: message.isStreaming ? (message.text.isEmpty ? .thinking : .speaking) : .idle, size: 22, isActive: message.isStreaming)
+                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 12) {
+                    if message.text.isEmpty && message.isStreaming {
+                        Text(message.sources.isEmpty ? "Looking through your materials" : "Reading \(message.sources.count) passages")
+                            .font(DS.font(13))
+                            .foregroundColor(DS.Colors.cool)
+                    } else {
+                        AnswerTextView(text: message.text)
+                    }
+                    if let errorText = message.errorText {
+                        Text(errorText)
+                            .font(DS.font(13))
+                            .foregroundColor(DS.Colors.destructiveText)
+                    }
+                    if !message.isStreaming && message.errorText == nil {
+                        sourcesList
+                        actions
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .sheet(item: $pageSource) { source in
+                SourcePageSheet(source: source, library: library) { pageSource = nil }
+            }
+        }
+    }
+
+    private var citedSources: [StudySource] {
+        message.citedNumbers.compactMap { number in message.sources.first { $0.number == number } }
+    }
+
+    @ViewBuilder
+    private var sourcesList: some View {
+        if !citedSources.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Sources")
+                    .font(DS.font(12, .medium))
+                    .foregroundColor(DS.Colors.textTertiary)
+                ForEach(citedSources) { source in
+                    SourceRow(source: source, isOpen: openSourceNumber == source.number, library: library, onOpenPage: { pageSource = source }) {
+                        openSourceNumber = openSourceNumber == source.number ? nil : source.number
+                    }
+                }
+            }
+        } else if !library.materials.isEmpty {
+            Text(message.sources.isEmpty ? "Nothing in your materials matched this question." : "This answer didn't use your materials.")
+                .font(DS.font(12))
+                .foregroundColor(DS.Colors.textTertiary)
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            WindowButton(title: didCopy ? "Copied" : "Copy", systemImage: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(NotesMarkdown.plainText(from: StudyMath.readable(message.text)), forType: .string)
+                didCopy = true
+            }
+            if message.savedNotePath != nil {
+                Text("Saved to My notes")
+                    .font(DS.font(12))
+                    .foregroundColor(DS.Colors.success)
+            } else if chat.mode.mayWrite {
+                WindowButton(title: "Save as note", systemImage: "square.and.arrow.down") { chat.saveAsNote(message.id) }
+            } else {
+                Text("Switch to Write mode to save answers")
+                    .font(DS.font(12))
+                    .foregroundColor(DS.Colors.textTertiary)
+            }
+            if message.id == chat.messages.last?.id, !chat.isAnswering {
+                WindowButton(title: "Again", systemImage: "arrow.clockwise") { chat.regenerate(message.id) }
+                    .help("Write this answer again\(chat.answerFormat == .normal ? "" : " for \(chat.answerFormat.title)")")
+            }
+            Spacer()
+            if let localModel = message.localModel {
+                Text("On this Mac, free").font(DS.font(11)).foregroundColor(DS.Colors.textTertiary).help("Written by \(localModel)")
+            } else if let cost = message.costRupees {
+                Text(StudyCost.label(rupees: cost))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundColor(DS.Colors.textTertiary)
+                    .help("What this answer cost, worked out from its token counts")
+            }
+        }
+    }
+}
+
+/// One cited source: where it is from, and the passage itself when opened.
+struct SourceRow: View {
+    let source: StudySource
+    let isOpen: Bool
+    @ObservedObject var library: StudyLibraryStore
+    let onOpenPage: () -> Void
+    let toggle: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: toggle) {
+                HStack(spacing: 8) {
+                    Text("\(source.number)")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(DS.Colors.cool)
+                        .frame(width: 20, height: 20)
+                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(DS.Colors.coolSubtle))
+                    Text(source.placeLabel)
+                        .font(DS.font(13))
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .lineLimit(1)
+                    Text(source.subject)
+                        .font(DS.font(12))
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(DS.font(9, .semibold))
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(isHovered || isOpen ? DS.Colors.surface2 : DS.Colors.surface1))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { isHovered = $0 }
+            .pointerCursor()
+            .accessibilityLabel("Source \(source.number), \(source.placeLabel)")
+
+            if isOpen {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(source.text)
+                        .font(DS.font(13))
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let material = library.materials.first(where: { $0.id == source.materialID }) {
+                        HStack(spacing: 8) {
+                            if material.kind == .pdf || material.kind == .image {
+                                WindowButton(title: source.page.map { "Show page \($0)" } ?? "Show", systemImage: "doc.viewfinder", action: onOpenPage)
+                            }
+                            WindowButton(title: "Open \(material.kind == .note ? "note" : "original")", systemImage: "arrow.up.forward.app") {
+                                library.openOriginal(material)
+                            }
+                        }
+                    }
+                }
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.well))
+                .padding(.top, 4)
+            }
+        }
+    }
+}
+
+/// Markdown answer: paragraphs, lists, tables and fenced code blocks.
+struct AnswerTextView: View {
+    let text: String
+
+    private enum Segment: Hashable {
+        case markdown(String)
+        case formula(String)
+        case code(String)
+    }
+
+    /// Text with its formulas set apart.
+    private func withFormulas(_ markdown: String) -> [Segment] {
+        StudyMath.pieces(of: markdown).map { piece in
+            switch piece {
+            case .text(let text): return .markdown(text)
+            case .formula(let latex): return .formula(latex)
+            }
+        }
+    }
+
+    private var segments: [Segment] {
+        var result: [Segment] = []
+        var buffer: [String] = []
+        var isInCode = false
+        for line in text.components(separatedBy: "\n") {
+            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                let joined = buffer.joined(separator: "\n")
+                if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    result.append(contentsOf: isInCode ? [.code(joined)] : withFormulas(joined))
+                }
+                buffer = []
+                isInCode.toggle()
+                continue
+            }
+            buffer.append(line)
+        }
+        let rest = buffer.joined(separator: "\n")
+        if !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { result.append(contentsOf: isInCode ? [.code(rest)] : withFormulas(rest)) }
+        return result
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+                switch segment {
+                case .markdown(let markdown):
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(NotesMarkdown.lines(from: markdown).enumerated()), id: \.offset) { _, line in
+                            NotesLineView(line: line)
+                        }
+                    }
+                    .foregroundColor(DS.Colors.textPrimary)
+                case .formula(let latex):
+                    FormulaView(latex: latex)
+                case .code(let code):
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        Text(code)
+                            .font(.system(size: 12.5, design: .monospaced))
+                            .foregroundColor(DS.Colors.codeText)
+                            .textSelection(.enabled)
+                            .padding(12)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.well))
+                }
+            }
+        }
+        .textSelection(.enabled)
+    }
+}
