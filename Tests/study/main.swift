@@ -268,5 +268,26 @@ check(!StudyPageReading.looksGarbled(english) && StudyPageReading.looksGarbled(g
 check(!StudyPageReading.looksGarbled(String(repeating: "def merge(a, b): return sorted(a + b) # O(n log n) for xs in list ", count: 5)), "code is not garbled")
 check(StudyLibrary.passages(fromPageText: tamil).count >= 1, "tamil text makes passages")
 
+// MARK: Lecture to notes
+var chunker = LectureChunker()
+var cutAt = 0.0
+for step in 1...700 where cutAt == 0 { if chunker.add(seconds: 0.1, level: step == 450 ? 0.001 : 0.1) { cutAt = Double(step) / 10 } }
+check(cutAt == 45, "cut at a pause after forty seconds")
+chunker = LectureChunker(); cutAt = 0
+for step in 1...700 where cutAt == 0 { if chunker.add(seconds: 0.1, level: 0.1) { cutAt = Double(step) / 10 } }
+check(abs(cutAt - 58) < 0.2, "cut by 58 seconds without a pause")
+chunker.startNextPiece()
+check(!chunker.add(seconds: 1, level: 0.001) && chunker.seconds == 1, "next piece starts fresh")
+check(LectureText.startedOver(previous: "today we will look at deadlock and its four conditions", next: "mutual exclusion"), "recogniser started over")
+check(!LectureText.startedOver(previous: "today we will look at deadlock", next: "today we will look at deadlock and") && !LectureText.startedOver(previous: "today", next: "so"), "carried on")
+check(!LectureText.startedOver(previous: "today we will look at deadlock now", next: "today we"), "shortened is not started over")
+check(LectureText.clock(65) == "1:05" && LectureText.clock(3750) == "1:02:30", "lecture clock")
+let lecture = (0..<60).map { LectureSegment(start: Double($0) * 50, text: String(repeating: "word ", count: 200)) }
+let lectureParts = LectureText.parts(lecture)
+check(lectureParts.count == 2 && lectureParts.allSatisfy { $0.count <= 41_000 } && lectureParts[1].hasPrefix("["), "long lecture in parts")
+check(LectureText.estimatedRupees(lecture) > 0.2 && LectureText.estimatedRupees(lecture) < 1, "lecture notes cost")
+let lectureDoc = LectureText.document(title: "OS 4", notes: "## Deadlock (0:00)", segments: [LectureSegment(start: 0, text: "hello")])
+check(lectureDoc.hasPrefix("# OS 4\n\n## Deadlock (0:00)\n\n## Transcript\n\n[0:00] hello"), "lecture note")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

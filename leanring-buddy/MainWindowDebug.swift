@@ -82,6 +82,15 @@ enum MainWindowDebug {
                 report += "sources found: \(answer.sources.map { "[\($0.number)] \($0.placeLabel) (\(String(format: "%.2f", $0.score)))" })\n"
                 report += "tokens: \(chat.lastTokenSummary)\ncited: \(answer.citedNumbers)\nerror: \(answer.errorText ?? "none")\nA: \(answer.text)\n\n"
             }
+            // A recording written down on this Mac. Never asks for permission: says so instead.
+            if let recording = defaults.string(forKey: "ThambiDebugLecture") {
+                let lecture = LectureRecorder.shared
+                if LectureRecorder.isAllowedAlready {
+                    lecture.read(URL(fileURLWithPath: recording))
+                    while lecture.isBusy { try? await Task.sleep(nanoseconds: 200_000_000) }
+                    report += "lecture error: \(lecture.errorText ?? "none")\n\(LectureText.transcript(lecture.segments))\n"
+                } else { report += "lecture: speech recognition isn't allowed for this copy\n" }
+            }
             // One real quiz: questions made, the first one answered and checked.
             if let quizSubject = defaults.string(forKey: "ThambiDebugQuiz") {
                 let practice = StudyPracticeStore.shared

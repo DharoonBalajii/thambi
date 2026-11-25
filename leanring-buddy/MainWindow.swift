@@ -115,7 +115,7 @@ struct MainWindowView: View {
                 switch page {
                 case .today: TodayPage(library: library, chat: chat, practice: practice, planner: planner, insights: insights, progress: progress, social: social, page: $page, onAdd: chooseFilesToAdd)
                 case .ask: AskPage(library: library, chat: chat, onAdd: chooseFilesToAdd)
-                case .library: LibraryPage(library: library, chat: chat, onAdd: chooseFilesToAdd)
+                case .library: LibraryPage(library: library, chat: chat, onAdd: chooseFilesToAdd) { pendingAdd = $0 }
                 case .notes: NotesPage(library: library, chat: chat)
                 case .practice: PracticePage(practice: practice, library: library, chat: chat, progress: progress)
                 case .plan: PlanPage(planner: planner, library: library, chat: chat)
@@ -876,6 +876,7 @@ private struct LibraryPage: View {
     @ObservedObject var library: StudyLibraryStore
     @ObservedObject var chat: StudyChatModel
     let onAdd: () -> Void
+    let onReceive: ([URL]) -> Void
 
     @State private var materialPendingRemoval: StudyMaterial?
     @State private var aiReading: AIReading?
@@ -913,6 +914,7 @@ private struct LibraryPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: chat.subjectScope ?? "Library", subtitle: subtitle) {
+                PhoneImportButton(onReceive: onReceive)
                 WindowButton(title: "Add materials", systemImage: "plus", prominence: .primary, action: onAdd)
             }
 
@@ -1296,6 +1298,8 @@ private struct NotesPage: View {
     @ObservedObject var library: StudyLibraryStore
     @ObservedObject var chat: StudyChatModel
 
+    @ObservedObject private var lecture = LectureRecorder.shared
+    @State private var showsLecture = false
     @State private var selectedNoteID: UUID?
     @State private var draftTitle = ""
     @State private var draftText = ""
@@ -1304,10 +1308,17 @@ private struct NotesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(title: "Notes", subtitle: "Markdown files on this Mac, searched along with your materials.") {
-                WindowButton(title: "New note", systemImage: "square.and.pencil", action: newNote)
+            PageHeader(title: showsLecture ? "Lecture to notes" : "Notes", subtitle: showsLecture ? "Written down on this Mac. The sound isn't kept." : "Markdown files on this Mac, searched along with your materials.") {
+                if showsLecture {
+                    WindowButton(title: "Back to notes") { showsLecture = false }
+                } else {
+                    WindowButton(title: lecture.phase == .recording ? "Recording \(LectureText.clock(lecture.elapsed))" : "Lecture to notes", systemImage: "mic") { showsLecture = true }
+                    WindowButton(title: "New note", systemImage: "square.and.pencil", action: newNote)
+                }
             }
-            if library.notes.isEmpty && selectedNoteID == nil && draftText.isEmpty && !isDirty {
+            if showsLecture {
+                LectureView(recorder: lecture, library: library) { showsLecture = false; selectedNoteID = nil }
+            } else if library.notes.isEmpty && selectedNoteID == nil && draftText.isEmpty && !isDirty {
                 notesEmptyState
             } else {
                 HStack(spacing: 0) {
