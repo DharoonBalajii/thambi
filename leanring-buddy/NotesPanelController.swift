@@ -72,6 +72,11 @@ final class NotesPanelController: ObservableObject {
         panel?.orderOut(nil)
     }
 
+    #if DEBUG
+    /// Sets the notes without opening the box (pictures of the box in test runs).
+    func setForTesting(markdown newMarkdown: String) { markdown = newMarkdown }
+    #endif
+
     func cycleTextStyle() {
         let allStyles = NotesTextStyle.allCases
         let nextIndex = ((allStyles.firstIndex(of: textStyle) ?? 0) + 1) % allStyles.count

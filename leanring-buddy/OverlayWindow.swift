@@ -103,6 +103,29 @@ enum BuddyNavigationMode {
 // triangle when it is. During voice interaction, the triangle is
 // replaced by a waveform (listening), spinner (processing), or
 // streaming text bubble (responding).
+// MARK: - Speech bubble
+
+/// The little label beside the buddy: the welcome, the onboarding hint and what it points at.
+/// `freshness` is 1 the moment it appears and 0 once it has settled.
+struct OverlayBubble: View {
+    let text: String
+    var freshness: Double = 0
+
+    var body: some View {
+        Text(text)
+            .font(DS.font(11, .medium))
+            .foregroundColor(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(DS.Colors.overlayCursorBlue)
+                    .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.5 + freshness), radius: 6 + freshness * 16, x: 0, y: 0)
+            )
+            .fixedSize()
+    }
+}
+
 struct BlueCursorView: View {
     let screenFrame: CGRect
     let isFirstAppearance: Bool
@@ -209,17 +232,7 @@ struct BlueCursorView: View {
 
             // Welcome speech bubble (first launch only)
             if isCursorOnThisScreen && showWelcome && !welcomeText.isEmpty {
-                Text(welcomeText)
-                    .font(DS.font(11, .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(DS.Colors.overlayCursorBlue)
-                            .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.5), radius: 6, x: 0, y: 0)
-                    )
-                    .fixedSize()
+                OverlayBubble(text: welcomeText)
                     .overlay(
                         GeometryReader { geo in
                             Color.clear
@@ -237,17 +250,7 @@ struct BlueCursorView: View {
 
             // Onboarding prompt — "press control + option and say hi" streamed after the welcome message
             if isCursorOnThisScreen && companionManager.showOnboardingPrompt && !companionManager.onboardingPromptText.isEmpty {
-                Text(companionManager.onboardingPromptText)
-                    .font(DS.font(11, .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(DS.Colors.overlayCursorBlue)
-                            .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.5), radius: 6, x: 0, y: 0)
-                    )
-                    .fixedSize()
+                OverlayBubble(text: companionManager.onboardingPromptText)
                     .overlay(
                         GeometryReader { geo in
                             Color.clear
@@ -267,21 +270,7 @@ struct BlueCursorView: View {
             // Pops in with a scale-bounce (0.5x → 1.0x spring) and a bright initial
             // glow that settles, creating a "materializing" effect.
             if buddyNavigationMode == .pointingAtTarget && !navigationBubbleText.isEmpty {
-                Text(navigationBubbleText)
-                    .font(DS.font(11, .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(DS.Colors.overlayCursorBlue)
-                            .shadow(
-                                color: DS.Colors.overlayCursorBlue.opacity(0.5 + (1.0 - navigationBubbleScale) * 1.0),
-                                radius: 6 + (1.0 - navigationBubbleScale) * 16,
-                                x: 0, y: 0
-                            )
-                    )
-                    .fixedSize()
+                OverlayBubble(text: navigationBubbleText, freshness: 1.0 - navigationBubbleScale)
                     .overlay(
                         GeometryReader { geo in
                             Color.clear
@@ -962,6 +951,8 @@ class OverlayWindowManager {
 struct TargetHighlightView: View {
     let target: CGPoint
     let buddyRestingPosition: CGPoint
+    /// True draws the finished arrow at once, with no movement (pictures of the overlay).
+    var startsDrawn = false
 
     @State private var arrowShaftProgress: CGFloat = 0.0
     @State private var arrowHeadOpacity: Double = 0.0
@@ -1011,6 +1002,11 @@ struct TargetHighlightView: View {
             y: directionTowardTarget.y * arrowNudgeTowardTargetDistance
         )
         .onAppear {
+            if startsDrawn {
+                arrowShaftProgress = 1.0
+                arrowHeadOpacity = 1.0
+                return
+            }
             withAnimation(.easeOut(duration: 0.4)) {
                 arrowShaftProgress = 1.0
             }

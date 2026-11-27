@@ -15,7 +15,7 @@ import SwiftUI
 @MainActor
 enum MainWindowDebug {
     /// Made-up study history for looking at pages. Only ever written to a test library.
-    private static func seed(_ library: StudyLibraryStore) async {
+    static func seed(_ library: StudyLibraryStore) async {
         StudySample.add(to: library)
         while library.importItems.contains(where: { $0.status == .reading }) { try? await Task.sleep(nanoseconds: 200_000_000) }
         let practice = StudyPracticeStore.shared

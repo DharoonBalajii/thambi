@@ -48,6 +48,11 @@ final class DrawingPanelController: ObservableObject {
         panel?.orderOut(nil)
     }
 
+    #if DEBUG
+    /// Sets the drawing without opening the box (pictures of the box in test runs).
+    func setForTesting(_ newDrawing: ThambiDrawing.Drawing) { drawing = newDrawing; visibleSteps = nil }
+    #endif
+
     /// The voice reached the sentence about the next part.
     func revealNextStep() {
         guard let drawing, let shown = visibleSteps else { return }

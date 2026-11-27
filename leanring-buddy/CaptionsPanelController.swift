@@ -64,6 +64,19 @@ final class CaptionsPanelController {
         panel?.orderOut(nil)
     }
 
+    #if DEBUG
+    /// The caption drawn into a never-shown panel, for pictures in test runs.
+    func contentViewForTesting(text: String) -> NSView? {
+        let captionsPanel = panel ?? makePanel()
+        panel = captionsPanel
+        captionLabel?.stringValue = text
+        let textSize = Self.captionTextSize(for: text, screenWidth: 1200)
+        captionsPanel.setContentSize(CGSize(width: textSize.width + Self.horizontalPadding * 2, height: textSize.height + Self.verticalPadding * 2))
+        captionLabel?.frame = CGRect(x: Self.horizontalPadding, y: Self.verticalPadding, width: textSize.width, height: textSize.height)
+        return captionsPanel.contentView
+    }
+    #endif
+
     /// The size the caption text needs, wrapped to at most `maximumCaptionWidth` (or the screen).
     static func captionTextSize(for captionText: String, screenWidth: CGFloat) -> CGSize {
         let widthLimit = max(200, min(maximumCaptionWidth, screenWidth - 120))

@@ -61,6 +61,11 @@ final class StudyChatModel: ObservableObject {
     private var currentAnswerID: UUID?
     private var modeObserver: NSObjectProtocol?
 
+    #if DEBUG
+    /// A made-up conversation for pictures of the Ask page. No AI is called.
+    func setMessagesForTesting(_ newMessages: [StudyChatMessage]) { messages = newMessages }
+    #endif
+
     init(library: StudyLibraryStore = .shared) {
         self.library = library
         modeObserver = NotificationCenter.default.addObserver(forName: ThambiSettings.studyModeChangedNotification, object: nil, queue: .main) { [weak self] _ in

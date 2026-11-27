@@ -54,6 +54,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 0])
         DS.Typeface.register()
+        #if DEBUG
+        // Pictures of every surface for design work: nothing else starts.
+        if DesignGalleryDebug.runIfAsked(companionManager: companionManager) { return }
+        #endif
         Task.detached(priority: .utility) { ThambiPrivacy.secureDataDirectory() }
         ThambiSettings.applyAppearance()
 
