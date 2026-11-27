@@ -1,0 +1,62 @@
+<Page
+    x:Class="Thambi.App.Pages.FriendsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Padding="32,16,32,24" ColumnSpacing="24">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="320" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <ScrollViewer>
+            <StackPanel Spacing="10">
+                <TextBlock Text="Friends" Style="{StaticResource ThambiPageTitleStyle}" />
+                <TextBlock Style="{StaticResource ThambiHintStyle}" TextWrapping="Wrap" Text="Study with friends on the same Wi-Fi, PC to PC, encrypted, with no server. Friends see your subject and minutes, never your screen." />
+                <ToggleSwitch x:Name="EnabledToggle" Header="Study with friends" Toggled="OnEnabledToggled" />
+                <TextBox x:Name="NameBox" Header="Your name, as friends see it" LostFocus="OnNameChanged" />
+                <TextBlock x:Name="InvitationText" TextWrapping="Wrap" Visibility="Collapsed" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <StackPanel x:Name="InvitationButtons" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <Button Content="Join" Click="OnJoin" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                    <Button Content="Not now" Click="OnDecline" />
+                </StackPanel>
+
+                <TextBlock Text="Requests" Style="{StaticResource ThambiSectionTitleStyle}" x:Name="RequestsTitle" />
+                <StackPanel x:Name="RequestsList" Spacing="6" />
+                <TextBlock Text="Your friends" Style="{StaticResource ThambiSectionTitleStyle}" />
+                <ListView x:Name="FriendsList" SelectionMode="Single" SelectionChanged="OnFriendSelected" />
+                <TextBlock Text="Nearby" Style="{StaticResource ThambiSectionTitleStyle}" />
+                <StackPanel x:Name="NearbyList" Spacing="6" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Column="1" RowSpacing="8" x:Name="ConversationPanel" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Spacing="2">
+                <TextBlock x:Name="FriendNameText" Style="{StaticResource ThambiSectionTitleStyle}" />
+                <TextBlock x:Name="FriendStatusText" Style="{StaticResource ThambiHintStyle}" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" x:Name="MessagesScroller">
+                <StackPanel x:Name="MessagesList" Spacing="8" />
+            </ScrollViewer>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                <Button Content="Focus together for 25 min" Click="OnStudyTogether" />
+                <Button Content="Share cards" Click="OnShareCards" />
+                <Button Content="Share last drawing" Click="OnShareDrawing" x:Name="ShareDrawingButton" />
+                <Button Content="Remove friend" Click="OnRemoveFriend" />
+            </StackPanel>
+            <Grid Grid.Row="3" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="MessageBox" PlaceholderText="Message" KeyDown="OnMessageKeyDown" />
+                <Button Grid.Column="1" Content="Send" Click="OnSend" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

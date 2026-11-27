@@ -1,0 +1,66 @@
+<Page
+    x:Class="Thambi.App.Pages.PracticePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Padding="32,16,32,24" Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Text="Practice" Style="{StaticResource ThambiPageTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Flashcards come back just before you would forget them. Reviewing is free. A quiz or a set of cards is one small AI call from your own passages." />
+
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                <ComboBox x:Name="SubjectBox" Header="Subject" MinWidth="240" SelectionChanged="OnSubjectChanged" />
+            </StackPanel>
+
+            <!-- Review -->
+            <TextBlock x:Name="DueText" Style="{StaticResource ThambiSectionTitleStyle}" Margin="0,12,0,0" />
+            <Border x:Name="CardPanel" Visibility="Collapsed" Padding="20" CornerRadius="8"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel Spacing="12">
+                    <TextBlock x:Name="FrontText" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock x:Name="BackText" TextWrapping="Wrap" Visibility="Collapsed" IsTextSelectionEnabled="True" />
+                    <TextBlock x:Name="CardSourceText" Style="{StaticResource ThambiHintStyle}" />
+                    <Button x:Name="RevealButton" Content="Show answer" Click="OnReveal" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                    <StackPanel x:Name="RatingPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <!-- Quiz -->
+            <TextBlock Text="Quiz" Style="{StaticResource ThambiSectionTitleStyle}" Margin="0,16,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="QuizButton" Content="Quiz me (about ₹0.05)" Click="OnStartQuiz" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                <Button x:Name="CardsButton" Content="Make flashcards" Click="OnMakeCards" />
+            </StackPanel>
+            <ProgressRing x:Name="WorkingRing" IsActive="False" HorizontalAlignment="Left" Width="20" Height="20" />
+            <InfoBar x:Name="ErrorBar" Severity="Warning" IsOpen="False" />
+            <TextBlock x:Name="SummaryText" Style="{StaticResource ThambiHintStyle}" />
+
+            <Border x:Name="QuizPanel" Visibility="Collapsed" Padding="20" CornerRadius="8"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel Spacing="10">
+                    <TextBlock x:Name="QuizProgressText" Style="{StaticResource ThambiHintStyle}" />
+                    <TextBlock x:Name="QuestionText" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBox x:Name="AnswerBox" PlaceholderText="Your answer" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />
+                    <StackPanel x:Name="CheckPanel" Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="CheckButton" Content="Check my answer" Click="OnCheck" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                        <Button Content="I'll mark it myself (free)" Click="OnShowExpected" />
+                    </StackPanel>
+                    <StackPanel x:Name="ResultPanel" Spacing="6" Visibility="Collapsed">
+                        <TextBlock x:Name="VerdictText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock x:Name="FeedbackText" TextWrapping="Wrap" />
+                        <TextBlock x:Name="ExpectedText" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                        <TextBlock x:Name="QuestionSourceText" Style="{StaticResource ThambiHintStyle}" />
+                    </StackPanel>
+                    <StackPanel x:Name="SelfMarkPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                        <Button Content="I got it" Click="OnMarkCorrect" />
+                        <Button Content="Partly" Click="OnMarkPartly" />
+                        <Button Content="I missed it" Click="OnMarkWrong" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="NextButton" Content="Next question" Click="OnNext" Visibility="Collapsed" />
+                        <Button Content="End quiz" Click="OnEndQuiz" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

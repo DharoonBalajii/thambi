@@ -6,7 +6,7 @@ using Thambi.Platform.Windows.Hosting;
 
 namespace Thambi.App;
 
-/// <summary>The study window: Ask, Library, Notes, Settings. Closing it hides it to the tray.</summary>
+/// <summary>The study window: Ask, Library, Notes, Practice, Exam plan, Friends, Settings. Closing it hides it to the tray.</summary>
 public sealed partial class MainWindow : Window
 {
     private readonly ThambiHost _host;
@@ -81,6 +81,9 @@ public sealed partial class MainWindow : Window
         {
             "library" => typeof(LibraryPage),
             "notes" => typeof(NotesPage),
+            "practice" => typeof(PracticePage),
+            "plan" => typeof(PlanPage),
+            "friends" => typeof(FriendsPage),
             "settings" => typeof(SettingsPage),
             _ => typeof(AskPage),
         };

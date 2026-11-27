@@ -61,6 +61,10 @@
             <ToggleSwitch x:Name="ControlLongToggle" Header="Web pages and long tasks (costs more, up to ₹12 a task)" Toggled="OnControlLongToggled" />
             <ToggleSwitch x:Name="ControlStepsToggle" Header="Show every step" Toggled="OnControlStepsToggled" />
 
+            <TextBlock Text="Study with friends" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <ToggleSwitch x:Name="FriendsToggle" Header="Let friends on this Wi-Fi find me" Toggled="OnFriendsToggled" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Your name is visible to others nearby who also turned this on. Friends you accept see your subject and study minutes, never your screen. Windows may ask once to allow Thambi on private networks." />
+
             <TextBlock Text="What Thambi remembers" Style="{StaticResource ThambiSectionTitleStyle}" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Memory changes only when you say &quot;remember…&quot; or &quot;forget…&quot;. The dictionary keeps names and course words spelled right. Both are plain text files you can edit." />
             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">

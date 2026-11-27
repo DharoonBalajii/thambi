@@ -16,7 +16,9 @@ public static class DrawingParser
     private sealed record Token(string Text, bool IsQuoted);
 
     /// <summary>Null when nothing drawable is left.</summary>
-    public static DrawingDescription? Parse(string source)
+    public static DrawingDescription? Parse(string source) => ParseCore(source) is { } drawing ? drawing with { Source = source } : null;
+
+    private static DrawingDescription? ParseCore(string source)
     {
         if (source.Length > DrawingRules.MaximumSourceCharacters) source = source[..DrawingRules.MaximumSourceCharacters];
         string kind = "", title = "";

@@ -1,0 +1,29 @@
+<Page
+    x:Class="Thambi.App.Pages.PlanPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer>
+        <StackPanel Padding="32,16,32,24" Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
+            <TextBlock Text="Exam plan" Style="{StaticResource ThambiPageTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Paste your syllabus units and pick past papers. Thambi finds the questions that keep coming back and spreads the units over the days left, with revision 1, 3 and 7 days later. Free, on this PC." />
+
+            <TextBlock Text="Today" Style="{StaticResource ThambiSectionTitleStyle}" Margin="0,8,0,0" />
+            <StackPanel x:Name="TodayList" Spacing="4" />
+
+            <TextBlock Text="New plan" Style="{StaticResource ThambiSectionTitleStyle}" Margin="0,16,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <ComboBox x:Name="SubjectBox" Header="Subject" MinWidth="220" IsEditable="True" SelectionChanged="OnSubjectChanged" />
+                <CalendarDatePicker x:Name="ExamDatePicker" Header="Exam date" />
+            </StackPanel>
+            <TextBox x:Name="UnitsBox" Header="Units, one a line" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120"
+                     PlaceholderText="Unit 1: Relational model&#x0a;Unit 2: SQL&#x0a;Unit 3: Normalisation" />
+            <TextBlock Text="Past papers in this subject" Style="{StaticResource BodyStrongTextBlockStyle}" />
+            <StackPanel x:Name="PapersList" Spacing="2" />
+            <Button x:Name="MakeButton" Content="Make the plan" Click="OnMakePlan" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+            <InfoBar x:Name="ErrorBar" Severity="Informational" IsOpen="False" />
+
+            <TextBlock Text="Your plans" Style="{StaticResource ThambiSectionTitleStyle}" Margin="0,16,0,0" />
+            <StackPanel x:Name="PlansList" Spacing="16" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

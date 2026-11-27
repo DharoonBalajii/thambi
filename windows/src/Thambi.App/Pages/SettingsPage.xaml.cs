@@ -63,6 +63,7 @@ public sealed partial class SettingsPage : Page
         ControlApprovalBox.SelectedIndex = Math.Max(0, Array.FindIndex(Approvals, a => a.Mode == settings.ControlApprovalMode));
         ControlLongToggle.IsOn = settings.ControlLongTasks;
         ControlStepsToggle.IsOn = settings.ControlStepsVisible;
+        FriendsToggle.IsOn = settings.FriendsEnabled;
         ShowKeyStates();
         _loading = false;
     }
@@ -187,4 +188,9 @@ public sealed partial class SettingsPage : Page
     private void OnEditMemory(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("notepad.exe", $"\"{App.Host.Paths.MemoryFile}\"") { UseShellExecute = false });
     private void OnEditDictionary(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("notepad.exe", $"\"{App.Host.Paths.DictionaryFile}\"") { UseShellExecute = false });
     private void OnOpenFolder(object sender, RoutedEventArgs e) => Open(App.Host.Paths.Root);
+
+    private void OnFriendsToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) App.Host.Friends.SetEnabled(FriendsToggle.IsOn);
+    }
 }

@@ -110,6 +110,15 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         // Off until the student turns it on in Settings or on the Friends page.
         Friends = new FriendsStore(Paths.FriendsDirectory, new LanTransport(log: Log), () => Settings.Current.FriendsEnabled,
             enabled => Settings.Update(s => s with { FriendsEnabled = enabled }), Environment.UserName, Progress, Focus, Practice, Library, Log);
+        // The last drawing can be shared; a friend's drawing is read again here and never run as code.
+        Drawings.Changed += isNew =>
+        {
+            if (isNew && Drawings.Drawing is { Source: { } source } drawing) Friends.LastDrawing = (drawing.Title, source);
+        };
+        Friends.DrawingRequested += source =>
+        {
+            if (DrawingParser.Parse(source) is { } drawing) Drawings.Show(drawing, buildsUp: false);
+        };
         _voiceServer = new LocalVoiceServerClient();
         _speech = new WindowsSpeechOutput(_voiceServer, () => Settings.Current.VoiceSpeed, Log);
         _capturer = new WindowsScreenCapturer(Log);

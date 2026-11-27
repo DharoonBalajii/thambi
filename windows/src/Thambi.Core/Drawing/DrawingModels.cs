@@ -2,7 +2,11 @@ namespace Thambi.Core.Drawing;
 
 // What a drawing is (ThambiDrawing.swift). The AI writes a few lines; these are what they become.
 
-public sealed record DrawingDescription(string Title, DrawingContent Content, int StepCount = 1);
+public sealed record DrawingDescription(string Title, DrawingContent Content, int StepCount = 1)
+{
+    /// <summary>The text it was read from, so it can be shared with a friend and drawn again there.</summary>
+    public string? Source { get; init; }
+}
 
 public abstract record DrawingContent;
 
