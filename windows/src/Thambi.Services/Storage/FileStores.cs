@@ -66,6 +66,8 @@ public sealed record ThambiSettings
     public bool ControlLongTasks { get; init; }
     /// <summary>Show the card for every step, not only the ones that wait.</summary>
     public bool ControlStepsVisible { get; init; } = true;
+    /// <summary>Study with friends on the local network. Off until the student turns it on.</summary>
+    public bool FriendsEnabled { get; init; }
 
     public ThambiSettings Normalized() => this with
     {

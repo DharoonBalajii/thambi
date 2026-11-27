@@ -44,8 +44,11 @@ public sealed class PracticeStore
     private bool _fileIsUnreadable;
     private int _isWorking;
 
-    public PracticeStore(string practiceDirectory, IAnswerModel model, StudyLibraryStore library, IThambiLog? log = null)
+    private readonly StudyProgressStore? _progress;
+
+    public PracticeStore(string practiceDirectory, IAnswerModel model, StudyLibraryStore library, IThambiLog? log = null, StudyProgressStore? progress = null)
     {
+        _progress = progress;
         _file = Path.Combine(practiceDirectory, "cards.json");
         _model = model;
         _library = library;
@@ -70,7 +73,11 @@ public sealed class PracticeStore
     public IReadOnlyList<StudyCard> DueCards(string? subject, DateTimeOffset now) =>
         Cards(subject).Where(c => c.Due <= now).OrderBy(c => c.Due).ToArray();
 
-    public void Review(Guid id, StudyRating rating, DateTimeOffset now) => Replace(id, card => Fsrs.Review(card, rating, now));
+    public void Review(Guid id, StudyRating rating, DateTimeOffset now)
+    {
+        Replace(id, card => Fsrs.Review(card, rating, now));
+        _progress?.RecordReview();
+    }
 
     public void Update(Guid id, string front, string back) => Replace(id, card => card with { Front = front, Back = back });
 
@@ -185,6 +192,7 @@ public sealed class PracticeStore
             Origin = CardOrigin.Quiz,
         });
         quiz.Results[question.Id] = new QuizResult(verdict, feedback, added, markedByStudent);
+        _progress?.RecordReview();
     }
 
     // ---------------------------------------------------------------- making cards

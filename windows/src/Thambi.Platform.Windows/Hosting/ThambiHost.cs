@@ -18,6 +18,7 @@ using Thambi.Platform.Windows.Speech;
 using Thambi.Services.Ai;
 using Thambi.Services.Library;
 using Thambi.Services.Practice;
+using Thambi.Services.Social;
 using Thambi.Services.Rendering;
 using Thambi.Services.Security;
 using Thambi.Services.Speech;
@@ -42,6 +43,9 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public StudyLibraryStore Library { get; }
     public PracticeStore Practice { get; }
     public PlanStore Plans { get; }
+    public StudyProgressStore Progress { get; }
+    public FocusTimer Focus { get; }
+    public FriendsStore Friends { get; }
     public AskPipeline Pipeline { get; }
     public PushToTalkSession Session { get; }
     /// <summary>The drawing being shown. The drawing window listens to it.</summary>
@@ -99,8 +103,13 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
             () => Settings.Current.MemorySubjects, meaning: null, log: Log);
 
         _model = new OpenRouterAnswerModel(Secrets);
-        Practice = new PracticeStore(Paths.PracticeDirectory, _model, Library, Log);
-        Plans = new PlanStore(Paths.PracticeDirectory, _model, Library, materialReader, log: Log);
+        Progress = new StudyProgressStore(Paths.PracticeDirectory, log: Log);
+        Focus = new FocusTimer(Progress);
+        Practice = new PracticeStore(Paths.PracticeDirectory, _model, Library, Log, Progress);
+        Plans = new PlanStore(Paths.PracticeDirectory, _model, Library, materialReader, log: Log, progress: Progress);
+        // Off until the student turns it on in Settings or on the Friends page.
+        Friends = new FriendsStore(Paths.FriendsDirectory, new LanTransport(log: Log), () => Settings.Current.FriendsEnabled,
+            enabled => Settings.Update(s => s with { FriendsEnabled = enabled }), Environment.UserName, Progress, Focus, Practice, Library, Log);
         _voiceServer = new LocalVoiceServerClient();
         _speech = new WindowsSpeechOutput(_voiceServer, () => Settings.Current.VoiceSpeed, Log);
         _capturer = new WindowsScreenCapturer(Log);
@@ -208,6 +217,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public void Dispose()
     {
         Pipeline.Stop();
+        Friends.Dispose();
+        Focus.Dispose();
         _hook.Dispose();
         _tray.Dispose();
         _microphone.Dispose();

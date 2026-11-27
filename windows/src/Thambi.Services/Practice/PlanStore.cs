@@ -67,10 +67,12 @@ public sealed class PlanStore
     private List<SavedStudyPlan> _plans = [];
     private bool _fileIsUnreadable;
     private int _isWorking;
+    private readonly StudyProgressStore? _progress;
 
     public PlanStore(string practiceDirectory, IAnswerModel model, StudyLibraryStore library, MaterialReader reader,
-        Func<DateOnly>? today = null, IThambiLog? log = null)
+        Func<DateOnly>? today = null, IThambiLog? log = null, StudyProgressStore? progress = null)
     {
+        _progress = progress;
         _file = Path.Combine(practiceDirectory, "plans.json");
         _model = model;
         _library = library;
@@ -193,12 +195,16 @@ public sealed class PlanStore
 
     // ---------------------------------------------------------------- following it
 
-    public void SetDone(Guid planId, PlanTask task, DateOnly day, bool isDone) => Change(planId, p =>
+    public void SetDone(Guid planId, PlanTask task, DateOnly day, bool isDone)
     {
-        var done = p.DoneTaskIds.ToHashSet();
-        if (isDone) done.Add(task.IdOn(StudyDay.Key(day))); else done.Remove(task.IdOn(StudyDay.Key(day)));
-        return p with { DoneTaskIds = done };
-    });
+        Change(planId, p =>
+        {
+            var done = p.DoneTaskIds.ToHashSet();
+            if (isDone) done.Add(task.IdOn(StudyDay.Key(day))); else done.Remove(task.IdOn(StudyDay.Key(day)));
+            return p with { DoneTaskIds = done };
+        });
+        if (isDone) _progress?.RecordReview();
+    }
 
     public int MissedCount(SavedStudyPlan plan) => StudyPlanProgress.Missed(plan.Days, plan.DoneTaskIds, _today()).Count;
 

@@ -19,6 +19,7 @@ public sealed class AppPaths
     public string LibraryDirectory => Path.Combine(Root, "Library");
     public string NotesDirectory => Path.Combine(Root, "Notes");
     public string PracticeDirectory => Path.Combine(Root, "Practice");
+    public string FriendsDirectory => Path.Combine(Root, "Friends");
     public string LogFile => Path.Combine(Root, "thambi.log");
     /// <summary>A git-ignored key file the student may drop here once; imported, then deleted.</summary>
     public string KeyImportFile => Path.Combine(Root, "thambi-keys.env");
