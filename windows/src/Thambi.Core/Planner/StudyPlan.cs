@@ -15,8 +15,26 @@ public sealed record PlanTask(PlanTaskKind Kind, string? Unit = null)
         _ => "Revise everything",
     };
 
-    /// <summary>Stable per day, so ticks survive a rebuilt plan with the same tasks.</summary>
-    public string IdOn(string dayKey) => $"{dayKey}|{Kind}|{Unit}";
+    /// <summary>Stable per day, so ticks survive a rebuilt plan with the same tasks. Same text as the Mac ("2026-11-20|learn|Unit 1").</summary>
+    public string IdOn(string dayKey) => $"{dayKey}|{RawKind(Kind)}|{Unit}";
+
+    /// <summary>The Mac's raw values: learn, revise, papers, fullRevision.</summary>
+    public static string RawKind(PlanTaskKind kind) => kind switch
+    {
+        PlanTaskKind.Learn => "learn",
+        PlanTaskKind.Revise => "revise",
+        PlanTaskKind.Papers => "papers",
+        _ => "fullRevision",
+    };
+
+    public static PlanTaskKind? KindFromRaw(string raw) => raw switch
+    {
+        "learn" => PlanTaskKind.Learn,
+        "revise" => PlanTaskKind.Revise,
+        "papers" => PlanTaskKind.Papers,
+        "fullRevision" => PlanTaskKind.FullRevision,
+        _ => null,
+    };
 }
 
 public sealed record PlanDay(DateOnly Date, IReadOnlyList<PlanTask> Tasks)

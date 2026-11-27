@@ -41,6 +41,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public FileTextStore Dictionary { get; }
     public StudyLibraryStore Library { get; }
     public PracticeStore Practice { get; }
+    public PlanStore Plans { get; }
     public AskPipeline Pipeline { get; }
     public PushToTalkSession Session { get; }
     /// <summary>The drawing being shown. The drawing window listens to it.</summary>
@@ -93,11 +94,13 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         Memory.CreateIfMissing();
         Dictionary.CreateIfMissing();
 
-        Library = new StudyLibraryStore(Paths.LibraryDirectory, Paths.NotesDirectory, new MaterialReader(new WindowsOcrEngine(Log)),
+        var materialReader = new MaterialReader(new WindowsOcrEngine(Log));
+        Library = new StudyLibraryStore(Paths.LibraryDirectory, Paths.NotesDirectory, materialReader,
             () => Settings.Current.MemorySubjects, meaning: null, log: Log);
 
         _model = new OpenRouterAnswerModel(Secrets);
         Practice = new PracticeStore(Paths.PracticeDirectory, _model, Library, Log);
+        Plans = new PlanStore(Paths.PracticeDirectory, _model, Library, materialReader, log: Log);
         _voiceServer = new LocalVoiceServerClient();
         _speech = new WindowsSpeechOutput(_voiceServer, () => Settings.Current.VoiceSpeed, Log);
         _capturer = new WindowsScreenCapturer(Log);
