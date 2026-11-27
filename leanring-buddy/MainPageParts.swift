@@ -72,6 +72,8 @@ struct WindowButton: View {
 struct WindowButtonStyle: ButtonStyle {
     let prominence: WindowButton.Prominence
     var isEnabled = true
+    /// The menu bar panel uses a smaller control than the window.
+    var height: CGFloat = DS.Layout.controlHeight
 
     @State private var isHovered = false
 
@@ -79,8 +81,8 @@ struct WindowButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
         configuration.label
             .foregroundColor(foreground)
-            .padding(.horizontal, prominence == .plain ? 6 : 11)
-            .frame(height: DS.Layout.controlHeight)
+            .padding(.horizontal, prominence == .plain ? 6 : (height < DS.Layout.controlHeight ? 9 : 11))
+            .frame(height: height)
             .background(shape.fill(fill(isPressed: configuration.isPressed)))
             .overlay(shape.strokeBorder(border, lineWidth: 1))
             .contentShape(shape)

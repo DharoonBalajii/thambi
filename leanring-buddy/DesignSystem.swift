@@ -47,6 +47,8 @@ enum DS {
 
         /// The deepest well: text fields, and the mascot's eyes.
         static let well = Color(light: "#FFFFFF", dark: "#111113")
+        /// The raised thumb of a segmented control: lighter than its track in both modes.
+        static let controlThumb = Color(light: "#FFFFFF", dark: "#55555C", lightContrast: "#FFFFFF", darkContrast: "#66666E")
 
         // Amber: the person.
 

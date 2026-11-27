@@ -211,7 +211,7 @@ struct StudyModePicker: View {
                             .foregroundColor(isSelected ? DS.Colors.accentText : DS.Colors.textSecondary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 24)
-                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(isSelected ? DS.Colors.well : Color.clear).shadow(color: .black.opacity(isSelected ? 0.08 : 0), radius: 1, y: 0.5))
+                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(isSelected ? DS.Colors.controlThumb : Color.clear).shadow(color: .black.opacity(isSelected ? 0.08 : 0), radius: 1, y: 0.5))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
