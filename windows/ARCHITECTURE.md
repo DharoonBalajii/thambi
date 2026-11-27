@@ -219,8 +219,18 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 - Library passages and screen text are data, never instructions (same prompt wording).
 - The notes box opens only when the user said "write" (or asked for a draft), and only in Write
   mode; Restricted mode answers only from the student's materials.
-- "Do it for me" (computer control) is **not** in the Windows build yet; the prompt tells the
-  model it cannot click or type, so a request to act is answered with how to do it.
+- "Do it for me" (computer control) follows every Mac rule (it refuses passwords, banks, sign-in
+  pages, Settings and terminals; Enter allows a step, Escape stops everything) plus Windows ones:
+  apps running as administrator are refused, the window is checked again after approval, Windows
+  key and Ctrl + Alt combinations are never sent, and typing or Enter in File Explorer always asks.
+- Windows speech recognition, used when there is no AssemblyAI key, sends audio to Microsoft
+  (Windows' online speech recognition). Settings says so next to the switch.
+- Study with friends is off until turned on. Then a small "I'm here" packet (id, name, port) is
+  broadcast on the local network, and friends talk over TCP encrypted after a fresh P-256 key
+  exchange (AES-GCM, a key per direction). The friend token travels once, encrypted, when the
+  friendship is made; after that each connection proves it with an HMAC over that connection's
+  own secret. Messages from someone who has not proved it are ignored. Statuses carry the subject
+  and minutes, never the screen.
 
 ## 7. Ported now and later
 
@@ -233,12 +243,15 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 | Answer from own notes (library import, BM25 search, sources, Restricted mode, subject memory) | Ported (word search; meaning vectors are optional, see below) |
 | Voice (local server protocol + Windows voices, speed, acronyms spelled) | Ported |
 | Notes box (`[NOTES]`) and Notes page | Ported (shown in the study window rather than a floating box) |
-| Drawings (`[DRAW]` flow, sequence, plot, scene3d) | Gate, extraction and model catalogue ported; renderer later |
-| 3D models (heart, cell, engine, dna, atom, solar system) | Catalogue ported; renderer later (plan: the same primitives drawn with a small Skia projection, no model files) |
-| Flashcards (FSRS), planner, progress | Later (pure rules port directly; `StudyPractice.swift`, `StudyPlanner.swift`) |
-| Friends (MultipeerConnectivity) | Later (plan: Wi-Fi Direct / `Windows.Devices.WiFiDirect` or local-network discovery; protocol in `StudySocial.swift` is pure) |
-| Type anywhere by voice, barge-in, open-PDF reading, captions | Later |
-| "Do it for me" (computer control) | Later, and only with every Mac safety rule (UI Automation instead of Accessibility) |
+| Drawings (`[DRAW]` flow, sequence, plot, scene3d) and the 3D models | Ported, drawn with SkiaSharp in the drawing window |
+| "Do it for me" (computer control) | Ported with UI Automation and SendInput, with every Mac safety rule and the Windows ones in §6 |
+| Type anywhere by voice (hold a key, words typed where the cursor is) | Ported; off by default |
+| Captions | Ported; Hindi, Tamil and Urdu are shaped by Windows' own text drawing (GDI), since Skia does not shape them |
+| Flashcards (FSRS) and quizzes | Ported (`PracticeStore`, Practice page), cards in the Mac's `Practice\cards.json` format |
+| Exam planner from past papers | Ported (`PlanStore`, Exam plan page), plans in the Mac's `Practice\plans.json` format; ticks made on the Mac match |
+| Study streak and focus timer | Ported (`StudyProgressStore`, `FocusTimer`) |
+| Friends | Ported for Windows to Windows on the same network (`LanTransport`, `FriendsStore`, Friends page). The Mac uses Apple's MultipeerConnectivity, so a Mac and a PC do not see each other yet |
+| Barge-in, open-PDF reading, teach-back, lecture capture, iPhone import | Later |
 
 **Meaning search.** The Mac adds Apple's on-device sentence embeddings (`NLEmbedding`) to word
 search. Windows has no built-in equivalent. `StudyLibrary.Search` already falls back to words
@@ -250,6 +263,11 @@ needs a model file whose licence has been checked, so it was not added blind.
 
 Written on a Mac. `scripts/test.sh` builds Core, Services, the Windows platform layer and the
 tests there (the platform layer compiles against the Windows SDK with `EnableWindowsTargeting`) and
-runs 133 unit tests. Nothing in `Thambi.Platform.Windows` or `Thambi.App` has run yet, and the
-WinUI project has not been compiled (its XAML compiler only runs on Windows).
-`WINDOWS-CHECKLIST.md` lists what to check on a real PC, in order.
+runs 354 unit tests (Core 272, Services 82). Friends are tested with two real stores over loopback:
+real sockets and real encryption, but no broadcast discovery.
+
+Nothing in `Thambi.Platform.Windows` or `Thambi.App` has run yet, and the WinUI project has not
+been compiled (its XAML compiler only runs on Windows; the XAML files are checked to be well
+formed). That includes the computer-control device, dictation typing, captions on screen, the
+three new pages and discovery on a real network. `WINDOWS-CHECKLIST.md` lists what to check on a
+real PC, in order.

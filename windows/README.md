@@ -9,7 +9,7 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 [WINDOWS-CHECKLIST.md](WINDOWS-CHECKLIST.md).
 
 > **Status:** written and unit-tested on a Mac. The portable layers and the Windows platform
-> layer compile there and 133 tests pass. The app itself has not yet been built or run on Windows.
+> layer compile there and 354 tests pass. The app itself has not yet been built or run on Windows.
 
 ## What it does today
 
@@ -22,9 +22,16 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 | Your notes | Add PDFs (scans are read with Windows OCR), .pptx slides with speaker notes, .docx, text and pictures in Library. Answers cite them; Restricted mode answers only from them. |
 | Voice | The local Thambi voice server on `127.0.0.1:8789` if it is running, otherwise the Windows voice. |
 | Memory and dictionary | "Remember that…" / "forget…", and a dictionary that fixes names and course words in what you said. Plain text files. |
+| Drawings and 3D | Ask for a diagram, a graph or a 3D model (heart, cell, engine and more) and it is drawn in its own window, part by part as Thambi explains. |
+| Do it for me | Off by default. When on, Thambi can click and type for you, asking first. Enter allows a step, Escape stops everything. |
+| Type by voice | Off by default. Hold the chosen keys in any app and your words are typed where the cursor is. |
+| Captions | What Thambi says, at the bottom of the screen. |
+| Practice | Flashcards on a spaced schedule (free), quizzes from your own notes and answers checked by the AI (a few paise each). |
+| Exam plan | Units and past papers in, a day-by-day plan out, with the questions that keep coming back. Exports to your calendar. |
+| Friends | Off by default. Friends on the same Wi-Fi see what you are studying, chat, focus together and share notes, drawings and cards. PC to PC, encrypted, no server. Works between PCs only for now. |
 
-Not yet on Windows: drawings and 3D models, flashcards and planner, friends, dictation anywhere,
-captions, and computer control. See ARCHITECTURE.md §7.
+Not yet on Windows: barge-in, reading an open PDF, teach-back, lecture capture and iPhone import.
+See ARCHITECTURE.md §7.
 
 ## What you need
 
@@ -71,8 +78,10 @@ chat, issues or commits.
 ### Where Thambi keeps things
 
 `%LOCALAPPDATA%\Thambi`: `settings.json`, `memory.txt`, `dictionary.txt`, `Library\` (your
-materials' text and an index, in the same format as the Mac app), `Notes\` and `thambi.log`
-(counts and labels only: no keys, transcripts or screen text).
+materials' text and an index, in the same format as the Mac app), `Notes\`, `Practice\`
+(flashcards and exam plans in the Mac's format, and study progress), `Friends\` (your name,
+friends and messages, only if you turn friends on) and `thambi.log` (counts and labels only: no
+keys, transcripts or screen text).
 
 ## Tests
 
@@ -87,7 +96,9 @@ materials' text and an index, in the same format as the Mac app), `Notes\` and `
 They build Core, Services and the Windows platform layer and run the unit tests: the Mac's rules
 (library search, memory, dictionary, notes, speech, routing), plus the Windows-only parts
 (keyboard state machine with AltGr and Ctrl + Alt + Del, PCM conversion, AssemblyAI turns, request
-building, DPI mapping, the ask flow with fakes, library storage in the Mac format, overlay frames).
+building, DPI mapping, the ask flow with fakes, library storage in the Mac format, overlay frames,
+computer-control rules with a fake screen, dictation, captions, flashcards, plans, and two friends
+talking over loopback with real encryption).
 No test touches the network or spends API credit. Set `THAMBI_RENDER_DIR` to a folder to save the
 overlay test frames as PNGs.
 

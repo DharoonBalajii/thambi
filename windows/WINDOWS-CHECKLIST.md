@@ -88,11 +88,49 @@ Use a test OpenRouter key with a small spending limit while doing it.
 - [ ] Decide whether Thambi should start with Windows (not done yet: a startup task in the
       manifest for the package, a Run key for unpackaged).
 
+## 9. Drawings and 3D
+
+- [ ] "Draw the steps of mitosis" opens the drawing window; parts appear as the voice reaches them.
+- [ ] "Show me a 3D heart" draws the model and it can be turned with the mouse.
+
+## 10. Do it for me
+
+- [ ] Off by default. With it on, "open Notepad and type hello" asks before each step; Enter
+      allows, Escape stops everything at once.
+- [ ] It refuses a password box, a bank site, Settings, a terminal, and any app run as
+      administrator.
+- [ ] Typing into File Explorer always asks, even when the approval mode is set to ask less.
+
+## 11. Type by voice and captions
+
+- [ ] With a dictation shortcut chosen, holding it types into Notepad, Word and a browser box;
+      a short tap types nothing; a password field is never typed into.
+- [ ] Captions show at the bottom; Hindi, Tamil and Urdu join their letters correctly.
+
+## 12. Practice and exam plan
+
+- [ ] Practice: review a card, the next one comes; a blank quiz answer is marked wrong without an
+      AI call; a wrong answer becomes a card.
+- [ ] Exam plan: with two past papers, a repeated question shows "Asked 2x"; ticks survive making
+      the plan again; Add to calendar opens in Outlook or Google Calendar.
+- [ ] `Practice\cards.json` and `plans.json` copied from the Mac open as they are.
+
+## 13. Friends
+
+- [ ] Off by default. Turned on, Windows asks once to allow Thambi on private networks (allow
+      private only).
+- [ ] Two PCs on the same Wi-Fi see each other within 10 seconds; a request, accept, a message
+      and "delivered" all work; a message sent while the friend is away arrives when they return.
+- [ ] Focus together starts the timer on both. Shared cards, notes and a drawing open on the other
+      PC.
+- [ ] A college or public network that blocks broadcast: nobody is found. Note it; a typed-in
+      address may be needed.
+
 ## Later, deliberately not done blind
 
 - Move to Windows App SDK 2.x: bump the version in `Directory.Packages.props`, read its release
   notes, rebuild, repeat sections 1, 3 and 5.
-- Captions window, drawings and 3D renderer, flashcards, friends, computer control
-  (ARCHITECTURE.md §7).
+- Barge-in, reading an open PDF, teach-back, lecture capture, iPhone import, and friends between
+  a Mac and a PC (ARCHITECTURE.md §7).
 - Meaning search: an ONNX sentence model behind `IMeaningEncoder`, once a model with a suitable
   licence is chosen.
