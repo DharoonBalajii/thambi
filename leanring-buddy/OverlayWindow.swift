@@ -111,17 +111,24 @@ struct OverlayBubble: View {
     let text: String
     var freshness: Double = 0
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.small + 1, style: .continuous)
         Text(text)
-            .font(DS.font(11, .medium))
+            .font(DS.font(12, .semibold))
             .foregroundColor(.white)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                shape
                     .fill(DS.Colors.overlayCursorBlue)
-                    .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.5 + freshness), radius: 6 + freshness * 16, x: 0, y: 0)
+                    // A soft glow when it first appears, settling to a plain drop shadow.
+                    .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.25 + freshness * 0.6), radius: 3 + freshness * 14, x: 0, y: 0)
+                    .shadow(color: .black.opacity(0.18), radius: 2, x: 0, y: 1)
             )
+            // A light edge keeps the bubble readable on blue or busy pages.
+            .overlay(shape.strokeBorder(Color.white.opacity(contrast == .increased ? 0.9 : 0.28), lineWidth: 1))
             .fixedSize()
     }
 }
@@ -985,7 +992,7 @@ struct TargetHighlightView: View {
             HighlightArrowShaftShape(tail: endpoints.tail, head: endpoints.head)
                 .trim(from: 0, to: arrowShaftProgress)
                 .stroke(DS.Colors.overlayCursorBlue, style: blueStrokeStyle)
-                .shadow(color: DS.Colors.overlayCursorBlue, radius: 6, x: 0, y: 0)
+                .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.7), radius: 4, x: 0, y: 0)
 
             // Arrowhead appears once the shaft has arrived
             HighlightArrowHeadShape(tail: endpoints.tail, head: endpoints.head)
@@ -994,7 +1001,7 @@ struct TargetHighlightView: View {
 
             HighlightArrowHeadShape(tail: endpoints.tail, head: endpoints.head)
                 .stroke(DS.Colors.overlayCursorBlue, style: blueStrokeStyle)
-                .shadow(color: DS.Colors.overlayCursorBlue, radius: 6, x: 0, y: 0)
+                .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.7), radius: 4, x: 0, y: 0)
                 .opacity(arrowHeadOpacity)
         }
         .offset(
@@ -1002,7 +1009,8 @@ struct TargetHighlightView: View {
             y: directionTowardTarget.y * arrowNudgeTowardTargetDistance
         )
         .onAppear {
-            if startsDrawn {
+            // Pictures, and Reduce Motion: the finished arrow at once, no drawing on or nudging.
+            if startsDrawn || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                 arrowShaftProgress = 1.0
                 arrowHeadOpacity = 1.0
                 return
@@ -1013,7 +1021,6 @@ struct TargetHighlightView: View {
             withAnimation(.easeIn(duration: 0.15).delay(0.35)) {
                 arrowHeadOpacity = 1.0
             }
-            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
             // A small repeating nudge toward the target (max 7pt, leaving the gap intact).
             withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true).delay(0.6)) {
                 arrowNudgeTowardTargetDistance = 7

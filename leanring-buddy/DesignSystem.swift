@@ -65,6 +65,8 @@ enum DS {
         static let coolDeep = Color(light: "#1857BA", dark: "#3D8BF2")
         static let coolSubtle = Color(light: "#E7F0FD", dark: "#15263D", lightContrast: "#CFE0FA", darkContrast: "#1D3556")
         /// The buddy, its labels and its arrow on screen. Readable over light and dark pages.
+        /// The captions bar: graphite in both modes, since it sits over any page.
+        static let captionBar = Color(light: "#1C1C1E", dark: "#1C1C1E")
         static let overlayCursorBlue = Color(hex: "#2F7CF6")
 
         /// Three extra hues used only inside drawings, where shapes need telling apart.
