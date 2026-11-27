@@ -71,6 +71,16 @@ public sealed class StudyLibraryStore : IStudyLibrarySearch
         }, cancellationToken);
     }
 
+    /// <summary>Every passage of a subject or one material, in order, for quizzes and flashcards.</summary>
+    public IReadOnlyList<(StudyMaterial Material, StudyPassage Passage)> Passages(string? subject, Guid? materialId)
+    {
+        lock (_gate)
+            return _materials
+                .Where(m => (subject is null || m.Subject == subject) && (materialId is null || m.Id == materialId))
+                .SelectMany(m => (_passages.GetValueOrDefault(m.Id) ?? []).Select(p => (m, p)))
+                .ToArray();
+    }
+
     public string? SubjectMemoryFor(string? scope, IReadOnlyList<StudySource> sources)
     {
         var kept = _memorySubjects();

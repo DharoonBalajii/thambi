@@ -17,6 +17,7 @@ using Thambi.Platform.Windows.Shell;
 using Thambi.Platform.Windows.Speech;
 using Thambi.Services.Ai;
 using Thambi.Services.Library;
+using Thambi.Services.Practice;
 using Thambi.Services.Rendering;
 using Thambi.Services.Security;
 using Thambi.Services.Speech;
@@ -39,6 +40,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public FileTextStore Memory { get; }
     public FileTextStore Dictionary { get; }
     public StudyLibraryStore Library { get; }
+    public PracticeStore Practice { get; }
     public AskPipeline Pipeline { get; }
     public PushToTalkSession Session { get; }
     /// <summary>The drawing being shown. The drawing window listens to it.</summary>
@@ -95,6 +97,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
             () => Settings.Current.MemorySubjects, meaning: null, log: Log);
 
         _model = new OpenRouterAnswerModel(Secrets);
+        Practice = new PracticeStore(Paths.PracticeDirectory, _model, Library, Log);
         _voiceServer = new LocalVoiceServerClient();
         _speech = new WindowsSpeechOutput(_voiceServer, () => Settings.Current.VoiceSpeed, Log);
         _capturer = new WindowsScreenCapturer(Log);
