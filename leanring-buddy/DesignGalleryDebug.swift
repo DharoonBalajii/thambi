@@ -35,7 +35,11 @@ enum DesignGalleryDebug {
     private static func run(companionManager: CompanionManager, output: URL) async {
         let library = StudyLibraryStore.shared
         library.loadIfNeeded()
-        if library.materials.isEmpty { await MainWindowDebug.seed(library) }
+        if library.materials.isEmpty {
+            await MainWindowDebug.seed(library)
+            library.saveNote(title: "Scheduling in one page", markdown: "# Scheduling in one page\n\n- **Round robin** gives each process a time slice, then moves on.\n- Ageing raises the priority of a process the longer it waits.\n- A quantum that is too small spends the CPU on context switches.\n\n| Method | Starves? |\n|---|---|\n| FCFS | No |\n| SJF | Long jobs |\n| Priority | Low priority, unless ageing |")
+            while library.importItems.contains(where: { $0.status == .reading }) { try? await Task.sleep(nanoseconds: 200_000_000) }
+        }
         let only = UserDefaults.standard.string(forKey: "ThambiDebugGalleryOnly")
         func wanted(_ name: String) -> Bool { only.map { name.hasPrefix($0) } ?? true }
 
@@ -46,6 +50,15 @@ enum DesignGalleryDebug {
                 await render(MainWindowView(library: library, chat: chat, page: page), size: CGSize(width: 1080, height: 720),
                              to: output, name: "window-\(page.slug)", dark: dark)
             }
+        }
+        // Increase Contrast, light and dark, on the busiest page.
+        if wanted("window-today-contrast") {
+            DS.picturesUseIncreasedContrast = true
+            for dark in [false, true] {
+                await render(MainWindowView(library: library, chat: chat, page: .today), size: CGSize(width: 1080, height: 720), to: output,
+                             name: "window-today-contrast", dark: dark)
+            }
+            DS.picturesUseIncreasedContrast = false
         }
         if wanted("window-ask-conversation") {
             let found = await library.sources(for: "what does ageing do in scheduling", limit: 3)
@@ -151,8 +164,8 @@ enum DesignGalleryDebug {
     /// Draws a view in a never-shown window (so scroll views and AppKit controls draw too).
     /// With no height the view gets the height it asks for at that width.
     private static func render<Content: View>(_ view: Content, size: CGSize? = nil, width: CGFloat? = nil, to folder: URL,
-                                              name: String, dark: Bool, forcedDark: Bool = false) async {
-        let appearance = NSAppearance(named: (dark || forcedDark) ? .darkAqua : .aqua)
+                                              name: String, dark: Bool, forcedDark: Bool = false, appearanceName: NSAppearance.Name? = nil) async {
+        let appearance = NSAppearance(named: appearanceName ?? ((dark || forcedDark) ? .darkAqua : .aqua))
         let hostingView: NSView
         var finalSize: CGSize
         if let size {

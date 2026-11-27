@@ -53,7 +53,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         print("🎯 Thambi: Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")")
 
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 0])
-        DS.Typeface.register()
         #if DEBUG
         // Pictures of every surface for design work: nothing else starts.
         if DesignGalleryDebug.runIfAsked(companionManager: companionManager) { return }

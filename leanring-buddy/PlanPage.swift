@@ -130,9 +130,7 @@ private struct PlanEditor: View {
                     planner.makePlan(subject: StudyLibrary.cleanedSubjectName(trimmedSubject), examDate: examDate, units: units, paperMaterialIDs: Array(papers))
                 }
             }
-            .frame(maxWidth: 680, alignment: .leading)
-            .padding(.horizontal, 28).padding(.bottom, 28)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .pageContent(maxWidth: 680)
         }
         .onAppear {
             if subject.isEmpty, let initialSubject, initialSubject != StudyLibraryStore.notesSubject { subject = initialSubject }
@@ -193,15 +191,14 @@ private struct PlanView: View {
                         Spacer()
                         WindowButton(title: "Re-spread", prominence: .primary) { planner.catchUp(plan.id) }
                     }
-                    .padding(14)
-                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.surface1))
+                    .dsCard(padding: 14, fill: DS.Colors.accentSubtle)
                 }
                 HStack(alignment: .top, spacing: 28) {
                     dayList.frame(maxWidth: .infinity, alignment: .topLeading)
-                    sideColumn.frame(width: 300, alignment: .topLeading)
+                    sideColumn.frame(width: 290, alignment: .topLeading)
                 }
             }
-            .padding(.horizontal, 28).padding(.bottom, 28)
+            .pageContent()
         }
     }
 
@@ -214,7 +211,7 @@ private struct PlanView: View {
                         Text(isToday ? "Today" : day.date.formatted(.dateTime.weekday(.abbreviated)))
                             .font(DS.font(12, isToday ? .semibold : .regular)).foregroundColor(isToday ? DS.Colors.accentText : DS.Colors.textTertiary)
                         Text(day.date.formatted(.dateTime.day().month(.abbreviated)))
-                            .font(.system(size: 12, design: .monospaced)).foregroundColor(DS.Colors.textSecondary)
+                            .font(DS.mono(12)).foregroundColor(DS.Colors.textSecondary)
                     }
                     .frame(width: 64, alignment: .leading)
                     VStack(alignment: .leading, spacing: 8) {
@@ -234,11 +231,42 @@ private struct PlanView: View {
         }
     }
 
+    /// How far along the plan is: the exam countdown and the ticks so far.
+    private var summary: some View {
+        let days = max(0, StudyDay.daysBetween(Date(), plan.examDate))
+        let total = plan.planDays.reduce(0) { $0 + $1.tasks.count }
+        let done = plan.planDays.reduce(0) { sum, day in sum + day.tasks.filter { plan.doneTaskIDs.contains($0.id(on: day.dayKey)) }.count }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("\(days)").font(DS.mono(28, .semibold)).foregroundColor(DS.Colors.textPrimary)
+                Text(days == 1 ? "day to the exam" : "days to the exam").font(DS.Text.body).foregroundColor(DS.Colors.textSecondary)
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(DS.Colors.surface3)
+                    Capsule().fill(DS.Colors.accent).frame(width: total == 0 ? 0 : max(4, proxy.size.width * CGFloat(done) / CGFloat(total)))
+                }
+            }
+            .frame(height: 5)
+            Text("\(done) of \(total) tasks done").font(DS.Text.callout).foregroundColor(DS.Colors.textTertiary)
+            HStack(spacing: 6) {
+                WindowButton(title: "Add to calendar", systemImage: "calendar") { exportCalendar() }
+                    .help("Saves a calendar file you can open in Calendar or Google Calendar")
+                WindowButton(title: "Delete", systemImage: "trash", prominence: .plain, action: onRemove)
+                    .help("Delete this plan")
+            }
+            .padding(.top, 4)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
     private var sideColumn: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 20) {
+            summary
             if !plan.questions.isEmpty {
+                Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Marks by unit").font(DS.font(13, .semibold)).foregroundColor(DS.Colors.textPrimary)
+                    Text("Marks by unit").font(DS.Text.headline).foregroundColor(DS.Colors.textPrimary)
                     let weights = StudyPapers.unitWeights(plan.questions, units: plan.units)
                     let most = max(1, weights.first?.marks ?? 1)
                     ForEach(weights, id: \.unit) { entry in
@@ -246,7 +274,7 @@ private struct PlanView: View {
                             HStack {
                                 Text(entry.unit).font(DS.font(12)).foregroundColor(DS.Colors.textSecondary).lineLimit(1)
                                 Spacer()
-                                Text("\(entry.marks)").font(.system(size: 12, design: .monospaced)).foregroundColor(DS.Colors.textTertiary)
+                                Text("\(entry.marks)").font(DS.mono(12)).foregroundColor(DS.Colors.textTertiary)
                             }
                             GeometryReader { proxy in
                                 Capsule().fill(DS.Colors.cool).frame(width: max(2, proxy.size.width * CGFloat(entry.marks) / CGFloat(most)))
@@ -262,7 +290,7 @@ private struct PlanView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Asked most").font(DS.font(13, .semibold)).foregroundColor(DS.Colors.textPrimary)
+                    Text("Asked most").font(DS.Text.headline).foregroundColor(DS.Colors.textPrimary)
                     ForEach(Array(plan.questions.prefix(showsAllQuestions ? 60 : 8).enumerated()), id: \.offset) { _, question in
                         VStack(alignment: .leading, spacing: 2) {
                             Text(question.text).font(DS.font(12)).foregroundColor(DS.Colors.textPrimary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -274,12 +302,8 @@ private struct PlanView: View {
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 8) {
-                WindowButton(title: "Add to calendar", systemImage: "calendar") { exportCalendar() }
-                    .help("Saves a calendar file you can open in Calendar or Google Calendar")
-                WindowButton(title: "Delete plan", systemImage: "trash", action: onRemove)
-            }
         }
+        .dsCard(padding: 18)
     }
 
     private func questionDetail(_ question: RepeatedQuestion) -> String {

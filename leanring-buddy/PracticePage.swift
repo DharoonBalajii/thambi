@@ -36,6 +36,7 @@ struct PracticePage: View {
                     }
                 }
             }
+            Color.clear.frame(height: 16)
             if practice.quiz != nil {
                 QuizView(practice: practice, library: library)
             } else if isReviewing {
@@ -154,7 +155,7 @@ struct PracticePage: View {
                     }
                 }
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, DS.Layout.pageGutter)
             .padding(.bottom, 22)
         }
     }
@@ -182,9 +183,9 @@ private struct ActionCard: View {
         VStack(alignment: .leading, spacing: 10) {
             Image(systemName: icon)
                 .font(.system(size: 18))
-                .foregroundColor(DS.Colors.cool)
+                .foregroundColor(DS.Colors.textSecondary)
                 .frame(width: 38, height: 38)
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.coolSubtle))
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.surface2))
             Text(title)
                 .font(DS.font(15, .semibold))
                 .foregroundColor(DS.Colors.textPrimary)
@@ -285,7 +286,7 @@ private struct ReviewView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, 28)
+        .padding(.horizontal, DS.Layout.pageGutter)
         .padding(.bottom, 40)
     }
 
@@ -382,7 +383,7 @@ private struct QuizView: View {
                 }
             }
             .frame(maxWidth: 680, alignment: .leading)
-            .padding(.horizontal, 28)
+            .padding(.horizontal, DS.Layout.pageGutter)
             .padding(.bottom, 22)
             .frame(maxWidth: .infinity)
         }
@@ -483,8 +484,8 @@ struct FocusTimerWidget: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Focus")
-                    .font(DS.font(12, .medium))
+                Text("Focus, minutes")
+                    .font(DS.Text.label)
                     .foregroundColor(DS.Colors.textTertiary)
                 Spacer()
                 if progress.minutesToday > 0 || progress.streak.current > 0 {
@@ -497,7 +498,7 @@ struct FocusTimerWidget: View {
             if timer.isRunning {
                 HStack(spacing: 10) {
                     Text(StudyTimerRules.clockLabel(seconds: timer.remainingSeconds))
-                        .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                        .font(DS.mono(20, .semibold))
                         .foregroundColor(DS.Colors.textPrimary)
                     Spacer()
                     Button("Stop") { timer.stop() }
@@ -522,11 +523,11 @@ struct FocusTimerWidget: View {
                     ForEach(StudyTimerRules.focusChoices, id: \.self) { minutes in
                         Button(action: { timer.start(minutes: minutes, subject: subject) }) {
                             Text("\(minutes)")
-                                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                .font(DS.mono(12, .medium))
                                 .foregroundColor(DS.Colors.textSecondary)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 26)
-                                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DS.Colors.surface2))
+                                .frame(height: 24)
+                                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.textPrimary.opacity(0.06)))
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)

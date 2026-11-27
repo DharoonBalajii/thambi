@@ -24,10 +24,11 @@ struct FriendsPage: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .controlSize(.small)
-                        .tint(DS.Colors.cool)
+                        .tint(DS.Colors.accent)
                         .help("Turn off to stop being visible and stop sharing your status")
                 }
             }
+            Color.clear.frame(height: 16)
             if social.isEnabled {
                 HStack(spacing: 0) {
                     peopleColumn.frame(width: 290)
@@ -39,9 +40,9 @@ struct FriendsPage: View {
                         noConversation
                     }
                 }
-                .overlay(Rectangle().strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
-                .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous))
-                .padding(.horizontal, 28)
+                .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+                .padding(.horizontal, DS.Layout.pageGutter)
                 .padding(.bottom, 22)
             } else {
                 welcome
@@ -70,7 +71,7 @@ struct FriendsPage: View {
             Spacer()
             Image(systemName: "person.2.wave.2")
                 .font(.system(size: 40, weight: .light))
-                .foregroundColor(DS.Colors.cool)
+                .foregroundColor(DS.Colors.textTertiary)
             Text("Study with friends")
                 .font(DS.font(22, .semibold))
                 .foregroundColor(DS.Colors.textPrimary)
@@ -101,7 +102,7 @@ struct FriendsPage: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 28)
+        .padding(.horizontal, DS.Layout.pageGutter)
     }
 
     private func turnOn() {
@@ -450,7 +451,7 @@ private struct ConversationView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
                 .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.well))
-                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).strokeBorder(isComposerFocused ? DS.Colors.cool : DS.Colors.borderStrong, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).strokeBorder(isComposerFocused ? DS.Colors.accent : DS.Colors.borderStrong, lineWidth: 1))
             WindowButton(title: "Send", prominence: .primary, isEnabled: !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: send)
         }
         .padding(12)
@@ -478,11 +479,11 @@ private struct MessageBubble: View {
                 if !message.text.isEmpty {
                     Text(message.text)
                         .font(DS.font(14))
-                        .foregroundColor(isMine ? .white : DS.Colors.textPrimary)
+                        .foregroundColor(DS.Colors.textPrimary)
                         .textSelection(.enabled)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(isMine ? DS.Colors.coolDeep : DS.Colors.surface2))
+                        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(isMine ? DS.Colors.accentSubtle : DS.Colors.surface2))
                 }
                 Text(footer)
                     .font(DS.font(11))

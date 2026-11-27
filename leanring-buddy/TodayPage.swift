@@ -39,28 +39,36 @@ struct TodayPage: View {
         VStack(spacing: 0) {
             PageHeader(title: "Today", subtitle: subtitle) { EmptyView() }
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 28) {
                     if showsGuide { guide }
                     if hasAnythingToDo {
                     HStack(alignment: .top, spacing: 32) {
-                        VStack(alignment: .leading, spacing: 26) {
+                        VStack(alignment: .leading, spacing: 28) {
                             if hasMaterials || due > 0 { nextSteps }
                             if !tasks.isEmpty { todaysPlan }
                             if !examsAhead.isEmpty { exams }
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                        VStack(alignment: .leading, spacing: 26) {
+                        VStack(alignment: .leading, spacing: 22) {
                             week
-                            if !studyingFriends.isEmpty { friends }
+                            if !studyingFriends.isEmpty {
+                                Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
+                                friends
+                            }
+                            Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
                             reminderRow
                         }
-                        .frame(width: 280, alignment: .topLeading)
+                        .frame(width: 272, alignment: .topLeading)
+                        .dsCard(padding: 18)
                     }
                     } else if !showsGuide {
-                        WindowButton(title: "Add something you study", systemImage: "plus", prominence: .primary, action: onAdd)
+                        DSEmptyState(systemImage: "sun.max", title: "Nothing waiting today",
+                                     message: "Add notes, slides or a textbook and Thambi will suggest what to review, quiz and explain each day.") {
+                            WindowButton(title: "Add something you study", systemImage: "plus", prominence: .primary, action: onAdd)
+                        }
                     }
                 }
-                .padding(.horizontal, 28).padding(.bottom, 28)
+                .pageContent()
             }
         }
         .onAppear {
@@ -81,14 +89,13 @@ struct TodayPage: View {
     private var guide: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 12) {
-                ThambiMascot(mood: .idle, size: 34)
+                ThambiMascot(mood: .idle, size: 28)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Three steps to your first answer").font(DS.font(17, .semibold)).foregroundColor(DS.Colors.textPrimary)
-                    Text("About two minutes. Use your own file, or try the sample and delete it after.").font(DS.font(13)).foregroundColor(DS.Colors.textSecondary)
+                    Text("Three steps to your first answer").font(DS.font(16, .semibold)).foregroundColor(DS.Colors.textPrimary)
+                    Text("About two minutes. Use your own file, or try the sample and delete it after.").font(DS.Text.body).foregroundColor(DS.Colors.textSecondary)
                 }
                 Spacer()
-                Button("Skip") { StudyGuide.isHidden = true; guideIsHidden = true }
-                    .buttonStyle(.plain).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary).pointerCursor()
+                WindowButton(title: "Skip", prominence: .plain) { StudyGuide.isHidden = true; guideIsHidden = true }
             }
             guideStep(1, "Add something you study", isDone: hasMaterials, isNext: !hasMaterials) {
                 WindowButton(title: "Choose a file", prominence: hasMaterials ? .secondary : .primary, action: onAdd)
@@ -112,21 +119,25 @@ struct TodayPage: View {
                     if chat.subjectScope == StudySample.subject { chat.subjectScope = nil }
                     StudySample.remove(from: library)
                 }
-                .buttonStyle(.plain).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary).pointerCursor()
+                .buttonStyle(.plain).font(DS.Text.callout).foregroundColor(DS.Colors.textTertiary).pointerCursor()
+                .padding(.leading, 40)
             }
         }
-        .padding(20)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface1))
-        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+        .dsCard(padding: 20)
     }
 
     private func guideStep<Actions: View>(_ number: Int, _ title: String, isDone: Bool, isNext: Bool, @ViewBuilder actions: () -> Actions) -> some View {
         HStack(spacing: 12) {
             Group {
                 if isDone { Image(systemName: "checkmark.circle.fill").foregroundColor(DS.Colors.success) }
-                else { Text("\(number)").font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundColor(isNext ? DS.Colors.accentText : DS.Colors.textTertiary) }
+                else {
+                    Text("\(number)").font(DS.mono(12, .semibold)).foregroundColor(isNext ? DS.Colors.textOnAccent : DS.Colors.textTertiary)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(isNext ? DS.Colors.accent : Color.clear))
+                        .overlay(Circle().strokeBorder(isNext ? Color.clear : DS.Colors.borderStrong, lineWidth: 1))
+                }
             }
-            .frame(width: 22)
+            .frame(width: 28)
             .accessibilityLabel(isDone ? "Step \(number), done" : "Step \(number)")
             Text(title).font(DS.font(14, isNext ? .medium : .regular)).foregroundColor(isDone ? DS.Colors.textTertiary : DS.Colors.textPrimary)
             Spacer()
@@ -139,14 +150,15 @@ struct TodayPage: View {
 
     private var nextSteps: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Do next").font(DS.font(13, .semibold)).foregroundColor(DS.Colors.textPrimary)
+            Text("Do next").dsSectionTitle()
             VStack(spacing: 0) {
                 ForEach(Array(suggestions.enumerated()), id: \.offset) { index, suggestion in
                     suggestionRow(suggestion, isFirst: index == 0 && !showsGuide)
                     if index < suggestions.count - 1 { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1) }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.surface1))
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface1))
+            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
         }
     }
 
@@ -154,13 +166,14 @@ struct TodayPage: View {
         let row = content(of: suggestion)
         return HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).font(DS.font(14, .medium)).foregroundColor(DS.Colors.textPrimary).fixedSize(horizontal: false, vertical: true)
-                Text(row.detail).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary).fixedSize(horizontal: false, vertical: true)
+                Text(row.title).font(DS.Text.headline).foregroundColor(DS.Colors.textPrimary).fixedSize(horizontal: false, vertical: true)
+                Text(row.detail).font(DS.Text.callout).foregroundColor(DS.Colors.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             WindowButton(title: row.button, prominence: isFirst ? .primary : .secondary, isEnabled: !practice.isWorking, action: row.action)
         }
-        .padding(14)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
     }
 
     private func content(of suggestion: StudyInsights.Suggestion) -> (title: String, detail: String, button: String, action: () -> Void) {
@@ -191,7 +204,7 @@ struct TodayPage: View {
 
     private var todaysPlan: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Today's plan").font(DS.font(13, .semibold)).foregroundColor(DS.Colors.textPrimary)
+            Text("Today's plan").dsSectionTitle()
             ForEach(Array(tasks.enumerated()), id: \.offset) { _, entry in
                 PlanTaskToggle(title: entry.task.title, detail: entry.plan.subject, isDone: entry.isDone) {
                     planner.setDone(entry.task, on: StudyDay.key(for: Date()), planID: entry.plan.id, $0)
@@ -204,14 +217,14 @@ struct TodayPage: View {
 
     private var exams: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Exams").font(DS.font(13, .semibold)).foregroundColor(DS.Colors.textPrimary)
+            Text("Exams").dsSectionTitle()
             ForEach(examsAhead.prefix(5)) { plan in
                 let days = StudyDay.daysBetween(Date(), plan.examDate)
                 HStack {
                     Text(plan.subject).font(DS.font(13)).foregroundColor(DS.Colors.textPrimary)
                     Spacer()
                     Text(days == 0 ? "today" : (days == 1 ? "tomorrow" : "\(days) days"))
-                        .font(.system(size: 13, design: .monospaced)).foregroundColor(days <= 3 ? DS.Colors.warningText : DS.Colors.textSecondary)
+                        .font(DS.mono(12)).foregroundColor(days <= 3 ? DS.Colors.warningText : DS.Colors.textSecondary)
                 }
             }
         }

@@ -18,7 +18,7 @@ struct TeachBackView: View {
                     if let review = session.review { results(session, review) } else { explain(session) }
                 }
                 .frame(maxWidth: 680, alignment: .leading)
-                .padding(.horizontal, 28).padding(.bottom, 28)
+                .padding(.horizontal, DS.Layout.pageGutter).padding(.top, 24).padding(.bottom, 32)
                 .frame(maxWidth: .infinity)
             }
         }
@@ -156,9 +156,7 @@ struct MistakeNotebookView: View {
                     }
                 }
             }
-            .frame(maxWidth: 720, alignment: .leading)
-            .padding(.horizontal, 28).padding(.bottom, 28)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .pageContent(maxWidth: 720)
         }
     }
 }

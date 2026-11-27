@@ -36,9 +36,7 @@ struct SkillsPage: View {
                     routineSection
                     jobSection
                 }
-                .frame(maxWidth: 760, alignment: .leading)
-                .padding(.horizontal, 28).padding(.bottom, 28)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .pageContent(maxWidth: 760)
             }
         }
         .onAppear { store.loadIfNeeded() }
@@ -61,6 +59,13 @@ struct SkillsPage: View {
     private var skillSection: some View {
         section("Skills", "Choose one to put it in the question box. {topic} and {subject} are filled in for you.") {
             VStack(spacing: 0) {
+                if store.skills.isEmpty {
+                    Text("No skills yet. Save a request you make often, like a quiz on {topic}, then type / on the Ask page to use it.")
+                        .font(DS.Text.body).foregroundColor(DS.Colors.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(spacing: 0) {
                 ForEach(store.skills) { skill in
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -79,8 +84,12 @@ struct SkillsPage: View {
                         }
                     }
                     .padding(.vertical, 9)
+                    .padding(.horizontal, 14)
                     if skill.id != store.skills.last?.id { divider }
                 }
+                }
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(store.skills.isEmpty ? Color.clear : DS.Colors.surface1))
+                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(store.skills.isEmpty ? Color.clear : DS.Colors.borderSubtle, lineWidth: 1))
                 HStack(spacing: 8) {
                     WindowButton(title: "Import", action: importSkills)
                     WindowButton(title: "Export", isEnabled: !store.skills.isEmpty, action: exportSkills)
@@ -115,8 +124,8 @@ struct SkillsPage: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     TextField("Every evening at 7, summarise today's notes", text: $routineText)
-                        .textFieldStyle(.plain).font(DS.font(14)).foregroundColor(DS.Colors.textPrimary)
-                        .padding(.horizontal, 12).frame(height: 34).background(SkillWell())
+                        .textFieldStyle(.plain).font(DS.Text.body).foregroundColor(DS.Colors.textPrimary)
+                        .padding(.horizontal, 10).frame(height: DS.Layout.controlHeight + 2).background(SkillWell())
                         .onSubmit(addRoutine)
                         .accessibilityLabel("New routine")
                     WindowButton(title: "Add", prominence: .primary, isEnabled: parsedRoutine != nil, action: addRoutine)
@@ -143,7 +152,10 @@ struct SkillsPage: View {
                         }
                         rowMenu("Routine options") { Button("Remove", role: .destructive) { store.removeRoutine(routine.id) } }
                     }
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 9)
+                    .padding(.horizontal, 14)
+                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface1))
+                    .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
                 }
             }
         }

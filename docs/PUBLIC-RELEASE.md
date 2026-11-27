@@ -80,6 +80,6 @@ The admin dashboard under level 2 or 3 would show: installs and active users by 
 - Fill in the publisher name, address and contact in `leanring-buddy/Legal/PRIVACY.md` and `TERMS.md`, and have a lawyer review both. They are drafts. The policy is at version 2 (28 November 2026, which added saved conversations, lectures, plans, the mistake notebook, page reading, dictation tidying, routines and jobs, Notion, iPhone import, answers on the Mac and the Windows differences); `ThambiPrivacy.currentVersion` must rise with every change people need to see, so the app asks again.
 - Windows: Windows' own speech recognition sends audio to Microsoft, and Friends broadcasts a small "I'm here" packet on the local network while on. Both are in the policy; keep them there.
 - India's Digital Personal Data Protection Act: with no backend you process almost nothing. With a backend you are a data fiduciary: notice, consent, a grievance contact, breach notification, and verifiable parental consent under 18. Decide the minimum age.
-- Keep the upstream MIT notice in LICENSE; add the Plus Jakarta Sans licence (OFL) to an "Acknowledgements" screen.
+- Keep the upstream MIT notice in LICENSE. The interface uses only Apple system fonts (SF Pro, SF Mono), so there is no font licence to ship.
 - Make the GitHub repository public before calling the app open source.
 - Publish the policy and terms on a web page too; app stores and universities ask for a link.
