@@ -123,12 +123,14 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 ## Privacy, because it can see your screen
 
 - No analytics. No tracking. No auto-updater. Doesn't sneak into your login items.
-- Your voice goes to AssemblyAI, and your screenshot plus question go to OpenRouter. That's the whole list.
+- Your voice goes to AssemblyAI, and your screenshot plus question go to OpenRouter. If you connect Notion, a note you send goes to Notion. That's the whole list. Answers made on your Mac (Apple's model or your own Ollama) send nothing at all.
 - API keys live in the **macOS Keychain**: encrypted, this Mac only, never synced, readable only by Thambi.
 - Screenshots, audio and answers are never saved to disk.
 - Your **study library** stays on your Mac. Adding a file reads it locally (text recognition and meaning search use Apple's on-device models). Only the passages that answer a question are sent with it; for a subject you keep in memory, that subject's text is sent with questions about it. Remove a material and its text is deleted; the original file is never touched.
 - Questions typed in the study window send no screenshot.
-- Typing by voice and "interrupt by talking" run on your Mac. The microphone sound for those never leaves it.
+- Typing by voice and "interrupt by talking" run on your Mac. The microphone sound for those never leaves it. If you pick AI tidying for dictation, the words (not the sound) go to OpenRouter.
+- Lectures are written down on your Mac and the sound is never kept. Your saved conversations, flashcards, plans and mistakes are plain files in Thambi's folder, readable only by you.
+- The full list, feature by feature, is in [Legal/PRIVACY.md](leanring-buddy/Legal/PRIVACY.md). When it changes, Thambi shows you the new version before you carry on.
 - The mascot and icons are drawn in code for this project. No borrowed artwork.
 - **Memory** is one plain text file on your Mac (`~/Library/Application Support/Thambi/memory.txt`), readable only by you. A line is added only when *you* say "remember..."; nothing on your screen can write to it, and anything that looks like a password, key or long number is refused. Those lines are sent along with each question so the answer can follow them. Empty the file and they're gone.
 - The voice server only listens on `127.0.0.1`, runs offline, and quits on its own if Thambi does.
@@ -185,8 +187,21 @@ leanring-buddy/                Swift source
   StudyLibraryStore.swift        reading files, on-device text recognition and meaning, the library on disk
   StudyChat.swift                typed questions answered from your materials
   ClickyShutdown.swift           the big red "go away now" button
+  StudyPractice*.swift           flashcards and quizzes
+  StudyPlan*.swift               exam plans from past papers
+  StudySocial*.swift             studying with friends
+  StudySkill*.swift              skills, routines and longer jobs
+  Legal/PRIVACY.md, TERMS.md     shown before first use, and again when they change
+windows/                       the Windows version (.NET 10, WinUI 3)
 voice-server/                  the offline voice (Python)
 ```
+
+## Windows
+
+A Windows version lives in [`windows/`](windows/README.md): the same study buddy in C# and WinUI 3,
+with flashcards, exam plans, friends (between PCs), drawings, captions, typing by voice and "do it
+for me". It is written and unit-tested on a Mac but has not been run on a real PC yet; the
+checklist for that is in `windows/WINDOWS-CHECKLIST.md`.
 
 ## Credits
 

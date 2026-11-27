@@ -2,6 +2,8 @@
 
 Brainstormed 17 November 2026. 110 ideas in ten groups. **Bold** marks the ones worth doing first. "Built" notes what already exists so nothing is done twice.
 
+**Status, 28 November 2026.** Built on the Mac: 1 (exam planner page), 2 (teach-back), 3 (daily reminder), 5 (weak-topic map), 21 (Command + K search), 22 (lecture to notes), 23 (import from iPhone), 39 (answer language), 40 (offline answers with Apple's model or Ollama), 71 (Today page), 81 (guided start on Today) and 82 (sample subject). Ported to Windows: flashcards, quizzes, exam plans and friends (see `windows/ARCHITECTURE.md`). Still open among the bold ones: 55 (a verification code when adding a friend: the first pairing is still trust on first use; on Windows later connections prove the token and never send it again), 56, and 96 to 98 (signing, sandbox, erase everything), which belong to the public release.
+
 ## A. Learning that works (the reason to choose Thambi)
 
 1. **Exam planner page**: past papers in, repeated questions and a day-by-day plan out. The logic is built and tested; it needs its screen.

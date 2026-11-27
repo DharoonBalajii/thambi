@@ -1,6 +1,6 @@
 # Thambi Privacy Policy
 
-Version 1, 17 November 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
+Version 2, 28 November 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
 
 ## The short version
 
@@ -20,9 +20,15 @@ Thambi is published by [name of person or company], [address]. Contact: [contact
 | Text of the materials you add, and your notes | `~/Library/Application Support/Thambi` | Remove the material or note in the app, or delete the folder |
 | Flashcards, quiz results, study minutes and streak | Same folder and the app's preferences | Delete the card, or delete the folder |
 | Friends, their last status, and your conversations | Same folder | Remove the friend, or delete the folder |
+| Your Ask conversations, with only the passages an answer cited | `Conversations` in the same folder | Delete the conversation, or delete the folder |
+| Lecture transcripts (the words only; the sound is never kept) | The Notes and Library folders, and a draft while recording | Delete the note, or delete the folder |
+| Exam plans: units, chosen past papers, repeated questions and ticks | `Practice/plans.json` | Remove the plan, or delete the file |
+| Answered questions for the mistake notebook and weak topics | `Practice/attempts.json` | Delete the file (a mistake leaves the notebook once you answer it right) |
+| Saved skills, routines and longer jobs | `Practice/skills.json` | Delete them on the Skills page, or delete the file |
+| Photos and scans sent from your iPhone with Continuity Camera | `Library/From iPhone` | Remove the material, or delete the folder |
 | What you asked Thambi to remember about how you like answers | `memory.txt` in the same folder | Edit it from the menu bar panel |
 | Usage counts for the Admin page: when each answer came, its token counts and cost, and the kind of error if it failed (never a question, an answer or a file name) | `usage.jsonl` in the same folder, kept 90 days | "Clear usage counts" on the Admin page, or delete the file |
-| Your API keys | The macOS Keychain, readable only on this Mac while it is unlocked | "Shut down and remove access" in the panel, or Keychain Access |
+| Your API keys, and your Notion key if you connect Notion | The macOS Keychain, readable only on this Mac while it is unlocked | "Shut down and remove access" in the panel, or Keychain Access |
 
 Original files are never moved, copied elsewhere or uploaded. The folder and its files are readable only by your macOS user account. Thambi does not encrypt them itself; turn on FileVault in macOS so that everything on your disk is encrypted.
 
@@ -37,6 +43,16 @@ Original files are never moved, copied elsewhere or uploaded. The folder and its
 
 These go to `openrouter.ai` over an encrypted connection, with the key you added. OpenRouter passes the request to the model provider (Anthropic). Their handling of it is covered by their own privacy policies, and depends on the settings of your OpenRouter account. Thambi sends no name, email address or device identifier with a request.
 
+Other things that go to the same AI service, each only when you ask for it:
+
+- **Reading pages with AI**: a picture of each page you chose (scans, handwriting, diagrams), so the text can be kept in your library.
+- **Tidying dictation**, if you chose "AI" for it: the words you dictated. With "Simple", tidying happens on your Mac.
+- **Notes from a lecture**: the transcript text, when you ask for notes. Writing the transcript itself happens on your Mac with Apple's speech recognition.
+- **Routines and jobs**: the request you saved, when its time comes or when you start the job, with a cost shown first and a limit for jobs.
+- **Teach-back and quizzes**: what you wrote, the expected answer and the passage it came from.
+
+**Answers made on this Mac.** If you choose answers on this Mac, Thambi uses Apple's on-device model or a model you already have in Ollama (`127.0.0.1:11434`), and nothing is sent. Thambi never downloads a model.
+
 **2. Your voice, to the speech service (AssemblyAI).** Only while you hold the talk keys, the audio of your question is streamed to `assemblyai.com` to be turned into text, using the key you added. Choose "on this Mac" in the panel to use Apple's on-device speech recognition instead; then no audio leaves your Mac.
 
 **3. Friends, to the friends you accepted.** Only if you turn Friends on:
@@ -47,9 +63,21 @@ These go to `openrouter.ai` over an encrypted connection, with the key you added
 
 A status never includes your screen, your materials, your questions or Thambi's answers.
 
-**4. "Do it for me".** If you turn on computer control, Thambi sends a picture of your screen with each step to the AI service so it can decide what to click. It is off by default, and steps like Send, Delete and Pay always wait for you.
+**4. "Do it for me".** If you turn on computer control, Thambi sends a picture of your screen with each step to the AI service so it can decide what to click. It is off by default, and steps like Send, Delete and Pay always wait for you. On a web page, Thambi reads the page's address on your Mac to keep away from banking, payment and sign-in pages; the address is used only for that check and is not sent.
+
+**5. Notion, only if you connect it.** When you send a note to Notion, that note goes to `api.notion.com` with the key you added, into the one page you shared with Thambi. Nothing is sent to Notion otherwise.
+
+**6. Photos from your iPhone.** "From iPhone" uses macOS's own Continuity Camera between your own devices. The picture comes straight to your Mac; Thambi sends it nowhere unless you then ask Thambi to read it with AI.
 
 Nothing else is sent. Thambi does not contact its makers, check for updates, or report usage or crashes.
+
+## Thambi for Windows
+
+The Windows version keeps the same promises, with these differences:
+
+- Your files are in `%LOCALAPPDATA%\Thambi` and your keys in Windows Credential Manager.
+- If you have no AssemblyAI key, spoken questions are heard by Windows' own speech recognition, which sends the audio to Microsoft (Windows "online speech recognition"). Settings says so next to the switch.
+- Friends works between Windows PCs on the same network: a small "I'm here" packet with your chosen name is broadcast on that network while Friends is on, and everything between friends is encrypted. A Mac and a PC do not see each other yet.
 
 ## What we do not do
 
@@ -59,7 +87,7 @@ Nothing else is sent. Thambi does not contact its makers, check for updates, or 
 
 ## Permissions Thambi asks for
 
-Microphone (to hear a spoken question), Screen Recording (to see what a spoken question is about), Accessibility (to point at things and, if you allow it, to click and type), Local Network (only for Friends). Each can be withdrawn in System Settings, Privacy and Security. "Shut down and remove access" in the panel withdraws them all.
+Microphone (to hear a spoken question or a lecture), Speech Recognition (for lectures and on-device speech), Screen Recording (to see what a spoken question is about), Accessibility (to point at things, type what you dictate and, if you allow it, to click and type for you), Local Network (only for Friends). Each can be withdrawn in System Settings, Privacy and Security. "Shut down and remove access" in the panel withdraws them all.
 
 ## Your choices and rights
 

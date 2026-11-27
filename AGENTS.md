@@ -78,6 +78,35 @@ The Xcode project, target and source folder are still called `leanring-buddy` (h
 - No capital-letter labels, no decorative dots, no gradients or glows, no card inside a card. Every animation needs a reduce-motion fallback.
 - `ThambiMascot.swift` draws the mascot, the menu bar icon and (through `scripts/make-app-icon.swift`) the app icon from the same code-drawn outline. There are no image sources to license. Regenerate the icon with `swiftc -o /tmp/mk scripts/make-app-icon.swift leanring-buddy/ThambiMascot.swift leanring-buddy/DesignSystem.swift && /tmp/mk leanring-buddy/Assets.xcassets/AppIcon.appiconset`.
 
+### Study features: where each lives
+
+Pure rules (no UI, unit-tested) sit next to a store (state and files) and a page (SwiftUI):
+
+| Feature | Rules | Store / engine | Page |
+|---|---|---|---|
+| Flashcards (FSRS-4.5), quizzes | `StudyPractice.swift` | `StudyPracticeStore.swift` (`Practice/cards.json`) | `PracticePage.swift` |
+| Teach-back, mistake notebook, weak topics | `StudyInsights.swift` | `StudyInsightsStore.swift` (`Practice/attempts.json`) | `TeachBackView.swift`, `PracticePage.swift` |
+| Exam plans from past papers | `StudyPlanner.swift` | `StudyPlanStore.swift` (`Practice/plans.json`) | `PlanPage.swift`, `TodayPage.swift` |
+| Streak, focus timer, daily reminder | `StudyPlanner.swift` (`StudyDay`, `StudyStreak`) | `StudyProgressStore.swift` (UserDefaults), `StudyReminder.swift` | `TodayPage.swift` |
+| Friends | `StudySocial.swift` | `StudySocialStore.swift` (`Friends/`), `StudySocialTransport.swift` (MultipeerConnectivity) | `FriendsPage.swift` |
+| Skills, routines, longer jobs | `StudySkills.swift` | `StudySkillStore.swift` (`Practice/skills.json`) | `SkillsPage.swift` |
+| Saved conversations | | `StudyConversations.swift` (`Conversations/`) | `AskPage.swift` |
+| Lecture to notes | `LectureText.swift` | `LectureRecorder.swift` (Apple Speech, sound never kept) | `LectureView.swift` |
+| Answers on this Mac (Apple model, Ollama) | `LocalAnswerRules.swift` | `LocalAnswers.swift` (never downloads a model) | `AskPage.swift` |
+| Reading pages with AI | `StudyPageReading.swift` | `StudyLibraryStore.readWithAI` | `LibraryPage.swift` |
+| Dictation tidying | `DictationCleanup.swift` | `CompanionManager+Dictation.swift` | Settings |
+| Notion, formatted copy | `NoteBlocks.swift` | `NotionExport.swift` (key in Keychain, `api.notion.com` only) | `NotesPage.swift` |
+| From iPhone | | `PhoneImport.swift` (Continuity Camera, `Library/From iPhone`) | `LibraryPage.swift` |
+| Formulas | `StudyMath.swift` | | `MathView.swift` |
+| Molecules and crystals | `ThambiMolecules.swift` | | drawing window |
+| Answer language and length | `StudyLanguage.swift`, `StudyAnswerFormat.swift` | | Ask page |
+| Command palette (Command + K) | `StudyPalette.swift` | | `CommandPalette.swift` |
+| Privacy consent and data folder permissions | `ThambiPrivacy.swift` (`currentVersion`, raise it when `Legal/PRIVACY.md` changes) | `ThambiFiles.swift` (0600 JSON writes) | consent sheet |
+
+`CompanionManager` is split by job: `+Answers`, `+Control`, `+Dictation`, `+Pointing`, `+Debug` (Debug builds only).
+
+The Windows version is a separate .NET solution in `windows/` that ports these rules to C# and reads the Mac's library, cards and plans files as they are. See `windows/ARCHITECTURE.md`.
+
 ### Security and privacy rules (keep these)
 
 - API keys live only in the macOS Keychain (`ThambiKeychain`, this-device-only, not synced). Never print, log, or write them to disk. `~/clicky/thambi-keys.env`, if present, is imported and then deleted.

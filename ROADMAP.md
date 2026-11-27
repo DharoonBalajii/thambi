@@ -5,7 +5,7 @@ Thambi's goal: a study buddy that is **cheap, private and fast** enough for a co
 Every feature below is judged against three rules:
 
 1. **Cost.** A normal question should stay around ₹0.02–0.04. Anything that bills per minute or runs in the background needs a clear reason.
-2. **Privacy.** Nothing leaves the Mac except the question, the screenshot and (optionally) the audio for transcription. No accounts, no Thambi server.
+2. **Privacy.** Nothing leaves the Mac except what a feature needs to answer (the question, its passages, the screenshot and, optionally, the audio), each listed in Legal/PRIVACY.md. No accounts, no Thambi server.
 3. **Safety.** Thambi reads the screen. It does not act on it unless the user turns that on and approves each action.
 
 ## Already in Thambi
@@ -41,7 +41,7 @@ Every feature below is judged against three rules:
 ## Phase 2: dictation and reliability (free to run, medium changes)
 
 - [x] Type anywhere by voice (dictation), using on-device speech by default
-- [ ] Optional cleanup pass with Haiku (about ₹0.01 per paragraph)
+- [x] Optional cleanup pass with Haiku (about ₹0.01 per paragraph)
 - [x] Learned dictionary for course terms and names
 - [x] Dictation languages (whatever Apple Speech supports on the Mac)
 - [x] Barge-in: start talking to interrupt the voice (off by default; experimental until tested in noisy rooms)
@@ -53,15 +53,24 @@ Every feature below is judged against three rules:
 
 Each of these is off by default and needs the user's explicit OK.
 
-- [ ] Skills library (saved prompts such as "quiz me on this slide")
-- [ ] Routines created by asking ("every evening, summarise today's notes"); pause after three failures
-- [ ] Integrations: Google Workspace, Notion (needs sign-in to those services)
+- [x] Skills library (saved prompts such as "quiz me on this slide")
+- [x] Routines created by asking ("every evening, summarise today's notes"); pause after three failures
+- [x] Notion: send a note to your own Notion page (your own integration key, kept in the Keychain)
+- [ ] Google Workspace (needs a Google OAuth client set up by the publisher)
 - [x] Computer control: "open TextEdit and type..." done one approved step at a time, Escape to stop (off by default)
 - [x] Drawings: flow charts, trees, sequences, plots and turnable 3D shapes, described by the AI in a few lines and drawn on the Mac (about ₹0.01 each)
 - [x] Drawings that build up in step with the voice; marks drawn over your own screen; six code-drawn 3D models (heart, cell, engine, DNA, atom, solar system)
-- [ ] More 3D models, and anatomically accurate ones from openly licensed sources
-- [ ] Computer control in web browsers and long tasks (needs a stronger model per step, so it costs more)
-- [ ] Long-running agent jobs
+- [x] More 3D models: eye, transformer and volcano, plus molecules and crystal lattices worked out on the Mac
+- [ ] Anatomically accurate 3D models from openly licensed sources
+- [x] Computer control in web browsers and long tasks (needs a stronger model per step, so it costs more; off by default)
+- [x] Long-running jobs, done in parts with the cost shown first and a limit
+
+## Windows
+
+- [x] A separate .NET 10 / WinUI 3 app in `windows/` with the same rules, reading the Mac's library, cards and plans files
+- [x] Drawings and 3D, do it for me, typing by voice, captions, flashcards, exam plans, friends (between PCs)
+- [ ] Run and check it on a real Windows PC (`windows/WINDOWS-CHECKLIST.md`)
+- [ ] Friends between a Mac and a PC (needs a shared transport; the Mac uses MultipeerConnectivity)
 
 ## Not planned
 
@@ -70,6 +79,5 @@ Each of these is off by default and needs the user's explicit OK.
 | Realtime voice | Billed per minute; many times the cost of the current setup |
 | Named agents, multi-agent, "always approve" | High cost and risk for little study value |
 | Accounts, multiple accounts, account deletion | Thambi has no server and no accounts, by design |
-| Windows version | A separate app (the code is AppKit/SwiftUI); possible later as its own project |
 | Chrome extension, Spotify | Outside the study-buddy goal |
 | Notch UI | Cosmetic; revisit after Phase 2 |

@@ -13,7 +13,7 @@ import SwiftUI
 
 enum ThambiPrivacy {
     /// Raise this whenever Legal/PRIVACY.md or Legal/TERMS.md changes in a way people must see.
-    static let currentVersion = 1
+    static let currentVersion = 2
     private static let acceptedVersionKey = "acceptedLegalVersion"
 
     static var hasAcceptedCurrentVersion: Bool {
