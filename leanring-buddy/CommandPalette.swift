@@ -82,15 +82,15 @@ struct CommandPalette: View {
                         }
                         .padding(8)
                     }
-                    .frame(height: min(400, CGFloat(results.count) * 44 + CGFloat(Set(results.map(\.group)).count) * 28 + 16))
+                    .frame(height: min(400, CGFloat(results.count) * 33 + CGFloat(Set(results.map(\.group)).count) * 28 + 16))
                     .onChange(of: selection) { if results.indices.contains(selection) { proxy.scrollTo(results[selection].id) } }
                 }
             }
         }
         .frame(width: 580)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface1))
-        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderStrong, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous).fill(DS.Colors.background))
+        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous).strokeBorder(DS.Colors.borderStrong, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous))
         .shadow(color: .black.opacity(0.35), radius: 30, y: 14)
         .onAppear {
             isFocused = true
@@ -125,14 +125,20 @@ struct CommandPalette: View {
         } label: {
             HStack(spacing: 11) {
                 Image(systemName: item.icon).font(DS.font(13)).foregroundColor(isSelected ? DS.Colors.accentText : DS.Colors.textTertiary).frame(width: 18).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).font(DS.font(13, isSelected ? .medium : .regular)).foregroundColor(DS.Colors.textPrimary).lineLimit(1)
-                    if !item.detail.isEmpty { Text(item.detail).font(DS.font(11)).foregroundColor(DS.Colors.textTertiary).lineLimit(1) }
+                Text(item.title).font(DS.font(13, isSelected ? .medium : .regular)).foregroundColor(DS.Colors.textPrimary).lineLimit(1)
+                Spacer(minLength: 12)
+                // The detail (a shortcut, a subject, a kind) sits at the trailing edge, so each row is one line.
+                if !item.detail.isEmpty {
+                    Text(item.detail)
+                        .font(item.detail.hasPrefix("⌘") ? DS.mono(11) : DS.font(11))
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 220, alignment: .trailing)
                 }
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(isSelected ? DS.Colors.surface3 : Color.clear))
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(isSelected ? DS.Colors.textPrimary.opacity(0.08) : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

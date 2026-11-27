@@ -224,11 +224,11 @@ struct NotesPanelView: View {
                 .help("Close the notes box")
             }
             .foregroundColor(textColor)
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 8)
+            .padding(.leading, 16)
+            .padding(.trailing, 10)
+            .frame(height: 44)
 
-            Rectangle().fill(textColor.opacity(0.18)).frame(height: 0.5).padding(.horizontal, 10)
+            Rectangle().fill(textColor.opacity(0.16)).frame(height: 1)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
@@ -243,35 +243,46 @@ struct NotesPanelView: View {
             .foregroundColor(textColor)
         }
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
                 .fill(backgroundColor)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(textColor.opacity(0.22), lineWidth: 0.8)
+            RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
+                .strokeBorder(textColor.opacity(0.22), lineWidth: 1)
         )
+        .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous))
         .frame(minWidth: 240, minHeight: 160)
     }
 }
 
+/// Tinted by the box's own text colour, since the box picks white or black from what is behind it.
 private struct NotesHeaderButton: View {
     let systemImage: String
     let label: String?
     let color: Color
     let action: () -> Void
 
+    @State private var isHovered = false
+
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Image(systemName: systemImage).font(DS.font(11, .semibold))
-                if let label { Text(label).font(DS.font(11, .medium)) }
+                if let label { Text(label).font(DS.font(12, .medium)) }
             }
             .foregroundColor(color.opacity(0.9))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 4)
-            .background(RoundedRectangle(cornerRadius: 6).fill(color.opacity(0.12)))
+            .padding(.horizontal, label == nil ? 6 : 9)
+            .frame(height: 24)
+            .background(
+                RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
+                    // The close button stays plain until hovered; the others read as buttons.
+                    .fill(color.opacity(label == nil ? (isHovered ? 0.12 : 0) : (isHovered ? 0.18 : 0.11)))
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .pointerCursor()
     }
 }
 
