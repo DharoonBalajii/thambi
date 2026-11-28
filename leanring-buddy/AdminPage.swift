@@ -73,8 +73,7 @@ struct AdminPage: View {
                     }
                     clearControls
                 }
-                .padding(.horizontal, 28)
-                .padding(.bottom, 28)
+                .pageContent()
             }
         }
         .task { await reload() }
@@ -194,8 +193,8 @@ struct AdminPage: View {
                     HStack {
                         Text(kind.title).font(DS.font(13)).foregroundColor(DS.Colors.textPrimary)
                         Spacer()
-                        Text("\(entry.answers)  ·  \(entry.answers == 0 ? "₹0" : StudyCost.label(rupees: entry.rupees))")
-                            .font(DS.font(12))
+                        Text("\(entry.answers) \(entry.answers == 1 ? "answer" : "answers"), \(entry.answers == 0 ? "₹0" : StudyCost.label(rupees: entry.rupees))")
+                            .font(DS.mono(11))
                             .foregroundColor(DS.Colors.textSecondary)
                             .monospacedDigit()
                     }
@@ -360,8 +359,8 @@ private struct AdminPanel<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.well))
-        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface1))
+        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
     }
 }
 

@@ -54,8 +54,9 @@ struct AskPage: View {
                             }
                         }
                         .frame(maxWidth: 760, alignment: .leading)
-                        .padding(.horizontal, 28)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, DS.Layout.pageGutter)
+                        .padding(.top, 24)
+                        .padding(.bottom, 12)
                         .frame(maxWidth: .infinity)
                     }
                     .onChange(of: chat.messages.last?.text) { _ in
@@ -66,8 +67,8 @@ struct AskPage: View {
 
             composer
                 .frame(maxWidth: 760)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 22)
+                .padding(.horizontal, DS.Layout.pageGutter)
+                .padding(.bottom, 20)
                 .padding(.top, 8)
                 .frame(maxWidth: .infinity)
         }
@@ -91,19 +92,20 @@ struct AskPage: View {
     }
 
     private var askEmptyState: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 12) {
             Spacer()
-            ThambiMascot(mood: .idle, size: 56)
+            ThambiMascot(mood: .idle, size: 44)
+                .padding(.bottom, 4)
             Text(library.materials.isEmpty ? "Add what you study, then ask" : "Ask about your materials")
-                .font(DS.font(22, .semibold))
+                .font(DS.font(20, .semibold))
                 .foregroundColor(DS.Colors.textPrimary)
             Text(library.materials.isEmpty
                  ? "Thambi answers from your own notes and textbooks and shows where each answer came from."
-                 : "Answers come from \(scopeLabel == "All subjects" ? "your library" : scopeLabel), with the page each one came from.")
-                .font(DS.font(14))
+                 : "Answers come from \(scopeLabel == "All subjects" ? "your library" : scopeLabel), with the page each one came from. Type / for a saved skill.")
+                .font(DS.Text.body)
                 .foregroundColor(DS.Colors.textSecondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 440)
+                .frame(maxWidth: 420)
             if library.materials.isEmpty {
                 WindowButton(title: "Add materials", systemImage: "plus", prominence: .primary, action: onAdd)
                     .padding(.top, 4)
@@ -111,7 +113,7 @@ struct AskPage: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 28)
+        .padding(.horizontal, DS.Layout.pageGutter)
     }
 
     /// A skill or the guided start puts its words in the question box.
@@ -143,14 +145,16 @@ struct AskPage: View {
             }
         }
         .padding(5)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.surface1))
-        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).strokeBorder(DS.Colors.borderStrong, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.well))
+        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderStrong, lineWidth: 1))
+        .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
     }
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !skillMatches.isEmpty { skillList }
-            HStack(alignment: .bottom, spacing: 8) {
+            // One box: the question on top, how it is answered underneath, and Ask at the corner.
+            VStack(alignment: .leading, spacing: 4) {
                 TextField(chat.mode == .restricted ? "Ask about your materials" : "Ask a question", text: $question, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(DS.font(14))
@@ -158,27 +162,41 @@ struct AskPage: View {
                     .lineLimit(1...6)
                     .focused($isComposerFocused)
                     .onSubmit(send)
-                    .padding(.vertical, 9)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
                     .accessibilityLabel("Question")
-
-                if chat.isAnswering {
-                    WindowButton(title: "Stop", action: chat.stop)
-                        .padding(.bottom, 4)
-                } else {
-                    WindowButton(title: "Ask", prominence: .primary, isEnabled: !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: send)
-                        .padding(.bottom, 4)
-                        .keyboardShortcut(.return, modifiers: [.command])
+                HStack(spacing: 4) {
+                    answerOptions
+                    Spacer(minLength: 8)
+                    if chat.isAnswering {
+                        WindowButton(title: "Stop", systemImage: "stop.fill", action: chat.stop)
+                    } else {
+                        WindowButton(title: "Ask", prominence: .primary, isEnabled: !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, action: send)
+                            .keyboardShortcut(.return, modifiers: [.command])
+                    }
                 }
+                .padding(.leading, 8)
+                .padding(.trailing, 8)
+                .padding(.bottom, 8)
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 6)
-            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.well))
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.well))
             .overlay(
-                RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                    .strokeBorder(isComposerFocused ? DS.Colors.accent : DS.Colors.borderStrong, lineWidth: 1)
+                RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous)
+                    .strokeBorder(isComposerFocused ? DS.Colors.accent.opacity(0.7) : DS.Colors.borderStrong, lineWidth: isComposerFocused ? 1.5 : 1)
             )
+            .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
 
-            HStack(spacing: 6) {
+            Text(modeLine)
+                .font(DS.Text.caption)
+                .foregroundColor(DS.Colors.textTertiary)
+                .lineLimit(1)
+                .padding(.leading, 6)
+        }
+    }
+
+    /// Subject, length, language and where the answer is made, as quiet menus inside the box.
+    private var answerOptions: some View {
+            HStack(spacing: 2) {
                 Menu {
                     Button("All subjects") { chat.subjectScope = nil }
                     Divider()
@@ -187,7 +205,7 @@ struct AskPage: View {
                     }
                 } label: {
                     Text("In \(chat.subjectScope ?? "all subjects")")
-                        .font(DS.font(12, .medium))
+                        .font(DS.Text.callout)
                         .foregroundColor(DS.Colors.textSecondary)
                 }
                 .menuStyle(.borderlessButton)
@@ -199,7 +217,7 @@ struct AskPage: View {
                     }
                 } label: {
                     Text(chat.answerFormat.shortTitle)
-                        .font(DS.font(12, .medium))
+                        .font(DS.Text.callout)
                         .foregroundColor(chat.answerFormat == .normal ? DS.Colors.textSecondary : DS.Colors.accentText)
                 }
                 .menuStyle(.borderlessButton)
@@ -212,7 +230,7 @@ struct AskPage: View {
                     }
                 } label: {
                     Text(chat.answerLanguage == .sameAsQuestion ? "Language" : chat.answerLanguage.title)
-                        .font(DS.font(12, .medium))
+                        .font(DS.Text.callout)
                         .foregroundColor(chat.answerLanguage == .sameAsQuestion ? DS.Colors.textSecondary : DS.Colors.accentText)
                 }
                 .menuStyle(.borderlessButton)
@@ -232,7 +250,7 @@ struct AskPage: View {
                         }
                     } label: {
                         Text(localAnswers.engine == .onThisMac ? "On this Mac" : (network.isOnline ? "Cloud" : "Offline"))
-                            .font(DS.font(12, .medium))
+                            .font(DS.Text.callout)
                             .foregroundColor(localAnswers.engine == .onThisMac || !network.isOnline ? DS.Colors.accentText : DS.Colors.textSecondary)
                     }
                     .menuStyle(.borderlessButton)
@@ -240,14 +258,7 @@ struct AskPage: View {
                     .help("Where answers are made. On this Mac is free, works offline and sends nothing, but answers are simpler.")
                     .accessibilityLabel("Where answers are made: \(localAnswers.engine.title)")
                 }
-                Text(modeLine)
-                    .font(DS.font(12))
-                    .foregroundColor(DS.Colors.textTertiary)
-                    .lineLimit(1)
-                Spacer()
             }
-            .padding(.leading, 4)
-        }
     }
 
     private var modeLine: String {
@@ -293,8 +304,8 @@ struct ChatMessageView: View {
                     .foregroundColor(DS.Colors.textPrimary)
                     .textSelection(.enabled)
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface2))
+                    .padding(.vertical, 9)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DS.Colors.surface2))
             }
         case .thambi:
             HStack(alignment: .top, spacing: 12) {
@@ -333,15 +344,20 @@ struct ChatMessageView: View {
     @ViewBuilder
     private var sourcesList: some View {
         if !citedSources.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Sources")
-                    .font(DS.font(12, .medium))
+                    .font(DS.Text.label)
                     .foregroundColor(DS.Colors.textTertiary)
-                ForEach(citedSources) { source in
-                    SourceRow(source: source, isOpen: openSourceNumber == source.number, library: library, onOpenPage: { pageSource = source }) {
-                        openSourceNumber = openSourceNumber == source.number ? nil : source.number
+                VStack(spacing: 0) {
+                    ForEach(Array(citedSources.enumerated()), id: \.element.id) { index, source in
+                        if index > 0 { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1) }
+                        SourceRow(source: source, isOpen: openSourceNumber == source.number, library: library, onOpenPage: { pageSource = source }) {
+                            openSourceNumber = openSourceNumber == source.number ? nil : source.number
+                        }
                     }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
             }
         } else if !library.materials.isEmpty {
             Text(message.sources.isEmpty ? "Nothing in your materials matched this question." : "This answer didn't use your materials.")
@@ -351,8 +367,8 @@ struct ChatMessageView: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 8) {
-            WindowButton(title: didCopy ? "Copied" : "Copy", systemImage: "doc.on.doc") {
+        HStack(spacing: 4) {
+            WindowButton(title: didCopy ? "Copied" : "Copy", systemImage: "doc.on.doc", prominence: .plain) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(NotesMarkdown.plainText(from: StudyMath.readable(message.text)), forType: .string)
                 didCopy = true
@@ -362,14 +378,15 @@ struct ChatMessageView: View {
                     .font(DS.font(12))
                     .foregroundColor(DS.Colors.success)
             } else if chat.mode.mayWrite {
-                WindowButton(title: "Save as note", systemImage: "square.and.arrow.down") { chat.saveAsNote(message.id) }
+                WindowButton(title: "Save as note", systemImage: "square.and.arrow.down", prominence: .plain) { chat.saveAsNote(message.id) }
             } else {
                 Text("Switch to Write mode to save answers")
-                    .font(DS.font(12))
+                    .font(DS.Text.callout)
+                    .padding(.horizontal, 6)
                     .foregroundColor(DS.Colors.textTertiary)
             }
             if message.id == chat.messages.last?.id, !chat.isAnswering {
-                WindowButton(title: "Again", systemImage: "arrow.clockwise") { chat.regenerate(message.id) }
+                WindowButton(title: "Again", systemImage: "arrow.clockwise", prominence: .plain) { chat.regenerate(message.id) }
                     .help("Write this answer again\(chat.answerFormat == .normal ? "" : " for \(chat.answerFormat.title)")")
             }
             Spacer()
@@ -377,7 +394,7 @@ struct ChatMessageView: View {
                 Text("On this Mac, free").font(DS.font(11)).foregroundColor(DS.Colors.textTertiary).help("Written by \(localModel)")
             } else if let cost = message.costRupees {
                 Text(StudyCost.label(rupees: cost))
-                    .font(.system(size: 11, design: .monospaced))
+                    .font(DS.mono(11))
                     .foregroundColor(DS.Colors.textTertiary)
                     .help("What this answer cost, worked out from its token counts")
             }
@@ -400,10 +417,10 @@ struct SourceRow: View {
             Button(action: toggle) {
                 HStack(spacing: 8) {
                     Text("\(source.number)")
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .font(DS.mono(11, .semibold))
                         .foregroundColor(DS.Colors.cool)
                         .frame(width: 20, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(DS.Colors.coolSubtle))
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(DS.Colors.coolSubtle))
                     Text(source.placeLabel)
                         .font(DS.font(13))
                         .foregroundColor(DS.Colors.textPrimary)
@@ -418,9 +435,9 @@ struct SourceRow: View {
                         .foregroundColor(DS.Colors.textTertiary)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
-                .padding(.horizontal, 8)
-                .frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(isHovered || isOpen ? DS.Colors.surface2 : DS.Colors.surface1))
+                .padding(.horizontal, 10)
+                .frame(height: 34)
+                .background(isHovered || isOpen ? DS.Colors.surface2 : DS.Colors.surface1)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -446,9 +463,10 @@ struct SourceRow: View {
                         }
                     }
                 }
-                .padding(12)
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.well))
-                .padding(.top, 4)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(DS.Colors.well)
             }
         }
     }
@@ -511,7 +529,7 @@ struct AnswerTextView: View {
                 case .code(let code):
                     ScrollView(.horizontal, showsIndicators: false) {
                         Text(code)
-                            .font(.system(size: 12.5, design: .monospaced))
+                            .font(DS.mono(12.5))
                             .foregroundColor(DS.Colors.codeText)
                             .textSelection(.enabled)
                             .padding(12)

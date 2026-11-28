@@ -12,64 +12,123 @@ import UniformTypeIdentifiers
 
 // MARK: - Page header
 
+/// The top of every page, drawn where a Mac toolbar sits: the page name, one line about it, and
+/// the page's actions on the right. A hairline separates it from the content.
 struct PageHeader<Trailing: View>: View {
     let title: String
     let subtitle: String
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(DS.font(20, .semibold))
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Text(subtitle)
-                    .font(DS.font(12))
-                    .foregroundColor(DS.Colors.textTertiary)
-                    .lineLimit(1)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(DS.Text.pageTitle)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .lineLimit(1)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(subtitle)
+                        .font(DS.Text.callout)
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .layoutPriority(1)
+                Spacer(minLength: 16)
+                HStack(spacing: 8) { trailing() }
             }
-            Spacer()
-            trailing()
+            .padding(.horizontal, DS.Layout.pageGutter)
+            .padding(.top, 40)
+            .padding(.bottom, 16)
+            Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
         }
-        .padding(.horizontal, 28)
-        .padding(.top, 46)
-        .padding(.bottom, 16)
     }
 }
 
+/// The window's one button shape. Primary is amber (the person's next step, one per page);
+/// secondary is a quiet grey control; plain is text only, for low-weight actions.
 struct WindowButton: View {
-    enum Prominence { case primary, secondary }
+    enum Prominence { case primary, secondary, plain }
     let title: String
     var systemImage: String? = nil
     var prominence: Prominence = .secondary
     var isEnabled = true
     let action: () -> Void
 
-    @State private var isHovered = false
-
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let systemImage { Image(systemName: systemImage).font(DS.font(11, .semibold)) }
-                Text(title).font(DS.font(13, .medium))
+            HStack(spacing: 5) {
+                if let systemImage { Image(systemName: systemImage).font(DS.font(12, .medium)).imageScale(.small) }
+                Text(title).font(DS.font(13, .medium)).lineLimit(1)
             }
-            .foregroundColor(!isEnabled ? DS.Colors.textSecondary : (prominence == .primary ? DS.Colors.textOnAccent : DS.Colors.textPrimary))
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .background(
-                RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                    .fill(prominence == .primary && isEnabled ? (isHovered ? DS.Colors.accentHover : DS.Colors.accent) : (isHovered ? DS.Colors.surface3 : DS.Colors.surface2))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                    .strokeBorder(prominence == .primary && isEnabled ? Color.clear : (isEnabled ? DS.Colors.borderStrong : DS.Colors.borderSubtle), lineWidth: 1)
-            )
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WindowButtonStyle(prominence: prominence, isEnabled: isEnabled))
         .disabled(!isEnabled)
-        .onHover { isHovered = $0 && isEnabled }
         .pointerCursor(isEnabled: isEnabled)
+    }
+}
+
+struct WindowButtonStyle: ButtonStyle {
+    let prominence: WindowButton.Prominence
+    var isEnabled = true
+    /// The menu bar panel uses a smaller control than the window.
+    var height: CGFloat = DS.Layout.controlHeight
+
+    @State private var isHovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
+        configuration.label
+            .foregroundColor(foreground)
+            .padding(.horizontal, prominence == .plain ? 6 : (height < DS.Layout.controlHeight ? 9 : 11))
+            .frame(height: height)
+            .background(shape.fill(fill(isPressed: configuration.isPressed)))
+            .overlay(shape.strokeBorder(border, lineWidth: 1))
+            .contentShape(shape)
+            .onHover { isHovered = $0 && isEnabled }
+            .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
+    }
+
+    private var foreground: Color {
+        guard isEnabled else { return DS.Colors.textTertiary }
+        switch prominence {
+        case .primary: return DS.Colors.textOnAccent
+        case .secondary: return DS.Colors.textPrimary
+        case .plain: return isHovered ? DS.Colors.textPrimary : DS.Colors.textSecondary
+        }
+    }
+
+    private func fill(isPressed: Bool) -> Color {
+        switch prominence {
+        case .primary:
+            guard isEnabled else { return DS.Colors.surface2 }
+            return isPressed ? DS.Colors.accentHover : (isHovered ? DS.Colors.accentHover : DS.Colors.accent)
+        case .secondary:
+            return isPressed ? DS.Colors.surface4 : (isHovered ? DS.Colors.surface3 : DS.Colors.surface2)
+        case .plain:
+            return isPressed ? DS.Colors.surface3 : (isHovered ? DS.Colors.surface2 : Color.clear)
+        }
+    }
+
+    private var border: Color {
+        switch prominence {
+        case .primary: return isEnabled ? Color.clear : DS.Colors.borderSubtle
+        case .secondary: return DS.Colors.borderSubtle
+        case .plain: return Color.clear
+        }
+    }
+}
+
+extension View {
+    /// The body of a page under its header: the page gutter, air under the hairline, and a width
+    /// limit so rows and text do not stretch across a wide window.
+    func pageContent(maxWidth: CGFloat = 1040) -> some View {
+        self
+            .frame(maxWidth: maxWidth, alignment: .topLeading)
+            .padding(.horizontal, DS.Layout.pageGutter)
+            .padding(.top, 24)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }

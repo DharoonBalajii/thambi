@@ -25,20 +25,34 @@ struct MainSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 9) {
-                ThambiMascot(mood: chat.isAnswering ? .thinking : .idle, size: 24)
+            HStack(spacing: 8) {
+                ThambiMascot(mood: chat.isAnswering ? .thinking : .idle, size: 22)
                 Text("Thambi")
-                    .font(DS.font(15, .semibold))
+                    .font(DS.font(14, .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
                 Spacer()
-                Button(action: onSearch) {
-                    Image(systemName: "magnifyingglass").font(DS.font(13)).foregroundColor(DS.Colors.textSecondary).frame(width: 26, height: 26).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).pointerCursor().help("Search everything (⌘K)").accessibilityLabel("Search everything")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 50)
-            .padding(.bottom, 18)
+            .padding(.horizontal, 18)
+            .padding(.top, 44)
+            .padding(.bottom, 12)
+
+            // Search reads as a field, the way Mac sidebars put it, and opens the palette.
+            Button(action: onSearch) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(DS.font(12)).foregroundColor(DS.Colors.textTertiary)
+                    Text("Search").font(DS.Text.body).foregroundColor(DS.Colors.textTertiary)
+                    Spacer(minLength: 4)
+                    Text("⌘K").font(DS.mono(11)).foregroundColor(DS.Colors.textTertiary)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.textPrimary.opacity(0.05)))
+                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).pointerCursor().help("Search everything (⌘K)").accessibilityLabel("Search everything")
+            .padding(.horizontal, 12)
+            .padding(.bottom, 14)
 
             VStack(spacing: 2) {
                 SidebarRow(title: "Today", systemImage: "sun.max", isSelected: page == .today) { page = .today }
@@ -55,13 +69,13 @@ struct MainSidebar: View {
 
             HStack {
                 Text("Subjects")
-                    .font(DS.font(12, .medium))
+                    .font(DS.Text.label)
                     .foregroundColor(DS.Colors.textTertiary)
                 Spacer()
                 Button(action: onAdd) {
                     Image(systemName: "plus")
                         .font(DS.font(11, .semibold))
-                        .foregroundColor(DS.Colors.textSecondary)
+                        .foregroundColor(DS.Colors.textTertiary)
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }
@@ -70,9 +84,10 @@ struct MainSidebar: View {
                 .help("Add materials")
                 .accessibilityLabel("Add materials")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 22)
-            .padding(.bottom, 6)
+            .padding(.leading, 18)
+            .padding(.trailing, 12)
+            .padding(.top, 20)
+            .padding(.bottom, 4)
 
             ScrollView {
                 VStack(spacing: 2) {
@@ -101,29 +116,30 @@ struct MainSidebar: View {
             }
 
             Spacer(minLength: 0)
+            Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
             FocusTimerWidget(timer: focusTimer, progress: progress, subject: chat.subjectScope)
                 .padding(.horizontal, 12)
-                .padding(.top, 10)
+                .padding(.top, 12)
             StudyModePicker(chat: chat)
                 .padding(.horizontal, 12)
-                .padding(.top, 12)
+                .padding(.top, 14)
             HStack(spacing: 12) {
                 ForEach([ThambiPrivacy.Document.privacy, .terms]) { document in
                     Button(document == .privacy ? "Privacy" : "Terms") {
                         NotificationCenter.default.post(name: .thambiShowLegalDocument, object: document.rawValue)
                     }
                     .buttonStyle(.plain)
-                    .font(DS.font(11))
+                    .font(DS.Text.caption)
                     .foregroundColor(DS.Colors.textTertiary)
                     .pointerCursor()
                     .accessibilityLabel(document.title)
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.top, 6)
-            .padding(.bottom, 10)
+            .padding(.top, 10)
+            .padding(.bottom, 12)
         }
-        .background(DS.Colors.surface1)
+        .background(DSMaterial(material: .sidebar))
     }
 }
 
@@ -140,27 +156,27 @@ struct SidebarRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
+            HStack(spacing: 8) {
                 Image(systemName: systemImage)
-                    .font(DS.font(12, .medium))
-                    .foregroundColor(isSelected ? DS.Colors.accentText : DS.Colors.textTertiary)
-                    .frame(width: 16)
+                    .font(DS.font(13, .regular))
+                    .foregroundColor(isSelected ? DS.Colors.accentText : DS.Colors.textSecondary)
+                    .frame(width: 18)
                 Text(title)
-                    .font(DS.font(13, isSelected ? .semibold : .regular))
-                    .foregroundColor(isSelected ? DS.Colors.textPrimary : DS.Colors.textSecondary)
+                    .font(DS.font(13, isSelected ? .medium : .regular))
+                    .foregroundColor(DS.Colors.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let count, count > 0 {
                     Text("\(count)")
-                        .font(.system(size: 11, design: .monospaced))
+                        .font(DS.mono(11))
                         .foregroundColor(DS.Colors.textTertiary)
                 }
             }
             .padding(.horizontal, 8)
-            .frame(height: 30)
+            .frame(height: DS.Layout.rowHeight)
             .background(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                    .fill(isSelected ? (isScope ? DS.Colors.surface3 : DS.Colors.accentSubtle) : (isHovered ? DS.Colors.surface2 : Color.clear))
+                    .fill(isSelected ? DS.Colors.textPrimary.opacity(0.08) : (isHovered ? DS.Colors.textPrimary.opacity(0.04) : Color.clear))
             )
             .contentShape(Rectangle())
         }
@@ -182,7 +198,7 @@ struct StudyModePicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Study mode")
-                .font(DS.font(12, .medium))
+                .font(DS.Text.label)
                 .foregroundColor(DS.Colors.textTertiary)
             HStack(spacing: 2) {
                 ForEach(StudyMode.allCases, id: \.self) { mode in
@@ -194,8 +210,8 @@ struct StudyModePicker: View {
                             .minimumScaleFactor(0.85)
                             .foregroundColor(isSelected ? DS.Colors.accentText : DS.Colors.textSecondary)
                             .frame(maxWidth: .infinity)
-                            .frame(height: 26)
-                            .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(isSelected ? DS.Colors.accentSubtle : Color.clear))
+                            .frame(height: 24)
+                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(isSelected ? DS.Colors.controlThumb : Color.clear).shadow(color: .black.opacity(isSelected ? 0.08 : 0), radius: 1, y: 0.5))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -205,10 +221,9 @@ struct StudyModePicker: View {
                 }
             }
             .padding(2)
-            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.well))
-            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small + 1, style: .continuous).fill(DS.Colors.textPrimary.opacity(0.06)))
             Text(chat.mode.explanation)
-                .font(DS.font(11))
+                .font(DS.Text.caption)
                 .foregroundColor(DS.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }

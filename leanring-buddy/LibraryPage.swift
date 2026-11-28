@@ -57,10 +57,11 @@ struct LibraryPage: View {
                 PhoneImportButton(onReceive: onReceive)
                 WindowButton(title: "Add materials", systemImage: "plus", prominence: .primary, action: onAdd)
             }
+            Color.clear.frame(height: 16)
 
             if let subject = chat.subjectScope, !shownMaterials.isEmpty {
                 SubjectMemoryRow(subject: subject, library: library)
-                    .padding(.horizontal, 28)
+                    .padding(.horizontal, DS.Layout.pageGutter)
                     .padding(.bottom, 14)
             }
 
@@ -68,7 +69,7 @@ struct LibraryPage: View {
                 VStack(spacing: 4) {
                     ForEach(library.importItems) { item in importRow(item) }
                 }
-                .padding(.horizontal, 28)
+                .padding(.horizontal, DS.Layout.pageGutter)
                 .padding(.bottom, 10)
             }
 
@@ -173,7 +174,7 @@ struct LibraryPage: View {
                 }
             }
         }
-        .padding(.horizontal, 28)
+        .padding(.horizontal, DS.Layout.pageGutter)
         .padding(.bottom, 16)
     }
 

@@ -48,6 +48,11 @@ final class DrawingPanelController: ObservableObject {
         panel?.orderOut(nil)
     }
 
+    #if DEBUG
+    /// Sets the drawing without opening the box (pictures of the box in test runs).
+    func setForTesting(_ newDrawing: ThambiDrawing.Drawing) { drawing = newDrawing; visibleSteps = nil }
+    #endif
+
     /// The voice reached the sentence about the next part.
     func revealNextStep() {
         guard let drawing, let shown = visibleSteps else { return }
@@ -194,18 +199,17 @@ struct DrawingPanelView: View {
                 Button(action: { controller.close() }) {
                     Image(systemName: "xmark")
                         .font(DS.font(10, .semibold))
-                        .foregroundColor(DS.Colors.textSecondary)
-                        .frame(width: 24, height: 24)
-                        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.surface2))
+                        .frame(width: 12)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(WindowButtonStyle(prominence: .plain, height: 24))
                 .pointerCursor()
                 .help("Close the drawing")
                 .accessibilityLabel("Close drawing")
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 9)
+            .padding(.leading, 16)
+            .padding(.trailing, 10)
+            .frame(height: 44)
+            .background(DS.Colors.surface1)
 
             Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
 
@@ -237,15 +241,9 @@ private struct DrawingHeaderButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(DS.font(12, .medium))
-                .foregroundColor(DS.Colors.textPrimary)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.surface2))
-                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).strokeBorder(DS.Colors.borderStrong, lineWidth: 1))
+            Text(title).font(DS.font(12, .medium))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WindowButtonStyle(prominence: .secondary, height: 24))
         .pointerCursor()
     }
 }
@@ -344,7 +342,9 @@ struct Drawing2DCanvas: View {
         let halfWidth = textSize.width / 2 + 7
         let point = CGPoint(x: min(max(requestedPoint.x, halfWidth), max(halfWidth, canvasWidth - halfWidth)), y: requestedPoint.y)
         let rect = CGRect(x: point.x - textSize.width / 2 - 5, y: point.y - textSize.height / 2 - 2, width: textSize.width + 10, height: textSize.height + 4)
-        context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(DS.Colors.background))
+        let tag = Path(roundedRect: rect, cornerRadius: 5, style: .continuous)
+        context.fill(tag, with: .color(DS.Colors.background))
+        context.stroke(tag, with: .color(DS.Colors.borderSubtle), lineWidth: 1)
         context.draw(resolved, at: point, anchor: .center)
     }
 
@@ -368,6 +368,8 @@ struct Drawing2DCanvas: View {
         }
         // Two arrows between the same pair, one each way, are drawn side by side.
         let pairs = Set(flow.edges.map { $0.from + ">" + $0.to })
+        // Line labels are drawn last, over the boxes, so a label that lands on a box stays readable.
+        var lineLabels: [(text: String, point: CGPoint, canvasWidth: CGFloat)] = []
 
         for edge in flow.edges where steps.contains(ThambiDrawing.effectiveStep(of: edge, in: flow)) {
             guard let fromRect = frame(edge.from), let toRect = frame(edge.to) else { continue }
@@ -395,9 +397,9 @@ struct Drawing2DCanvas: View {
                 curve.addCurve(to: end, control1: firstControl, control2: secondControl)
                 context.stroke(curve, with: .color(DS.Colors.textTertiary), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                 if edge.hasArrow { context.fill(arrowHead(at: end, from: secondControl), with: .color(DS.Colors.textTertiary)) }
-                chip(edge.label, at: CGPoint(x: (firstControl.x + secondControl.x) / 2 * 0.75 + (start.x + end.x) / 2 * 0.25,
-                                             y: (firstControl.y + secondControl.y) / 2 * 0.75 + (start.y + end.y) / 2 * 0.25),
-                     in: &context, canvasWidth: CGFloat(layout.width))
+                lineLabels.append((edge.label, CGPoint(x: (firstControl.x + secondControl.x) / 2 * 0.75 + (start.x + end.x) / 2 * 0.25,
+                                                       y: (firstControl.y + secondControl.y) / 2 * 0.75 + (start.y + end.y) / 2 * 0.25),
+                                   CGFloat(layout.width)))
                 continue
             }
             var start = borderPoint(of: fromRect, toward: CGPoint(x: toRect.midX, y: toRect.midY))
@@ -415,7 +417,7 @@ struct Drawing2DCanvas: View {
             if edge.hasArrow {
                 context.fill(arrowHead(at: end, from: start), with: .color(DS.Colors.textTertiary))
             }
-            chip(edge.label, at: CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2), in: &context)
+            lineLabels.append((edge.label, CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2), .infinity))
         }
 
         for node in flow.nodes where steps.contains(node.step) {
@@ -433,8 +435,8 @@ struct Drawing2DCanvas: View {
                 diamond.closeSubpath()
                 path = diamond
             }
-            context.fill(path, with: .color(node.isHighlighted ? DS.Colors.accentSubtle : DS.Colors.surface2))
-            context.stroke(path, with: .color(node.isHighlighted ? DS.Colors.accent : DS.Colors.borderStrong), lineWidth: 1.5)
+            context.fill(path, with: .color(node.isHighlighted ? DS.Colors.accentSubtle : DS.Colors.surface1))
+            context.stroke(path, with: .color(node.isHighlighted ? DS.Colors.accent : DS.Colors.borderStrong), lineWidth: node.isHighlighted ? 1.5 : 1)
 
             let lines = layout.labelLines[node.id] ?? [node.label]
             let lineHeight = CGFloat(ThambiDrawing.flowLineHeight)
@@ -445,6 +447,10 @@ struct Drawing2DCanvas: View {
                     at: CGPoint(x: rect.midX, y: firstY + CGFloat(index) * lineHeight), anchor: .center
                 )
             }
+        }
+
+        for lineLabel in lineLabels {
+            chip(lineLabel.text, at: lineLabel.point, in: &context, canvasWidth: lineLabel.canvasWidth)
         }
     }
 

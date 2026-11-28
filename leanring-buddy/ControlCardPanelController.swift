@@ -147,9 +147,10 @@ struct ControlCardView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if isRisky {
-                        Text("Check this one before you allow it.")
+                        Label("Check this one before you allow it.", systemImage: "exclamationmark.triangle.fill")
                             .font(DS.font(12, .medium))
                             .foregroundColor(DS.Colors.destructiveText)
+                            .padding(.top, 2)
                     }
                 }
                 Spacer(minLength: 0)
@@ -168,15 +169,16 @@ struct ControlCardView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(width: ControlCardPanelController.cardWidth, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous)
-                .fill(DS.Colors.surface1)
+            RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
+                .fill(DS.Colors.background)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous)
-                .strokeBorder(borderColor, lineWidth: 1)
+            // The edge carries the state: amber waits for you, red asks you to check first.
+            RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
+                .strokeBorder(borderColor, lineWidth: isWaiting ? 1.5 : 1)
         )
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Thambi is working on: \(agent.task)")
@@ -258,19 +260,20 @@ private struct ControlCardButton: View {
                     .padding(.vertical, 2)
                     .background(
                         RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(isPrimary ? DS.Colors.textOnAccent.opacity(0.14) : DS.Colors.surface3)
+                            .fill(isPrimary ? DS.Colors.textOnAccent.opacity(0.16) : DS.Colors.textPrimary.opacity(0.07))
                     )
             }
             .foregroundColor(isPrimary ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
-            .padding(.horizontal, 11)
-            .frame(height: 32)
+            .padding(.leading, 12)
+            .padding(.trailing, 6)
+            .frame(height: 30)
             .background(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
                     .fill(fillColor)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                    .strokeBorder(isPrimary ? Color.clear : DS.Colors.borderStrong, lineWidth: 1)
+                    .strokeBorder(isPrimary ? Color.clear : DS.Colors.borderSubtle, lineWidth: 1)
             )
             .contentShape(Rectangle())
         }

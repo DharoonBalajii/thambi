@@ -103,6 +103,36 @@ enum BuddyNavigationMode {
 // triangle when it is. During voice interaction, the triangle is
 // replaced by a waveform (listening), spinner (processing), or
 // streaming text bubble (responding).
+// MARK: - Speech bubble
+
+/// The little label beside the buddy: the welcome, the onboarding hint and what it points at.
+/// `freshness` is 1 the moment it appears and 0 once it has settled.
+struct OverlayBubble: View {
+    let text: String
+    var freshness: Double = 0
+
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.small + 1, style: .continuous)
+        Text(text)
+            .font(DS.font(12, .semibold))
+            .foregroundColor(.white)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                shape
+                    .fill(DS.Colors.overlayCursorBlue)
+                    // A soft glow when it first appears, settling to a plain drop shadow.
+                    .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.25 + freshness * 0.6), radius: 3 + freshness * 14, x: 0, y: 0)
+                    .shadow(color: .black.opacity(0.18), radius: 2, x: 0, y: 1)
+            )
+            // A light edge keeps the bubble readable on blue or busy pages.
+            .overlay(shape.strokeBorder(Color.white.opacity(contrast == .increased ? 0.9 : 0.28), lineWidth: 1))
+            .fixedSize()
+    }
+}
+
 struct BlueCursorView: View {
     let screenFrame: CGRect
     let isFirstAppearance: Bool
@@ -209,17 +239,7 @@ struct BlueCursorView: View {
 
             // Welcome speech bubble (first launch only)
             if isCursorOnThisScreen && showWelcome && !welcomeText.isEmpty {
-                Text(welcomeText)
-                    .font(DS.font(11, .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(DS.Colors.overlayCursorBlue)
-                            .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.5), radius: 6, x: 0, y: 0)
-                    )
-                    .fixedSize()
+                OverlayBubble(text: welcomeText)
                     .overlay(
                         GeometryReader { geo in
                             Color.clear
@@ -237,17 +257,7 @@ struct BlueCursorView: View {
 
             // Onboarding prompt — "press control + option and say hi" streamed after the welcome message
             if isCursorOnThisScreen && companionManager.showOnboardingPrompt && !companionManager.onboardingPromptText.isEmpty {
-                Text(companionManager.onboardingPromptText)
-                    .font(DS.font(11, .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(DS.Colors.overlayCursorBlue)
-                            .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.5), radius: 6, x: 0, y: 0)
-                    )
-                    .fixedSize()
+                OverlayBubble(text: companionManager.onboardingPromptText)
                     .overlay(
                         GeometryReader { geo in
                             Color.clear
@@ -267,21 +277,7 @@ struct BlueCursorView: View {
             // Pops in with a scale-bounce (0.5x → 1.0x spring) and a bright initial
             // glow that settles, creating a "materializing" effect.
             if buddyNavigationMode == .pointingAtTarget && !navigationBubbleText.isEmpty {
-                Text(navigationBubbleText)
-                    .font(DS.font(11, .medium))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(DS.Colors.overlayCursorBlue)
-                            .shadow(
-                                color: DS.Colors.overlayCursorBlue.opacity(0.5 + (1.0 - navigationBubbleScale) * 1.0),
-                                radius: 6 + (1.0 - navigationBubbleScale) * 16,
-                                x: 0, y: 0
-                            )
-                    )
-                    .fixedSize()
+                OverlayBubble(text: navigationBubbleText, freshness: 1.0 - navigationBubbleScale)
                     .overlay(
                         GeometryReader { geo in
                             Color.clear
@@ -962,6 +958,8 @@ class OverlayWindowManager {
 struct TargetHighlightView: View {
     let target: CGPoint
     let buddyRestingPosition: CGPoint
+    /// True draws the finished arrow at once, with no movement (pictures of the overlay).
+    var startsDrawn = false
 
     @State private var arrowShaftProgress: CGFloat = 0.0
     @State private var arrowHeadOpacity: Double = 0.0
@@ -994,7 +992,7 @@ struct TargetHighlightView: View {
             HighlightArrowShaftShape(tail: endpoints.tail, head: endpoints.head)
                 .trim(from: 0, to: arrowShaftProgress)
                 .stroke(DS.Colors.overlayCursorBlue, style: blueStrokeStyle)
-                .shadow(color: DS.Colors.overlayCursorBlue, radius: 6, x: 0, y: 0)
+                .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.7), radius: 4, x: 0, y: 0)
 
             // Arrowhead appears once the shaft has arrived
             HighlightArrowHeadShape(tail: endpoints.tail, head: endpoints.head)
@@ -1003,7 +1001,7 @@ struct TargetHighlightView: View {
 
             HighlightArrowHeadShape(tail: endpoints.tail, head: endpoints.head)
                 .stroke(DS.Colors.overlayCursorBlue, style: blueStrokeStyle)
-                .shadow(color: DS.Colors.overlayCursorBlue, radius: 6, x: 0, y: 0)
+                .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.7), radius: 4, x: 0, y: 0)
                 .opacity(arrowHeadOpacity)
         }
         .offset(
@@ -1011,13 +1009,18 @@ struct TargetHighlightView: View {
             y: directionTowardTarget.y * arrowNudgeTowardTargetDistance
         )
         .onAppear {
+            // Pictures, and Reduce Motion: the finished arrow at once, no drawing on or nudging.
+            if startsDrawn || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                arrowShaftProgress = 1.0
+                arrowHeadOpacity = 1.0
+                return
+            }
             withAnimation(.easeOut(duration: 0.4)) {
                 arrowShaftProgress = 1.0
             }
             withAnimation(.easeIn(duration: 0.15).delay(0.35)) {
                 arrowHeadOpacity = 1.0
             }
-            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
             // A small repeating nudge toward the target (max 7pt, leaving the gap intact).
             withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true).delay(0.6)) {
                 arrowNudgeTowardTargetDistance = 7

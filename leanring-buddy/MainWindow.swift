@@ -141,7 +141,7 @@ struct MainWindowView: View {
     var body: some View {
         HStack(spacing: 0) {
             MainSidebar(library: library, chat: chat, practice: practice, social: social, progress: progress, focusTimer: focusTimer, page: $page, onSearch: openPalette, onAdd: chooseFilesToAdd)
-                .frame(width: 228)
+                .frame(width: DS.Layout.sidebarWidth)
             Rectangle().fill(DS.Colors.borderSubtle).frame(width: 1)
             Group {
                 switch page {

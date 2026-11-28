@@ -2,231 +2,124 @@
 //  DesignSystem.swift
 //  leanring-buddy
 //
-//  Centralized design system: ink-and-paper surfaces in light and dark, marigold orange for what
-//  you do, indigo for Thambi, Plus Jakarta Sans for words,
-//  with a unified button style system. All colors, button styles, and
-//  interaction states are defined here as the single source of truth.
+//  The one source of colour, type, spacing, radii and motion for every Thambi surface.
+//
+//  Graphite: neutral grey surfaces in light and dark, so the content and the two meaningful
+//  colours carry the page. Amber means the person: the one primary button, the current choice,
+//  the step waiting for approval. Cool blue means Thambi: the mascot and what it is doing.
+//  Green and red are for status only. Words use SF Pro, measured values use SF Mono.
+//  Every colour has an Increase Contrast value; every animation has a Reduce Motion fallback.
 //
 
 import SwiftUI
 import AppKit
 
-// MARK: - Design System Namespace
-
-/// The top-level namespace for all design system tokens.
-/// Usage: `DS.Colors.background`, `DS.Colors.accent`, etc.
 enum DS {
 
-    // MARK: - Color Tokens
+    // MARK: - Colour
 
     enum Colors {
 
-        // ── Backgrounds ──────────────────────────────────────────────
-        // Layered surfaces from deepest to most elevated.
-        // Higher surfaces are lighter, creating a sense of depth.
+        // Surfaces, from the window up. Each step is a little further from the background.
 
-        /// The deepest background — used for the main app window fill.
-        static let background = Color(light: "#FBFBFE", dark: "#0E0F1D")
+        /// The window and page fill.
+        static let background = Color(light: "#FBFBFB", dark: "#19191B")
+        /// Grouped areas: a list, a card, the sidebar when it is not translucent.
+        static let surface1 = Color(light: "#F4F4F5", dark: "#1F1F22", lightContrast: "#EFEFF1", darkContrast: "#232327")
+        /// Controls at rest and rows on hover.
+        static let surface2 = Color(light: "#EDEDEF", dark: "#28282C", lightContrast: "#E4E4E7", darkContrast: "#2E2E33")
+        /// Controls on hover, the selected row.
+        static let surface3 = Color(light: "#E4E4E7", dark: "#323237", lightContrast: "#D9D9DE", darkContrast: "#3A3A40")
+        /// Controls while pressed.
+        static let surface4 = Color(light: "#D8D8DD", dark: "#3D3D43", lightContrast: "#C9C9D0", darkContrast: "#47474E")
 
-        /// First elevation layer — used for cards, sidebar, top bar backgrounds.
-        static let surface1 = Color(light: "#F4F5FB", dark: "#16172B")
+        /// Hairlines between areas and around cards.
+        static let borderSubtle = Color(light: "#E5E5E8", dark: "#2C2C30", lightContrast: "#B9B9C0", darkContrast: "#55555D")
+        /// Edges of controls and fields.
+        static let borderStrong = Color(light: "#CBCBD1", dark: "#45454C", lightContrast: "#8E8E96", darkContrast: "#7A7A83")
 
-        /// Second elevation layer — used for input fields, elevated cards, chat bubbles.
-        static let surface2 = Color(light: "#ECEEF7", dark: "#1E2039")
+        static let textPrimary = Color(light: "#1C1C1E", dark: "#F3F3F4", lightContrast: "#000000", darkContrast: "#FFFFFF")
+        static let textSecondary = Color(light: "#48484D", dark: "#BDBDC2", lightContrast: "#2C2C30", darkContrast: "#DADADE")
+        /// Labels, timestamps and hints. Still at least 4.5:1 on every surface.
+        static let textTertiary = Color(light: "#68686E", dark: "#9A9AA0", lightContrast: "#46464B", darkContrast: "#BBBBC0")
+        /// Text on the amber fill.
+        static let textOnAccent = Color(light: "#FFFFFF", dark: "#1E1405")
 
-        /// Third elevation layer — used for hover backgrounds on interactive elements.
-        static let surface3 = Color(light: "#E2E5F2", dark: "#282A49")
+        /// The deepest well: text fields, and the mascot's eyes.
+        static let well = Color(light: "#FFFFFF", dark: "#111113")
+        /// The raised thumb of a segmented control: lighter than its track in both modes.
+        static let controlThumb = Color(light: "#FFFFFF", dark: "#55555C", lightContrast: "#FFFFFF", darkContrast: "#66666E")
 
-        /// Fourth elevation layer — used for active/pressed states on interactive elements.
-        static let surface4 = Color(light: "#D5D9EA", dark: "#33365B")
+        // Amber: the person.
 
-        // ── Borders ──────────────────────────────────────────────────
+        static let accent = Color(light: "#B45309", dark: "#F5A524", lightContrast: "#8A3F06", darkContrast: "#FFC266")
+        static let accentHover = Color(light: "#9A4507", dark: "#F7B547", lightContrast: "#713305", darkContrast: "#FFD08A")
+        /// Amber text and icons on any surface.
+        static let accentText = Color(light: "#A14A08", dark: "#F5A524", lightContrast: "#7A3805", darkContrast: "#FFC266")
+        /// A quiet amber wash behind the current choice.
+        static let accentSubtle = Color(light: "#FCF0DC", dark: "#33260F", lightContrast: "#F7DFB5", darkContrast: "#4A3612")
 
-        /// Subtle border — used for card outlines, dividers, input field borders.
-        static let borderSubtle = Color(light: "#E3E5F0", dark: "#2A2C48")
+        // Cool blue: Thambi. A clear blue, never violet.
 
-        /// Strong border — used for focused inputs, hovered card outlines.
-        static let borderStrong = Color(light: "#C6C9DC", dark: "#474A73")
+        static let cool = Color(light: "#1F6BE0", dark: "#6AAEFF", lightContrast: "#0F4FB3", darkContrast: "#99C8FF")
+        static let coolDeep = Color(light: "#1857BA", dark: "#3D8BF2")
+        static let coolSubtle = Color(light: "#E7F0FD", dark: "#15263D", lightContrast: "#CFE0FA", darkContrast: "#1D3556")
+        /// The buddy, its labels and its arrow on screen. Readable over light and dark pages.
+        /// The captions bar: graphite in both modes, since it sits over any page.
+        static let captionBar = Color(light: "#1C1C1E", dark: "#1C1C1E")
+        static let overlayCursorBlue = Color(hex: "#2F7CF6")
 
-        // ── Text ─────────────────────────────────────────────────────
-
-        /// Primary text — main body text, titles, headings.
-        static let textPrimary = Color(light: "#14152B", dark: "#EEEFFB")
-
-        /// Secondary text — descriptions, hints, muted labels.
-        static let textSecondary = Color(light: "#474A63", dark: "#BBBDD8")
-
-        /// Tertiary text — very muted, used for section labels, timestamps, disabled text.
-        static let textTertiary = Color(light: "#5D6079", dark: "#9396B6")
-
-        /// Text on top of the amber accent fill, like the primary button label (about 10:1).
-        static let textOnAccent = Color(light: "#FFFFFF", dark: "#2A1000")
-
-        /// The deepest well: text inputs and the mascot's eyes.
-        static let well = Color(light: "#FFFFFF", dark: "#090A15")
-
-        // ── Tailwind Blue Scale ─────────────────────────────────────
-        // Full Tailwind CSS v4 blue palette for consistent blue usage.
-        //
-        // Usage guide:
-        //   50–100  → Very subtle tinted backgrounds (selected rows, hover fills on dark surfaces)
-        //   200–300 → Light text/icons on dark backgrounds, disabled states
-        //   400     → Bright accent text, links, icons, chat user bubbles
-        //   500     → Mid-tone fills, badges, secondary buttons
-        //   600     → Primary action fills (buttons, toggles) — main accent
-        //   700     → Hover/pressed state for primary actions
-        //   800–900 → Deep backgrounds, dark overlays, header bars
-        //   950     → Deepest blue — near-black tinted backgrounds
-
-        static let blue50  = Color(hex: "#eff6ff")
-        static let blue100 = Color(hex: "#dbeafe")
-        static let blue200 = Color(hex: "#bfdbfe")
-        static let blue300 = Color(hex: "#93c5fd")
-        static let blue400 = Color(hex: "#60a5fa")
-        static let blue500 = Color(hex: "#3b82f6")
-        static let blue600 = Color(hex: "#2563eb")
-        static let blue700 = Color(hex: "#1d4ed8")
-        static let blue800 = Color(hex: "#1e40af")
-        static let blue900 = Color(hex: "#1e3a8a")
-        static let blue950 = Color(hex: "#172554")
-
-        // ── Accent: amber means "you" ───────────────────────────────
-        // Amber marks what the person does or must decide: the one primary
-        // button, the current choice, the step waiting for approval.
-
-        /// Accent fill — used for solid button backgrounds.
-        static let accent = Color(light: "#C2410C", dark: "#FB923C")
-
-        /// Accent hover — a little brighter.
-        static let accentHover = Color(light: "#A3360A", dark: "#FDA65B")
-
-        /// Accent-coloured text and icons on dark backgrounds.
-        static let accentText = Color(light: "#AF3A0B", dark: "#FB923C")
-
-        /// Quiet amber tint behind the current choice.
-        static let accentSubtle = Color(light: "#FFEDD9", dark: "#3A1F0C")
-
-        // ── Cool: blue means "Thambi" ───────────────────────────────
-        // Cool blue marks Thambi itself: the mascot, and what it is doing or reading.
-
-        static let cool = Color(light: "#4F46E5", dark: "#A5B4FC")
-
-        /// Two extra hues used only inside drawings, where shapes need telling apart.
+        /// Three extra hues used only inside drawings, where shapes need telling apart.
         static let drawingTeal = Color(hex: "#4FC4B8")
         static let drawingGrey = Color(hex: "#9DA2A8")
         static let drawingWhite = Color(hex: "#D5DAE0")
-        static let coolDeep = Color(light: "#4338CA", dark: "#6366F1")
-        static let coolSubtle = Color(light: "#EBEDFF", dark: "#1F2152")
 
-        // ── Semantic Colors ──────────────────────────────────────────
+        // Status.
 
-        /// Destructive/error actions — delete buttons, error messages, close button hover.
-        static let destructive = Color(light: "#DC2626", dark: "#F87171")
-
-        /// Destructive hover state.
-        static let destructiveHover = Color(light: "#B91C1C", dark: "#FCA5A5")
-
-        /// Destructive used for text on dark backgrounds (brighter for readability).
-        static let destructiveText = Color(light: "#B91C1C", dark: "#F87171")
-
-        /// Success — checkmarks, granted status, completion indicators.
-        /// Independent green so success states are visually distinct from the blue accent.
-        static let success = Color(light: "#136B33", dark: "#4ADE80")
-        static let successSubtle = Color(light: "#E3F6E9", dark: "#12281B")
-        static let destructiveSubtle = Color(light: "#FDE8E8", dark: "#321A1C")
-
-        /// Warning — caution messages, manual verification failure explanations.
-        static let warning = Color(light: "#954407", dark: "#FBBF24")
-
-        /// Warning text — brighter variant for text on dark backgrounds.
-        static let warningText = Color(light: "#954407", dark: "#FBBF24")
-
-        /// Info/feature highlight — used for prompt card headers, code highlights.
-        /// Lighter than accentText so informational elements are visually distinct
-        /// from interactive accent-colored elements.
-        static let info = Color(light: "#4F46E5", dark: "#A5B4FC")               // Radix Blue 9
-
-        /// Inline code text color — slightly brighter blue for monospace code snippets.
-        static let codeText = Color(light: "#4338CA", dark: "#B4C0FF")           // Radix Blue 11 variant
-
-        // ── Overlay Cursor ───────────────────────────────────────────
-
-        /// The blue cursor/bubble color used in OverlayWindow.
-        /// Kept distinct from the accent since it serves a different purpose
-        /// (screen overlay vs in-app UI).
-        static let overlayCursorBlue = Color(hex: "#6366F1")
-
-        // ── Floating Button Gradient ─────────────────────────────────
-
-        /// The floating session button gradient colors (unchanged from original —
-        /// this gradient is intentionally distinct from the rest of the palette
-        /// to make the floating button stand out as a "jewel" on the desktop).
-        static let floatingGradientPurple = Color(hex: "#8F46EB")
-        static let floatingGradientPink = Color(hex: "#E84D9E")
-        static let floatingGradientOrange = Color(hex: "#FF8C33")
-
-        // ── Help Chat ──────────────────────────────────────────────
-
-        /// User message bubble background in the help chat.
-        /// Blue 800 — deep blue that's clearly distinct from the dark surface
-        /// while keeping white text highly readable (~9:1 contrast).
-        static let helpChatUserBubble = blue800
-
-        /// Slightly lighter variant for hover/pressed states on user bubbles.
-        static let helpChatUserBubbleHover = blue700
-
-        /// Footer/backdrop behind the floating help chat.
-        /// Slightly lighter than the main window background so the chat zone reads
-        /// as a distinct docked surface even before the pill input is visible.
-        static let helpChatBackdrop = Color(hex: "#212121")
-
-        // ── Disabled State ───────────────────────────────────────────
-        // Following Material Design 3's disabled pattern:
-        // Container: onSurface at 12% opacity
-        // Content: onSurface at 38% opacity
-
-        /// Disabled button/container background.
-        static var disabledBackground: Color {
-            textPrimary.opacity(0.12)
-        }
-
-        /// Disabled text/icon color.
-        static var disabledText: Color {
-            textPrimary.opacity(0.38)
-        }
+        static let destructive = Color(light: "#D12C2C", dark: "#F47171", lightContrast: "#A31515", darkContrast: "#FF9C9C")
+        static let destructiveText = Color(light: "#B42323", dark: "#F47171", lightContrast: "#8E1212", darkContrast: "#FF9C9C")
+        static let destructiveSubtle = Color(light: "#FCE9E9", dark: "#341B1C")
+        static let success = Color(light: "#17713A", dark: "#4FD483", lightContrast: "#0D5629", darkContrast: "#7CE9A6")
+        static let successSubtle = Color(light: "#E4F4E9", dark: "#14281B")
+        static let warning = Color(light: "#8F4A06", dark: "#F5C04A")
+        static let warningText = Color(light: "#8F4A06", dark: "#F5C04A", lightContrast: "#6B3604", darkContrast: "#FFD77D")
+        /// Inline code.
+        static let codeText = Color(light: "#1857BA", dark: "#9CC7FF")
     }
+
+    /// Debug pictures of the Increase Contrast colours, without changing the system setting.
+    nonisolated(unsafe) static var picturesUseIncreasedContrast = false
 
     // MARK: - Type
-    // Plus Jakarta Sans (SIL Open Font License) for everything read as words; the system's
-    // monospaced face for measured values and code. Indian scripts fall back to the system fonts.
-
-    enum Typeface {
-        static let family = "PlusJakartaSans"
-
-        /// Registers the bundled font files once, at launch.
-        static func register() {
-            for url in Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [] {
-                CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
-            }
-        }
-
-        static func name(for weight: SwiftUI.Font.Weight) -> String {
-            switch weight {
-            case .medium: return family + "-Medium"
-            case .semibold: return family + "-SemiBold"
-            case .bold: return family + "-Bold"
-            case .heavy, .black: return family + "-ExtraBold"
-            default: return family + "-Regular"
-            }
-        }
-    }
+    // SF Pro for words, SF Mono for measured values and code. Indian scripts fall back to the
+    // system fonts automatically.
 
     /// The interface font at a fixed size.
     static func font(_ size: CGFloat, _ weight: SwiftUI.Font.Weight = .regular) -> SwiftUI.Font {
-        .custom(Typeface.name(for: weight), fixedSize: size)
+        .system(size: size, weight: weight, design: .default)
     }
 
-    // MARK: - Spacing (for reference, not enforced)
+    /// The monospaced face, for keys, counts, prices, times and step numbers.
+    static func mono(_ size: CGFloat, _ weight: SwiftUI.Font.Weight = .regular) -> SwiftUI.Font {
+        .system(size: size, weight: weight, design: .monospaced)
+    }
+
+    /// The type scale. Pages use these names rather than sizes.
+    enum Text {
+        /// The page title in the window header.
+        static let pageTitle = DS.font(24, .bold)
+        /// A heading inside a page ("Do next", "Sources").
+        static let section = DS.font(15, .semibold)
+        /// The title of a row or card.
+        static let headline = DS.font(13, .semibold)
+        static let body = DS.font(13)
+        static let callout = DS.font(12)
+        static let caption = DS.font(11)
+        /// A small label above a group of controls.
+        static let label = DS.font(11, .medium)
+    }
+
+    // MARK: - Spacing
 
     enum Spacing {
         static let xs: CGFloat = 4
@@ -238,545 +131,59 @@ enum DS {
         static let xxxl: CGFloat = 32
     }
 
-    // MARK: - Corner Radii
+    /// Page geometry in the main window.
+    enum Layout {
+        /// Left and right margin of every page.
+        static let pageGutter: CGFloat = 32
+        /// Text and lists stop growing here, so lines stay readable on a wide window.
+        static let readableWidth: CGFloat = 820
+        static let sidebarWidth: CGFloat = 224
+        /// Height of a standard control (buttons, fields, segmented pickers).
+        static let controlHeight: CGFloat = 28
+        static let rowHeight: CGFloat = 28
+    }
+
+    // MARK: - Corner radii (Mac proportions)
 
     enum CornerRadius {
-        /// Small elements like tags, badges.
-        static let small: CGFloat = 8
-        /// Buttons, input fields, small cards.
-        static let medium: CGFloat = 10
-        /// Cards, dialogs, chat bubbles.
-        static let large: CGFloat = 14
-        /// Large panels, permission cards.
-        static let extraLarge: CGFloat = 18
-        /// Pill-shaped buttons (the continue button).
-        static let pill: CGFloat = .infinity
+        /// Controls, tags, sidebar rows.
+        static let small: CGFloat = 6
+        /// Fields and small cards.
+        static let medium: CGFloat = 8
+        /// Cards and grouped lists.
+        static let large: CGFloat = 10
+        /// Floating panels and sheets.
+        static let extraLarge: CGFloat = 12
     }
 
-    // MARK: - Animation Durations
+    // MARK: - Motion
 
     enum Animation {
-        /// Quick state changes — hover in/out, press feedback.
-        static let fast: Double = 0.15
-        /// Standard transitions — content reveal, button state changes.
-        static let normal: Double = 0.25
-        /// Slower, more dramatic — fade-ins, celebration screen elements.
-        static let slow: Double = 0.4
+        static let fast: Double = 0.12
+        static let normal: Double = 0.2
+        static let slow: Double = 0.35
     }
-
-    // MARK: - State Layer Opacities
-    // Based on Material Design 3's state layer system.
-    // A "state layer" overlays the button's content color at these opacities.
 
     enum StateLayer {
-        /// Hover: subtle highlight to indicate interactivity.
-        static let hover: Double = 0.08
-        /// Focus: keyboard navigation indicator (slightly stronger than hover).
-        static let focus: Double = 0.12
-        /// Pressed: active press feedback (same strength as focus).
+        static let hover: Double = 0.06
         static let pressed: Double = 0.12
-        /// Dragged: strongest overlay (rarely used).
-        static let dragged: Double = 0.16
     }
 }
 
-// MARK: - Button Styles
-
-/// Primary button — the main call-to-action per screen.
-/// Accent-colored background with white text. One per view maximum.
-/// Used for: "start"/"resume", "let's go", "continue", "verify completion".
-struct DSPrimaryButtonStyle: ButtonStyle {
-    var isFullWidth: Bool = true
-
-    @State private var isHovered = false
-
-    // Separate state for the scale expansion so it animates on a slower,
-    // more gradual timeline (0.6s) than the background color snap (0.15s).
-    @State private var isHoverScaleExpanded = false
-
-    // Whether the hover glow shadow is active. Builds up gradually (0.6s)
-    // on hover entry, fades out faster (0.3s) on exit.
-    @State private var isHoverGlowActive = false
-
-    // Continuously toggles while hovered to drive a gentle breathing pulse
-    // in the glow shadow. Creates a living, organic feel — like the button
-    // is softly glowing, not just statically lit.
-    @State private var isGlowBreathingIn = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(DS.font(16, .medium))
-            .foregroundColor(DS.Colors.textOnAccent)
-            .frame(maxWidth: isFullWidth ? .infinity : nil)
-            .padding(.vertical, 14)
-            .padding(.horizontal, isFullWidth ? 0 : 20)
-            .background(
-                Capsule()
-                    .fill(buttonBackgroundColor(isPressed: configuration.isPressed))
-            )
-            // Hover glow — builds up gradually, then gently breathes while hovered.
-            // The breathing oscillates opacity and radius on a slow 2.5s loop,
-            // creating a candle-flame-like "alive" quality rather than a static highlight.
-            .shadow(
-                color: DS.Colors.accent.opacity(
-                    isHoverGlowActive ? (isGlowBreathingIn ? 0.32 : 0.18) : 0
-                ),
-                radius: isHoverGlowActive ? (isGlowBreathingIn ? 16 : 10) : 0
-            )
-            // Hover: gradually expand to 1.03. Press: snap down to 0.97.
-            .scaleEffect(configuration.isPressed ? 0.97 : (isHoverScaleExpanded ? 1.03 : 1.0))
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-            .onHover { hovering in
-                // Background color — fast snap so the button feels responsive
-                withAnimation(.easeOut(duration: 0.15)) {
-                    isHovered = hovering
-                }
-
-                // Scale — slow, gradual expansion (like the button is swelling)
-                withAnimation(.easeInOut(duration: hovering ? 0.6 : 0.3)) {
-                    isHoverScaleExpanded = hovering
-                }
-
-                // Glow — builds up gradually on entry, fades faster on exit
-                withAnimation(.easeInOut(duration: hovering ? 0.6 : 0.3)) {
-                    isHoverGlowActive = hovering
-                }
-
-                // Breathing glow loop — gentle pulse while hovered.
-                // The 2.5s cycle keeps it feeling organic, not mechanical.
-                if hovering {
-                    withAnimation(
-                        .easeInOut(duration: 2.5)
-                        .repeatForever(autoreverses: true)
-                    ) {
-                        isGlowBreathingIn = true
-                    }
-                } else {
-                    // Override the repeating animation with a finite one to stop cleanly
-                    withAnimation(.easeOut(duration: 0.3)) {
-                        isGlowBreathingIn = false
-                    }
-                }
-
-                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-            }
-    }
-
-    private func buttonBackgroundColor(isPressed: Bool) -> Color {
-        if isPressed {
-            // Pressed: brighten slightly beyond hover
-            return DS.Colors.accentHover.blendedWithWhite(fraction: DS.StateLayer.pressed)
-        } else if isHovered {
-            return DS.Colors.accentHover
-        } else {
-            return DS.Colors.accent
-        }
-    }
-}
-
-/// Secondary button — supporting actions, less visual weight than primary.
-/// Surface-colored background with primary text. Used for: action buttons
-/// (download, open link), embedded element buttons.
-struct DSSecondaryButtonStyle: ButtonStyle {
-    var isFullWidth: Bool = true
-
-    @State private var isHovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(DS.font(16, .medium))
-            .foregroundColor(DS.Colors.textPrimary)
-            .frame(maxWidth: isFullWidth ? .infinity : nil)
-            .padding(.vertical, 12)
-            .padding(.horizontal, isFullWidth ? 0 : 16)
-            .background(
-                Capsule()
-                    .fill(buttonBackgroundColor(isPressed: configuration.isPressed))
-            )
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-            .animation(.easeOut(duration: DS.Animation.fast), value: configuration.isPressed)
-            .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
-            .onHover { hovering in
-                isHovered = hovering
-                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-            }
-    }
-
-    private func buttonBackgroundColor(isPressed: Bool) -> Color {
-        if isPressed {
-            return DS.Colors.surface4
-        } else if isHovered {
-            return DS.Colors.surface3
-        } else {
-            return DS.Colors.surface2
-        }
-    }
-}
-
-/// Tertiary/ghost button — low-emphasis actions with subtle hover background.
-/// Transparent at rest, shows surface fill on hover. Used for: navigation
-/// links, sidebar items, medium-low emphasis actions.
-struct DSTertiaryButtonStyle: ButtonStyle {
-    @State private var isHovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(DS.font(16, .medium))
-            .foregroundColor(
-                configuration.isPressed
-                    ? DS.Colors.accentHover
-                    : isHovered
-                        ? DS.Colors.accentText
-                        : DS.Colors.textSecondary
-            )
-            .padding(.vertical, 8)
-            .padding(.horizontal, 12)
-            .background(
-                Capsule()
-                    .fill(buttonBackgroundColor(isPressed: configuration.isPressed))
-            )
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-            .animation(.easeOut(duration: DS.Animation.fast), value: configuration.isPressed)
-            .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
-            .onHover { hovering in
-                isHovered = hovering
-                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-            }
-    }
-
-    private func buttonBackgroundColor(isPressed: Bool) -> Color {
-        if isPressed {
-            return DS.Colors.surface3
-        } else if isHovered {
-            return DS.Colors.surface2
-        } else {
-            return Color.clear
-        }
-    }
-}
-
-/// Text button — the lowest-emphasis button style. No background on any
-/// state, not even hover. Only the text color changes. Used for: "restart",
-/// "skip", "cancel", and other truly minimal inline actions where a
-/// background would add too much visual weight.
-struct DSTextButtonStyle: ButtonStyle {
-    var fontSize: CGFloat = 14
-
-    @State private var isHovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(DS.font(fontSize, .medium))
-            .foregroundColor(
-                configuration.isPressed
-                    ? DS.Colors.textPrimary
-                    : isHovered
-                        ? DS.Colors.textPrimary
-                        : DS.Colors.textTertiary
-            )
-            .animation(.easeOut(duration: DS.Animation.fast), value: configuration.isPressed)
-            .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
-            .onHover { hovering in
-                isHovered = hovering
-                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-            }
-    }
-}
-
-/// Outlined button — medium emphasis, used where a border helps define
-/// the button's bounds. Used for: display selector, copy prompt.
-struct DSOutlinedButtonStyle: ButtonStyle {
-    var isFullWidth: Bool = true
-
-    @State private var isHovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(DS.font(16, .medium))
-            .foregroundColor(DS.Colors.textPrimary)
-            .frame(maxWidth: isFullWidth ? .infinity : nil)
-            .padding(.vertical, 12)
-            .padding(.horizontal, isFullWidth ? 0 : 16)
-            .background(
-                Capsule()
-                    .fill(buttonBackgroundColor(isPressed: configuration.isPressed))
-            )
-            .overlay(
-                Capsule()
-                    .stroke(
-                        borderColor(isPressed: configuration.isPressed),
-                        lineWidth: 1
-                    )
-            )
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-            .animation(.easeOut(duration: DS.Animation.fast), value: configuration.isPressed)
-            .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
-            .onHover { hovering in
-                isHovered = hovering
-                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-            }
-    }
-
-    private func buttonBackgroundColor(isPressed: Bool) -> Color {
-        if isPressed {
-            return DS.Colors.surface3
-        } else if isHovered {
-            return DS.Colors.surface2
-        } else {
-            return DS.Colors.surface1
-        }
-    }
-
-    private func borderColor(isPressed: Bool) -> Color {
-        if isPressed || isHovered {
-            return DS.Colors.borderStrong
-        } else {
-            return DS.Colors.borderSubtle
-        }
-    }
-}
-
-/// Destructive button — for dangerous/irreversible actions (close session, delete).
-/// Red-tinted background that intensifies on hover and press.
-struct DSDestructiveButtonStyle: ButtonStyle {
-    @State private var isHovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(DS.font(16, .medium))
-            .foregroundColor(
-                isHovered || configuration.isPressed
-                    ? .white
-                    : DS.Colors.destructiveText
-            )
-            .padding(.vertical, 10)
-            .padding(.horizontal, 16)
-            .background(
-                Capsule()
-                    .fill(buttonBackgroundColor(isPressed: configuration.isPressed))
-            )
-            .overlay(
-                Capsule()
-                    .stroke(
-                        borderColor(isPressed: configuration.isPressed),
-                        lineWidth: 1
-                    )
-            )
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-            .animation(.easeOut(duration: DS.Animation.fast), value: configuration.isPressed)
-            .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
-            .onHover { hovering in
-                isHovered = hovering
-                if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-            }
-    }
-
-    private func buttonBackgroundColor(isPressed: Bool) -> Color {
-        if isPressed {
-            return DS.Colors.destructive.opacity(0.40)
-        } else if isHovered {
-            return DS.Colors.destructive.opacity(0.30)
-        } else {
-            return DS.Colors.destructive.opacity(0.10)
-        }
-    }
-
-    private func borderColor(isPressed: Bool) -> Color {
-        if isPressed || isHovered {
-            return DS.Colors.destructive.opacity(0.40)
-        } else {
-            return DS.Colors.destructive.opacity(0.15)
-        }
-    }
-}
-
-/// Icon-only button — compact circular button for utility actions.
-/// Used for: close button (x), send message, small toolbar actions.
-struct DSIconButtonStyle: ButtonStyle {
-    var size: CGFloat = 28
-    var isDestructiveOnHover: Bool = false
-    var tooltipText: String? = nil
-
-    /// Controls horizontal alignment of the tooltip relative to the button.
-    /// Use `.leading` for buttons near the left edge of the window (tooltip extends right),
-    /// `.trailing` for buttons near the right edge (tooltip extends left),
-    /// and `.center` for buttons in the middle.
-    var tooltipAlignment: Alignment = .center
-
-    @State private var isHovered = false
-    @State private var isTooltipVisible = false
-    @State private var tooltipShowWorkItem: DispatchWorkItem? = nil
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(DS.font(size * 0.43, .semibold))
-            .foregroundColor(iconColor(isPressed: configuration.isPressed))
-            .frame(width: size, height: size)
-            .background(
-                Circle()
-                    .fill(circleBackgroundColor(isPressed: configuration.isPressed))
-            )
-            .overlay(
-                Circle()
-                    .stroke(circleBorderColor(isPressed: configuration.isPressed), lineWidth: 1)
-            )
-            .scaleEffect(configuration.isPressed ? 0.93 : 1.0)
-            .animation(.easeOut(duration: DS.Animation.fast), value: configuration.isPressed)
-            .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
-            .contentShape(Circle())
-            // Cursor change via AppKit cursor rects — more reliable than NSCursor.push/pop
-            // because cursor rects are managed at the window level and don't conflict
-            // with SwiftUI's internal cursor handling.
-            .overlay(PointerCursorView())
-            .onHover { hovering in
-                isHovered = hovering
-                // Show the tooltip after a delay (like native tooltips), hide immediately
-                tooltipShowWorkItem?.cancel()
-                if hovering {
-                    let workItem = DispatchWorkItem {
-                        withAnimation(.easeOut(duration: 0.15)) {
-                            isTooltipVisible = true
-                        }
-                    }
-                    tooltipShowWorkItem = workItem
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: workItem)
-                } else {
-                    withAnimation(.easeOut(duration: 0.1)) {
-                        isTooltipVisible = false
-                    }
-                }
-            }
-            // Custom styled tooltip — positioned above the button with enough gap
-            // to not overlap the button. Horizontally aligned based on tooltipAlignment
-            // so tooltips near window edges don't clip outside the visible area.
-            // Uses .allowsHitTesting(false) so the tooltip doesn't interfere
-            // with the button's hover state.
-            .overlay(
-                Group {
-                    if isTooltipVisible, let text = tooltipText, !text.isEmpty {
-                        Text(text)
-                            .font(DS.font(11, .medium))
-                            .foregroundColor(DS.Colors.textSecondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(DS.Colors.surface3.opacity(0.85))
-                            )
-                            .overlay(
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .stroke(Color.white.opacity(0.20), lineWidth: 0.8)
-
-                                    RoundedRectangle(cornerRadius: 6)
-                                        .trim(from: 0, to: 0.5)
-                                        .stroke(
-                                            LinearGradient(
-                                                colors: [
-                                                    Color.white.opacity(0.10),
-                                                    Color.white.opacity(0.02)
-                                                ],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            ),
-                                            lineWidth: 0.8
-                                        )
-                                }
-                            )
-                            .shadow(color: Color.black.opacity(0.42), radius: 14, x: 0, y: 8)
-                            .shadow(color: Color.black.opacity(0.26), radius: 4, x: 0, y: 2)
-                            .fixedSize()
-                            .offset(y: -(size / 2 + 20))
-                            .allowsHitTesting(false)
-                            .transition(.opacity)
-                    }
-                },
-                alignment: tooltipAlignment
-            )
-    }
-
-    private func iconColor(isPressed: Bool) -> Color {
-        if isDestructiveOnHover && (isHovered || isPressed) {
-            return .white
-        }
-        if isPressed {
-            return DS.Colors.textPrimary
-        } else if isHovered {
-            return DS.Colors.textPrimary
-        } else {
-            return DS.Colors.textSecondary
-        }
-    }
-
-    private func circleBackgroundColor(isPressed: Bool) -> Color {
-        if isDestructiveOnHover {
-            if isPressed {
-                return DS.Colors.destructive.opacity(0.40)
-            } else if isHovered {
-                return DS.Colors.destructive.opacity(0.30)
-            } else {
-                return DS.Colors.surface2
-            }
-        }
-        if isPressed {
-            return DS.Colors.surface4
-        } else if isHovered {
-            return DS.Colors.surface3
-        } else {
-            return DS.Colors.surface2
-        }
-    }
-
-    private func circleBorderColor(isPressed: Bool) -> Color {
-        if isDestructiveOnHover && (isHovered || isPressed) {
-            return DS.Colors.destructive.opacity(0.30)
-        }
-        if isPressed || isHovered {
-            return DS.Colors.borderStrong
-        } else {
-            return DS.Colors.borderSubtle.opacity(0.5)
-        }
-    }
-}
-
-// MARK: - Convenience View Extensions
+// MARK: - Shared surfaces
 
 extension View {
-    /// Applies the primary button style (accent-colored CTA).
-    func dsPrimaryButtonStyle(isFullWidth: Bool = true) -> some View {
-        self.buttonStyle(DSPrimaryButtonStyle(isFullWidth: isFullWidth))
+    /// A grouped area: one fill, one hairline, one radius. Never put one inside another.
+    func dsCard(padding: CGFloat = 16, fill: Color = DS.Colors.surface1) -> some View {
+        self
+            .padding(padding)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(fill))
+            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
     }
 
-    /// Applies the secondary button style (surface-colored supporting action).
-    func dsSecondaryButtonStyle(isFullWidth: Bool = true) -> some View {
-        self.buttonStyle(DSSecondaryButtonStyle(isFullWidth: isFullWidth))
-    }
-
-    /// Applies the tertiary/ghost button style (subtle hover background).
-    func dsTertiaryButtonStyle() -> some View {
-        self.buttonStyle(DSTertiaryButtonStyle())
-    }
-
-    /// Applies the text-only button style (no background ever, just color change).
-    func dsTextButtonStyle(fontSize: CGFloat = 14) -> some View {
-        self.buttonStyle(DSTextButtonStyle(fontSize: fontSize))
-    }
-
-    /// Applies the outlined button style (bordered, medium emphasis).
-    func dsOutlinedButtonStyle(isFullWidth: Bool = true) -> some View {
-        self.buttonStyle(DSOutlinedButtonStyle(isFullWidth: isFullWidth))
-    }
-
-    /// Applies the destructive button style (red-tinted danger action).
-    func dsDestructiveButtonStyle() -> some View {
-        self.buttonStyle(DSDestructiveButtonStyle())
-    }
-
-    /// Applies the icon-only button style (compact circle).
-    /// `tooltipAlignment` controls where the tooltip sits horizontally relative to the button:
-    /// `.leading` for left-edge buttons, `.trailing` for right-edge buttons, `.center` for middle.
-    func dsIconButtonStyle(size: CGFloat = 28, isDestructiveOnHover: Bool = false, tooltip: String? = nil, tooltipAlignment: Alignment = .center) -> some View {
-        self.buttonStyle(DSIconButtonStyle(size: size, isDestructiveOnHover: isDestructiveOnHover, tooltipText: tooltip, tooltipAlignment: tooltipAlignment))
+    /// A small heading over a group of controls or rows.
+    func dsSectionTitle() -> some View {
+        self.font(DS.Text.section).foregroundColor(DS.Colors.textPrimary).accessibilityAddTraits(.isHeader)
     }
 
     /// Attaches the shared pointing-hand cursor treatment used across interactive controls.
@@ -790,107 +197,86 @@ extension View {
     }
 }
 
-// MARK: - Buddy Composer Visual Style
+/// What to show when a list or page has nothing yet: what it is for, and the one thing to do next.
+struct DSEmptyState<Actions: View>: View {
+    let systemImage: String
+    let title: String
+    let message: String
+    @ViewBuilder var actions: () -> Actions
 
-enum BuddyComposerVisualStyle {
-    static let waveformLeadingColor = Color(hex: "#F3FBFF")
-    static let waveformTrailingColor = Color(hex: "#8FD2FF")
-    static let waveformGlowColor = Color(hex: "#AEE3FF")
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .font(DS.font(26, .regular))
+                .foregroundColor(DS.Colors.textTertiary)
+                .padding(.bottom, 4)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(DS.font(15, .semibold))
+                .foregroundColor(DS.Colors.textPrimary)
+                .multilineTextAlignment(.center)
+            Text(message)
+                .font(DS.Text.body)
+                .foregroundColor(DS.Colors.textSecondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) { actions() }
+                .padding(.top, 6)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity)
+    }
 }
 
-// MARK: - Pointer Cursor (AppKit Bridge)
+extension DSEmptyState where Actions == EmptyView {
+    init(systemImage: String, title: String, message: String) {
+        self.init(systemImage: systemImage, title: title, message: message) { EmptyView() }
+    }
+}
 
-/// Uses AppKit's cursor rect system to reliably show a pointing hand cursor.
-/// More reliable than NSCursor.push()/pop() inside SwiftUI's .onHover because
-/// cursor rects are managed at the window level and don't conflict with
-/// SwiftUI's internal cursor handling.
+/// The native translucent sidebar and popover materials, so Thambi sits in the Mac like its own apps.
+/// With Reduce Transparency the system draws them opaque by itself.
+struct DSMaterial: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .sidebar
+    var blending: NSVisualEffectView.BlendingMode = .behindWindow
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blending
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        view.material = material
+        view.blendingMode = blending
+    }
+}
+
+// MARK: - Pointer cursor (AppKit bridge)
+
+/// Uses AppKit's cursor rects to show a pointing hand. More reliable than NSCursor.push()/pop()
+/// inside SwiftUI's .onHover, because cursor rects are managed by the window.
 private class PointerCursorNSView: NSView {
     override func resetCursorRects() {
         super.resetCursorRects()
         addCursorRect(bounds, cursor: .pointingHand)
     }
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        return nil
-    }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 private struct PointerCursorView: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        return PointerCursorNSView()
-    }
+    func makeNSView(context: Context) -> NSView { PointerCursorNSView() }
 
     func updateNSView(_ nsView: NSView, context: Context) {
-        // Invalidate cursor rects when the view updates (e.g., resizes)
-        // so AppKit recalculates the cursor area.
         nsView.window?.invalidateCursorRects(for: nsView)
     }
 }
 
-// MARK: - I-Beam Cursor (AppKit Bridge)
-
-/// Uses AppKit's cursor rect system to reliably show an I-beam (text selection) cursor.
-/// Same approach as PointerCursorView — cursor rects are managed at the window level
-/// and don't conflict with SwiftUI's internal cursor handling.
-/// Unlike NSCursor.push()/pop() in .onHover, this avoids cursor stack imbalance
-/// when the mouse moves quickly between views.
-private class IBeamCursorNSView: NSView {
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: .iBeam)
-    }
-
-    /// Pass through all mouse events so the TextField underneath still receives
-    /// focus, clicks, and text selection. Cursor rects are registered with the
-    /// window (via resetCursorRects) and work independently of hit testing.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        return nil
-    }
-}
-
-struct IBeamCursorView: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        return IBeamCursorNSView()
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        // Invalidate cursor rects when the view updates (e.g., resizes)
-        // so AppKit recalculates the cursor area.
-        nsView.window?.invalidateCursorRects(for: nsView)
-    }
-}
-
-// MARK: - Native Tooltip
-
-/// Uses AppKit's `NSView.toolTip` to show a tooltip on hover.
-/// SwiftUI's `.help()` conflicts with `.onHover` tracking areas, so
-/// this bridges directly to AppKit's tooltip system which works independently.
-private struct NativeTooltipView: NSViewRepresentable {
-    let tooltip: String
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        view.toolTip = tooltip
-        return view
-    }
-
-    func updateNSView(_ nsView: NSView, context: Context) {
-        nsView.toolTip = tooltip
-    }
-}
-
-extension View {
-    /// Attaches a native macOS tooltip that works even alongside `.onHover`.
-    func nativeTooltip(_ text: String?) -> some View {
-        if let text = text, !text.isEmpty {
-            return AnyView(self.overlay(NativeTooltipView(tooltip: text)))
-        } else {
-            return AnyView(self)
-        }
-    }
-}
-
-// MARK: - Color Utilities
+// MARK: - Colour utilities
 
 extension NSColor {
     convenience init(hexString: String) {
@@ -902,38 +288,27 @@ extension NSColor {
 }
 
 extension Color {
-    /// A colour with a light and a dark value; it follows the appearance of the window it is in.
-    init(light: String, dark: String) {
+    /// A colour with light and dark values, and optional stronger values for Increase Contrast.
+    /// It follows the appearance of the window it is drawn in.
+    init(light: String, dark: String, lightContrast: String? = nil, darkContrast: String? = nil) {
         self.init(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(hexString: dark) : NSColor(hexString: light)
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            // Increase Contrast. (AppKit hands colour providers a plain Aqua or Dark Aqua appearance,
+            // so the system switch is read directly.)
+            let isContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast || DS.picturesUseIncreasedContrast
+            switch (isDark, isContrast) {
+            case (true, true): return NSColor(hexString: darkContrast ?? dark)
+            case (false, true): return NSColor(hexString: lightContrast ?? light)
+            case (true, false): return NSColor(hexString: dark)
+            case (false, false): return NSColor(hexString: light)
+            }
         })
     }
 
-    /// Create a Color from a hex string like "#FF5733" or "FF5733".
+    /// A fixed colour from a hex string like "#FF5733".
     init(hex: String) {
-        let hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "#", with: "")
-
-        var rgbValue: UInt64 = 0
-        Scanner(string: hexSanitized).scanHexInt64(&rgbValue)
-
-        let red = Double((rgbValue & 0xFF0000) >> 16) / 255.0
-        let green = Double((rgbValue & 0x00FF00) >> 8) / 255.0
-        let blue = Double(rgbValue & 0x0000FF) / 255.0
-
-        self.init(red: red, green: green, blue: blue)
-    }
-
-    /// Returns a lighter version of this color by blending toward white.
-    /// `fraction` is 0.0 (no change) to 1.0 (pure white).
-    func blendedWithWhite(fraction: Double) -> Color {
-        // Convert to NSColor to access RGB components for blending
-        guard let nsColor = NSColor(self).usingColorSpace(.sRGB) else { return self }
-
-        let red = nsColor.redComponent + (1.0 - nsColor.redComponent) * fraction
-        let green = nsColor.greenComponent + (1.0 - nsColor.greenComponent) * fraction
-        let blue = nsColor.blueComponent + (1.0 - nsColor.blueComponent) * fraction
-
-        return Color(red: red, green: green, blue: blue)
+        var value: UInt64 = 0
+        Scanner(string: hex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "")).scanHexInt64(&value)
+        self.init(red: Double((value & 0xFF0000) >> 16) / 255, green: Double((value & 0x00FF00) >> 8) / 255, blue: Double(value & 0x0000FF) / 255)
     }
 }

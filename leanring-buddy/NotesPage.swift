@@ -37,6 +37,7 @@ struct NotesPage: View {
                     WindowButton(title: "New note", systemImage: "square.and.pencil", action: newNote)
                 }
             }
+            Color.clear.frame(height: 16)
             if showsLecture {
                 LectureView(recorder: lecture, library: library) { showsLecture = false; selectedNoteID = nil }
             } else if library.notes.isEmpty && selectedNoteID == nil && draftText.isEmpty && !isDirty {
@@ -47,8 +48,9 @@ struct NotesPage: View {
                     Rectangle().fill(DS.Colors.borderSubtle).frame(width: 1)
                     editor
                 }
-                .overlay(Rectangle().strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
-                .padding(.horizontal, 28)
+                .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+                .padding(.horizontal, DS.Layout.pageGutter)
                 .padding(.bottom, 22)
             }
         }

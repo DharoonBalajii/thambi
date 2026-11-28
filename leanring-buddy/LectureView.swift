@@ -24,7 +24,7 @@ struct LectureView: View {
             }
             if recorder.isEmpty && !recorder.isBusy { explanation } else { content }
         }
-        .padding(.horizontal, 28).padding(.bottom, 24)
+        .padding(.horizontal, DS.Layout.pageGutter).padding(.top, 20).padding(.bottom, 24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear { recorder.loadDraftIfNeeded() }
         .confirmationDialog("Discard this lecture?", isPresented: $confirmsDiscard, titleVisibility: .visible) {

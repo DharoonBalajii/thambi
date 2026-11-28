@@ -101,7 +101,7 @@ struct CompanionPanelView: View {
             hairline
 
             footerSection
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 10)
                 .padding(.vertical, 10)
         }
         .frame(width: 320)
@@ -158,14 +158,11 @@ struct CompanionPanelView: View {
                 NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
                 NotificationCenter.default.post(name: .thambiShowMainWindow, object: nil)
             }) {
-                Text("Study window")
+                Label("Study window", systemImage: "macwindow")
+                    .labelStyle(.titleAndIcon)
                     .font(DS.font(12, .medium))
-                    .foregroundColor(DS.Colors.textPrimary)
-                    .padding(.horizontal, 9)
-                    .frame(height: 24)
-                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.surface2))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(WindowButtonStyle(prominence: .secondary, height: 24))
             .pointerCursor()
             .help("Open the Thambi window: ask from your materials, library and notes (⌘0)")
 
@@ -174,11 +171,9 @@ struct CompanionPanelView: View {
             }) {
                 Image(systemName: "xmark")
                     .font(DS.font(10, .semibold))
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .frame(width: 24, height: 24)
-                    .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.surface2))
+                    .frame(width: 12)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(WindowButtonStyle(prominence: .plain, height: 24))
             .pointerCursor()
             .help("Close")
             .accessibilityLabel("Close panel")
@@ -392,15 +387,9 @@ struct CompanionPanelView: View {
 
     private func outlinedButton(_ title: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(DS.font(12, .medium))
-                .foregroundColor(DS.Colors.textPrimary)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.surface2))
-                .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).strokeBorder(DS.Colors.borderStrong, lineWidth: 1))
+            Text(title).font(DS.font(12, .medium))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WindowButtonStyle(prominence: .secondary, height: 24))
         .pointerCursor()
         .help(help)
     }
@@ -411,7 +400,8 @@ struct CompanionPanelView: View {
             .foregroundColor(DS.Colors.textSecondary)
     }
 
-    /// A row of choices where exactly one is current (marked in amber: it is your choice).
+    /// A row of choices where exactly one is current. Drawn like the system segmented control
+    /// (a raised thumb on a grey track); the chosen label is amber because it is your choice.
     private func segmentedChoice<Value: Equatable>(_ options: [(label: String, value: Value)], selection: Value, onSelect: @escaping (Value) -> Void) -> some View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
@@ -419,12 +409,14 @@ struct CompanionPanelView: View {
                 Button(action: { onSelect(option.value) }) {
                     Text(option.label)
                         .font(DS.font(12, isSelected ? .semibold : .regular))
+                        .lineLimit(1)
                         .foregroundColor(isSelected ? DS.Colors.accentText : DS.Colors.textSecondary)
                         .padding(.horizontal, 9)
-                        .frame(height: 22)
+                        .frame(height: 20)
                         .background(
                             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                .fill(isSelected ? DS.Colors.accentSubtle : Color.clear)
+                                .fill(isSelected ? DS.Colors.controlThumb : Color.clear)
+                                .shadow(color: .black.opacity(isSelected ? 0.10 : 0), radius: 1, y: 0.5)
                         )
                         .contentShape(Rectangle())
                 }
@@ -434,8 +426,7 @@ struct CompanionPanelView: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.well))
-        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous).fill(DS.Colors.textPrimary.opacity(0.06)))
     }
 
     // MARK: - Answers
@@ -835,59 +826,57 @@ struct CompanionPanelView: View {
                 companionManager.triggerOnboarding()
             }) {
                 Text("Start")
-                    .font(DS.font(14, .semibold))
-                    .foregroundColor(DS.Colors.textOnAccent)
+                    .font(DS.font(13, .semibold))
                     .frame(maxWidth: .infinity)
-                    .frame(height: 36)
-                    .background(
-                        RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous)
-                            .fill(DS.Colors.accent)
-                    )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(WindowButtonStyle(prominence: .primary, height: 32))
             .pointerCursor()
         }
     }
 
     // MARK: - Permissions
 
+    /// The permission still to grant that comes first in the list. Only its button is amber,
+    /// so there is one clear next step.
+    private enum PermissionStep { case microphone, accessibility, screenRecording, screenContent }
+
+    private var nextPermissionStep: PermissionStep? {
+        if !companionManager.hasMicrophonePermission { return .microphone }
+        if !companionManager.hasAccessibilityPermission { return .accessibility }
+        if !companionManager.hasScreenRecordingPermission { return .screenRecording }
+        if !companionManager.hasScreenContentPermission { return .screenContent }
+        return nil
+    }
+
     private var settingsSection: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 6) {
             Text("Permissions")
-                .font(DS.font(12, .semibold))
-                .foregroundColor(DS.Colors.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom, 4)
+                .font(DS.Text.label)
+                .foregroundColor(DS.Colors.textTertiary)
 
-            microphonePermissionRow
+            VStack(spacing: 0) {
+                microphonePermissionRow
+                hairline
+                accessibilityPermissionRow
+                hairline
+                screenRecordingPermissionRow
 
-            accessibilityPermissionRow
-
-            screenRecordingPermissionRow
-
-            if companionManager.hasScreenRecordingPermission {
-                screenContentPermissionRow
+                if companionManager.hasScreenRecordingPermission {
+                    hairline
+                    screenContentPermissionRow
+                }
             }
+            .padding(.horizontal, 10)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.surface1))
+            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
         }
     }
 
     private func grantButton(_ title: String = "Grant", isPrimary: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(DS.font(12, .semibold))
-                .foregroundColor(isPrimary ? DS.Colors.textOnAccent : DS.Colors.textPrimary)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                        .fill(isPrimary ? DS.Colors.accent : DS.Colors.surface2)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                        .strokeBorder(isPrimary ? Color.clear : DS.Colors.borderStrong, lineWidth: 1)
-                )
+            Text(title).font(DS.font(12, isPrimary ? .semibold : .medium))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WindowButtonStyle(prominence: isPrimary ? .primary : .secondary, height: 24))
         .pointerCursor()
     }
 
@@ -897,7 +886,7 @@ struct CompanionPanelView: View {
         HStack(spacing: 10) {
             Image(systemName: iconName)
                 .font(DS.font(12, .medium))
-                .foregroundColor(isGranted ? DS.Colors.textTertiary : DS.Colors.accentText)
+                .foregroundColor(DS.Colors.textSecondary)
                 .frame(width: 16)
 
             VStack(alignment: .leading, spacing: 1) {
@@ -915,30 +904,31 @@ struct CompanionPanelView: View {
             Spacer(minLength: 6)
 
             if isGranted {
-                Label("Granted", systemImage: "checkmark")
+                Label("Granted", systemImage: "checkmark.circle.fill")
                     .font(DS.font(11, .medium))
                     .foregroundColor(DS.Colors.success)
             } else {
                 actions()
             }
         }
-        .frame(minHeight: 36)
+        .padding(.vertical, 6)
+        .frame(minHeight: 40)
     }
 
     private var accessibilityPermissionRow: some View {
         permissionRow(iconName: "hand.raised", title: "Accessibility", isGranted: companionManager.hasAccessibilityPermission) {
             HStack(spacing: 6) {
-                grantButton {
-                    // Triggers the system accessibility prompt (AXIsProcessTrustedWithOptions)
-                    // on first attempt, then opens System Settings on subsequent attempts.
-                    WindowPositionManager.requestAccessibilityPermission()
-                }
                 grantButton("Find App", isPrimary: false) {
                     // Reveals the app in Finder so the user can drag it into
                     // the Accessibility list if it doesn't appear automatically
                     // (common with unsigned dev builds).
                     WindowPositionManager.revealAppInFinder()
                     WindowPositionManager.openAccessibilitySettings()
+                }
+                grantButton(isPrimary: nextPermissionStep == .accessibility) {
+                    // Triggers the system accessibility prompt (AXIsProcessTrustedWithOptions)
+                    // on first attempt, then opens System Settings on subsequent attempts.
+                    WindowPositionManager.requestAccessibilityPermission()
                 }
             }
         }
@@ -952,7 +942,7 @@ struct CompanionPanelView: View {
             subtitle: isGranted ? "Only takes a screenshot when you use the hotkey" : "Quit and reopen after granting",
             isGranted: isGranted
         ) {
-            grantButton {
+            grantButton(isPrimary: nextPermissionStep == .screenRecording) {
                 // Triggers the native macOS screen recording prompt on first
                 // attempt (auto-adds app to the list), then opens System Settings
                 // on subsequent attempts.
@@ -963,7 +953,7 @@ struct CompanionPanelView: View {
 
     private var screenContentPermissionRow: some View {
         permissionRow(iconName: "eye", title: "Screen Content", isGranted: companionManager.hasScreenContentPermission) {
-            grantButton {
+            grantButton(isPrimary: nextPermissionStep == .screenContent) {
                 companionManager.requestScreenContentPermission()
             }
         }
@@ -971,7 +961,7 @@ struct CompanionPanelView: View {
 
     private var microphonePermissionRow: some View {
         permissionRow(iconName: "mic", title: "Microphone", isGranted: companionManager.hasMicrophonePermission) {
-            grantButton {
+            grantButton(isPrimary: nextPermissionStep == .microphone) {
                 // Triggers the native macOS microphone permission dialog on
                 // first attempt. If already denied, opens System Settings.
                 let status = AVCaptureDevice.authorizationStatus(for: .audio)
@@ -995,11 +985,8 @@ struct CompanionPanelView: View {
             }) {
                 Text("Quit Thambi")
                     .font(DS.font(12))
-                    .foregroundColor(DS.Colors.textSecondary)
-                    .frame(height: 24)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(WindowButtonStyle(prominence: .plain, height: 24))
             .pointerCursor()
 
             Spacer()
@@ -1011,6 +998,7 @@ struct CompanionPanelView: View {
                 Text("Shut down and remove access")
                     .font(DS.font(12))
                     .foregroundColor(DS.Colors.destructiveText)
+                    .padding(.horizontal, 6)
                     .frame(height: 24)
                     .contentShape(Rectangle())
             }
