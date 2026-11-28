@@ -19,7 +19,7 @@ Branch `redesign`, cut from `study-next`. Visual and layout changes only. No cha
 - *Overlay and cursor bubble.* A calmer glow that settles to a drop shadow, a light edge so the bubble reads on any page, and a stronger edge with Increase Contrast. With Reduce Motion the pointer arrow appears finished, with no drawing on and no nudge.
 - *Captions.* A graphite bar with a hairline edge, fully opaque with Increase Contrast.
 - *Drawing box.* A toolbar header, quieter boxes, and line labels drawn as tags over the boxes so a label never hides behind one.
-- *Computer-control card.* The edge carries the state (amber waits for you, red asks you to check), with a warning icon on risky steps and quieter key hints.
+- *Computer-control card.* The edge carries the state (amber waits for you, red asks you to check), with a warning icon on risky steps and quieter key hints. "Do it for me" is not shipped in the first release (`ThambiFeatures`), so the card is redesigned for when it comes back.
 - *Command palette.* One-line rows with the shortcut or kind at the trailing edge.
 - *Notes box.* A toolbar header with hover states and the shared corner radius. It keeps choosing white or black text from what is behind it.
 - *Onboarding and sheets.* The consent sheet, legal sheets, Add materials, the skill editor and the other sheets already used `WindowButton`, so they pick up the new system with no code of their own.
