@@ -229,7 +229,8 @@ public static class ControlRules
     public static string PromptSection(bool canOperate, bool isSwitchedOn)
     {
         if (canOperate) return "\n\n\ndoing things on the computer:\n\"do it for me\" is switched on, so you CAN operate this computer: open apps, click, type, press keys, scroll. when the user's own request asks you to do something on the computer (open or switch to an app, click or press something, type or search for something, make, save or close something), reply with exactly " + HandoffTag + " and nothing else. a helper then does it. never say you can only look or can't control the computer. if they ask how to do something, or to explain, answer as usual instead.";
-        if (isSwitchedOn) return "";
+        // Not shipped: the AI is not told about a feature the student can't turn on.
+        if (isSwitchedOn || !ThambiFeatures.ComputerControl) return "";
         return "\n\n\ndoing things on the computer:\nyou can't click or type on this computer right now, because \"do it for me\" is switched off. if the user asks you to do something on the computer (open an app, click, type), say in one short sentence that they can switch on \"do it for me\" in your settings, then tell them how to do it themselves.";
     }
 

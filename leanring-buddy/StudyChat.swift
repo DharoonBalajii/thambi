@@ -123,7 +123,7 @@ final class StudyChatModel: ObservableObject {
             self.update(answerID) { $0.sources = found.sources }
 
             guard let place else {
-                self.update(answerID) { $0.isStreaming = false; $0.errorText = "You're offline, and answers are set to the cloud only." }
+                self.update(answerID) { $0.isStreaming = false; $0.errorText = "You're offline. Thambi needs the internet to answer." }
                 return
             }
             if place == .thisMac {

@@ -123,7 +123,7 @@ enum ThambiSettings {
 
     /// Let Thambi click and type for you when you ask it to do something. Off by default.
     static var computerControlEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: computerControlKey) }
+        get { ThambiFeatures.computerControl && UserDefaults.standard.bool(forKey: computerControlKey) }
         set { UserDefaults.standard.set(newValue, forKey: computerControlKey) }
     }
 

@@ -338,6 +338,7 @@ check(StudyPalette.snippet("zzz", in: "Short text") == "Short text", "snippet wi
 // MARK: Answers on this Mac
 check(AnswerEngine.automatic.place(isOnline: true, hasLocalModel: true) == .cloud && AnswerEngine.automatic.place(isOnline: false, hasLocalModel: true) == .thisMac && AnswerEngine.automatic.place(isOnline: false, hasLocalModel: false) == nil, "automatic")
 check(AnswerEngine.cloud.place(isOnline: false, hasLocalModel: true) == nil && AnswerEngine.onThisMac.place(isOnline: true, hasLocalModel: true) == .thisMac, "never the other place when one was chosen")
+check(ThambiFeatures.answersOnThisMac || AnswerEngine.current == .cloud, "answers only from the cloud while on-device answers are not shipped")
 let installed = [("nomic-embed-text:latest", 270_000_000), ("llama3.2:latest", 2_000_000_000), ("qwen2.5-coder:7b", 4_700_000_000), ("llama3:70b", 40_000_000_000)]
 check(LocalAnswerRules.bestModel(installed, chosen: nil, memoryBytes: 16_000_000_000) == "llama3.2:latest", "a general model that fits")
 check(LocalAnswerRules.bestModel(installed, chosen: "qwen2.5-coder:7b", memoryBytes: 16_000_000_000) == "qwen2.5-coder:7b" && LocalAnswerRules.bestModel([("nomic-embed-text", 1)], chosen: nil, memoryBytes: 16_000_000_000) == nil, "chosen model, embeddings can't answer")

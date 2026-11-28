@@ -26,7 +26,10 @@ nonisolated enum AnswerEngine: String, CaseIterable, Sendable {
 
     private static let key = "answerEngine"
     static var current: AnswerEngine {
-        get { UserDefaults.standard.string(forKey: key).flatMap(AnswerEngine.init(rawValue:)) ?? .automatic }
+        get {
+            guard ThambiFeatures.answersOnThisMac else { return .cloud }
+            return UserDefaults.standard.string(forKey: key).flatMap(AnswerEngine.init(rawValue:)) ?? .automatic
+        }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: key) }
     }
 

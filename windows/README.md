@@ -23,7 +23,6 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 | Voice | The local Thambi voice server on `127.0.0.1:8789` if it is running, otherwise the Windows voice. |
 | Memory and dictionary | "Remember that…" / "forget…", and a dictionary that fixes names and course words in what you said. Plain text files. |
 | Drawings and 3D | Ask for a diagram, a graph or a 3D model (heart, cell, engine and more) and it is drawn in its own window, part by part as Thambi explains. |
-| Do it for me | Off by default. When on, Thambi can click and type for you, asking first. Enter allows a step, Escape stops everything. |
 | Type by voice | Off by default. Hold the chosen keys in any app and your words are typed where the cursor is. |
 | Captions | What Thambi says, at the bottom of the screen. |
 | Practice | Flashcards on a spaced schedule (free), quizzes from your own notes and answers checked by the AI (a few paise each). |

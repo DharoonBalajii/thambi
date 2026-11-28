@@ -1,6 +1,25 @@
 # Future implementations
 
-Ideas that are not built yet, written so they can be picked up later. Two parts:
+Ideas that are not built yet, written so they can be picked up later.
+
+## Built, but not shipped
+
+These are finished and tested, but switched off for shipped builds in `ThambiFeatures`
+(`leanring-buddy/ThambiFeatures.swift` on the Mac, `windows/src/Thambi.Core/ThambiFeatures.cs` on
+Windows). All their code and tests stay. Turning one back on is one line, plus the privacy
+policy and README sections that were taken out with it.
+
+- **Do it for me** (computer control), Mac and Windows: Thambi clicking and typing for the student,
+  one approved step at a time. Switched off because it won't ship in the first release. While off
+  there is no setting, voice requests never hand over to it, and the AI is never told it exists.
+  Before shipping it: a live test of browser control, a fresh look at the safety rules, and the
+  "Do it for me" privacy section restored.
+- **Answers on this Mac** (Apple's on-device model or Ollama): switched off because every answer
+  now comes from Thambi Cloud. Before shipping it: the Ask page menu and the privacy paragraph.
+- **Your own OpenRouter key** (Mac): removed as a choice. The Mac app answers only through Thambi
+  Cloud. The Windows app still uses the student's own key until Thambi Cloud is ported to it.
+
+The rest of this file has two parts:
 
 1. Showing explanations as 2D drawings, 3D drawings and 3D models on screen, cheaply.
 2. More ways to cut cost that were considered but not done.

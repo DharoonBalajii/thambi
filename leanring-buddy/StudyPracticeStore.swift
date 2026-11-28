@@ -30,7 +30,7 @@ enum StudyAI {
         case .thisMac:
             throw LocalAnswers.LocalError.failed("Reading pictures needs the cloud. Change where answers come from on the Ask page.")
         case nil:
-            throw LocalAnswers.LocalError.failed("You're offline, and answers are set to the cloud only.")
+            throw LocalAnswers.LocalError.failed("You're offline. Thambi needs the internet to answer.")
         case .cloud: break
         }
         api.model = ClickyModelRouter.haikuModelID

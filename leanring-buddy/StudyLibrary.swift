@@ -22,8 +22,8 @@ nonisolated enum StudyMode: String, CaseIterable, Codable, Sendable {
     /// Thambi reads your materials and your screen and explains. It never writes, saves or
     /// operates anything for you.
     case read
-    /// Thambi can also write: save notes into your library, draft text, type for you and, if
-    /// "Do it for me" is on, operate the Mac.
+    /// Thambi can also write: save notes into your library, draft text and type for you. (It
+    /// may operate the Mac only if "Do it for me" ships and is on; see ThambiFeatures.)
     case write
     /// Answers come only from your own materials, with their sources. No outside knowledge,
     /// no writing for you, no operating the Mac. Hints and explanations, not finished work.
@@ -40,7 +40,9 @@ nonisolated enum StudyMode: String, CaseIterable, Codable, Sendable {
     var explanation: String {
         switch self {
         case .read: return "Thambi reads your materials and explains. It never saves, types or clicks for you."
-        case .write: return "Thambi can also save notes, draft text, type and, if you allow it, operate your Mac."
+        case .write: return ThambiFeatures.computerControl
+            ? "Thambi can also save notes, draft text, type and, if you allow it, operate your Mac."
+            : "Thambi can also save notes, draft text and type for you."
         case .restricted: return "Answers only from your materials, with sources. Hints, never finished work."
         }
     }

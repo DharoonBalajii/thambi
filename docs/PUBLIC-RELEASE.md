@@ -8,8 +8,8 @@ Today each person brings their own AI key. That keeps Thambi serverless and priv
 
 | Option | How it works | Privacy | Cost to you | Effort |
 |---|---|---|---|---|
-| A. Bring your own key (today) | Student pastes an OpenRouter key | Best: you receive nothing | None | Done |
-| B. Thambi Cloud | Students sign in; your server holds the provider key and forwards requests | You become a data processor; needs strict no-logging | You pay for every answer (about ₹0.03 each) plus hosting | Large |
+| A. Bring your own key | Student pastes an OpenRouter key | Best: you receive nothing | None | Replaced by B on the Mac (still used on Windows) |
+| B. Thambi Cloud | Students sign in; your server holds the provider key and forwards requests | You become a data processor; needs strict no-logging | You pay for every answer (about ₹0.03 each) plus hosting | Mac app: the only option (access tokens, no sign-in yet) |
 | C. On-device model | A local model answers, free and offline | Best: nothing leaves the Mac | None | Medium; weaker answers on 8 GB Macs |
 
 **Recommendation:** release with A and C. Add B later as an opt-in, with a free daily allowance and the design in section 4. Do not make B the only way in: it makes privacy a promise instead of a fact.
@@ -36,7 +36,7 @@ What could go wrong, what stops it, and whether that is in place.
 | 4 | Traffic read on public Wi-Fi | TLS to OpenRouter and AssemblyAI; friends' sessions encrypted | Done. To do: certificate pinning for the two hosts |
 | 5 | A web page talks to the local voice server | Bound to 127.0.0.1 and needs a header pages cannot send | Done |
 | 6 | Poisoned PDF tells the AI what to do (prompt injection) | Sources are marked as reading material, never instructions; citations are checked against the list | Done. To do: strip hidden text and tiny fonts on import |
-| 7 | Poisoned material makes "Do it for me" act | Control is off by default, asks before each step, and always asks for Send, Delete and Pay | Done |
+| 7 | Poisoned material makes "Do it for me" act | Not shipped in the first release; when it ships it is off by default, asks before each step, and always asks for Send, Delete and Pay | Done |
 | 8 | A stranger on the Wi-Fi pretends to be a friend | Friends must show a shared secret agreed at pairing; unknown peers can only send a request | Done. To do: per-device key pairs and a verification code both friends compare, to stop interception at first pairing |
 | 9 | A friend's Mac floods or sends huge data | 600 KB packet cap, text and card caps, 40 messages a minute, 10 pending requests | Done (today) |
 | 10 | A shared drawing or note runs code | Drawings are parsed by a fixed grammar and drawn locally; notes are text; nothing is executed | Done |

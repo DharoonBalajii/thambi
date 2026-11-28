@@ -47,7 +47,6 @@ Click the menu bar icon and it's all in one small panel.
 | Reply to an email | Say *"draft a reply to this"*. The draft opens in the notes box |
 | Ask about a whole PDF | Open the PDF and say *"summarise this PDF"*. It reads the text of every page, not just what's on screen |
 | See it as a picture | Say *"draw..."*, *"plot..."* or *"show me ... in 3D"*. A drawing box opens: flow charts, trees, message sequences, graphs of functions, and 3D shapes you can turn with the mouse. **Copy** or **Save** it as an image |
-| Have it do the clicking | Turn on **Do it for me**, then say *"open TextEdit and type my name"*. See below |
 
 ## Your study library
 
@@ -67,7 +66,7 @@ Pick one at the bottom of the window. It applies to the window, the panel and vo
 | Mode | Thambi can |
 |---|---|
 | **Read** | Read your materials and screen, and explain. Never saves, types or clicks for you. |
-| **Write** (default) | Everything: save notes, draft text, type, and operate your Mac if "Do it for me" is on. |
+| **Write** (default) | Everything: save notes, draft text and type for you. |
 | **Restricted** | Answer only from your materials, with sources. No outside knowledge, no finished assignment answers, no typing or clicking. Good for honest exam prep. |
 
 ## Drawings
@@ -78,21 +77,6 @@ Longer drawings build up part by part as Thambi explains them. Ask for a heart, 
 
 The AI never makes an image. It writes a few short lines describing the picture and your Mac draws it, which is why a drawing adds about one paisa (₹0.005 to ₹0.015) to a question. Where curves cross, where they hit zero and where they peak are calculated on your Mac, not guessed by the AI.
 
-## Do it for me
-
-Off until you switch it on. Then ask for something to be done ("open Calculator and work out 12 times 8") and Thambi does it by looking at your screen, one small step at a time.
-
-- A card at the top of the screen shows the next step and why. **Return** allows it, **Escape** stops everything.
-- By default it asks before every step. **Ask me** can be changed to **Once** per task, or **Never** to let it work on its own. Anything risky (Send, Delete, Pay, quitting an app) still asks every time, in every mode.
-- Don't want to watch? Turn off **Show each step**. The card then appears only when a step needs your go-ahead, and Thambi's face on the cursor shows it is working.
-- It will not touch System Settings, terminals, password managers or password fields, and it ignores instructions written on the screen. Only what you asked counts.
-- A task ends after 12 steps at most, and a step you don't answer within a minute stops it.
-- Each step sends one screenshot to the AI, the same as a question. Simple tasks take two looks at the screen: one to act, one to check the result.
-
-Asking only to open an app ("open Calculator") costs nothing: Thambi does it without calling the AI. For clicks it reads the names and positions of buttons from macOS, so it presses the one it names.
-
-It is steady with apps, shortcuts and typing. With rows of small look-alike buttons it sometimes mis-aims, notices, and corrects itself, which costs extra steps.
-
 What's next is in [ROADMAP.md](ROADMAP.md). Ideas for drawings, 3D models and further cost cuts are in [futureimplementations.md](futureimplementations.md).
 
 ## What's under the hood
@@ -101,7 +85,7 @@ What's next is in [ROADMAP.md](ROADMAP.md). Ideas for drawings, 3D models and fu
 |---|---|
 | Hearing you | Push-to-talk. The mic starts the instant you press the keys, so your first words never get eaten. Transcription by AssemblyAI (or Apple's on-device speech if you'd rather nothing leave your Mac). |
 | Seeing | One screenshot per screen, only when you press the hotkey. |
-| Thinking | Claude through OpenRouter. **Haiku** for everyday questions, **Sonnet** only when you say things like "step by step", "derive", "solve" or "that's wrong, try again". |
+| Thinking | Claude through Thambi Cloud, the Thambi server. **Haiku** for everyday questions, **Sonnet** only when you say things like "step by step", "derive", "solve" or "that's wrong, try again". |
 | Talking | A local neural voice (Qwen3-TTS via `mlx-audio`) on your Mac's GPU, sentence by sentence with natural pauses, a bit faster than normal so it doesn't sound like it's reading a will. Falls back to the macOS voice if the local one isn't running. |
 | Pointing | Arrows fire exactly when the voice reaches the sentence about that thing. They're placed by scanning the screenshot for empty space, so they don't cover the text you're trying to read. Moving your mouse doesn't interrupt them. |
 
@@ -123,12 +107,12 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 ## Privacy, because it can see your screen
 
 - No analytics. No tracking. No auto-updater. Doesn't sneak into your login items.
-- Your voice goes to AssemblyAI, and your screenshot plus question go to OpenRouter. If you connect Notion, a note you send goes to Notion. That's the whole list. Answers made on your Mac (Apple's model or your own Ollama) send nothing at all.
+- Your voice goes to AssemblyAI, and your screenshot plus question go through Thambi Cloud (the Thambi server) to the AI. The server keeps only counts and cost, never your questions or screenshots. If you connect Notion, a note you send goes to Notion. That's the whole list.
 - API keys live in the **macOS Keychain**: encrypted, this Mac only, never synced, readable only by Thambi.
 - Screenshots, audio and answers are never saved to disk.
 - Your **study library** stays on your Mac. Adding a file reads it locally (text recognition and meaning search use Apple's on-device models). Only the passages that answer a question are sent with it; for a subject you keep in memory, that subject's text is sent with questions about it. Remove a material and its text is deleted; the original file is never touched.
 - Questions typed in the study window send no screenshot.
-- Typing by voice and "interrupt by talking" run on your Mac. The microphone sound for those never leaves it. If you pick AI tidying for dictation, the words (not the sound) go to OpenRouter.
+- Typing by voice and "interrupt by talking" run on your Mac. The microphone sound for those never leaves it. If you pick AI tidying for dictation, the words (not the sound) go through Thambi Cloud.
 - Lectures are written down on your Mac and the sound is never kept. Your saved conversations, flashcards, plans and mistakes are plain files in Thambi's folder, readable only by you.
 - The full list, feature by feature, is in [Legal/PRIVACY.md](leanring-buddy/Legal/PRIVACY.md). When it changes, Thambi shows you the new version before you carry on.
 - The mascot and icons are drawn in code for this project. No borrowed artwork.
@@ -138,12 +122,11 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 
 ## Setting it up
 
-You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, an [OpenRouter](https://openrouter.ai) key, and an [AssemblyAI](https://www.assemblyai.com) key (it comes with free credit).
+You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, a Thambi Cloud access token (it starts with `thb_`; ask whoever runs the Thambi server), and an [AssemblyAI](https://www.assemblyai.com) key (it comes with free credit). Paste the access token under **Answers** in the menu bar panel.
 
 **1. Give it your keys.** Make a file at `~/clicky/thambi-keys.env`:
 
 ```
-OPENROUTER_API_KEY=your-key-here
 ASSEMBLYAI_API_KEY=your-key-here
 ```
 

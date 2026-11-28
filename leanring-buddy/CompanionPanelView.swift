@@ -29,9 +29,9 @@ struct CompanionPanelView: View {
     @State private var dictationLocaleIdentifiers: [String] = []
     @State private var appearance = ThambiSettings.appearance
     @State private var studyMode: StudyMode = ThambiSettings.studyMode
-    // Thambi Cloud: on only once an address and a token are saved. The token is typed here and
-    // goes straight to the Keychain; this view never shows a saved one.
-    @State private var isCloudEnabled = ThambiCloud.isEnabled
+    // Thambi Cloud, the only way Thambi answers. The token is typed here and goes straight to
+    // the Keychain; this view never shows a saved one.
+    private let isCloudEnabled = ThambiCloud.isEnabled
     @State private var isCloudSetupOpen = false
     @State private var cloudServerText = ThambiCloud.serverAddress
     @State private var cloudTokenText = ""
@@ -75,12 +75,14 @@ struct CompanionPanelView: View {
                     microphoneRow
                     dictionaryRow
                 }
-                PanelSection(
-                    title: "Do it for me",
-                    summary: controlSummary,
-                    isExpanded: $isControlSectionExpanded
-                ) {
-                    computerControlRows
+                if ThambiFeatures.computerControl {
+                    PanelSection(
+                        title: "Do it for me",
+                        summary: controlSummary,
+                        isExpanded: $isControlSectionExpanded
+                    ) {
+                        computerControlRows
+                    }
                 }
             }
 
@@ -445,7 +447,7 @@ struct CompanionPanelView: View {
         case ClickyModelRouter.sonnetModelID: model = ThambiCloud.strongModelName(isCloud: isCloudEnabled)
         default: model = "Auto"
         }
-        let source = isCloudEnabled ? "Cloud, \(model)" : model
+        let source = model
         // Write is the everyday mode; only the limiting modes are worth showing when folded.
         return studyMode == .write ? source : "\(source), \(studyMode.title)"
     }
@@ -465,66 +467,61 @@ struct CompanionPanelView: View {
 
     // MARK: - Thambi Cloud
 
-    /// Where answers come from: your own OpenRouter key, or the Thambi server with your access token.
+    /// Every answer comes through Thambi Cloud with the access token the student was given.
+    private var isCloudReady: Bool {
+        hasCloudToken && ThambiCloud.messagesURL(server: ThambiCloud.serverAddress) != nil
+    }
+
     @ViewBuilder
     private var answersFromRow: some View {
-        settingRow("Answers from", help: "My key uses your own OpenRouter key. Thambi Cloud uses the Thambi server and the access token you were given.") {
-            segmentedChoice(
-                [("My key", false), ("Thambi Cloud", true)],
-                selection: isCloudEnabled || isCloudSetupOpen,
-                onSelect: { wantsCloud in
-                    cloudProblem = nil
-                    if !wantsCloud {
-                        isCloudSetupOpen = false
-                        setCloud(enabled: false)
-                    } else if ThambiCloud.messagesURL(server: cloudServerText) != nil, hasCloudToken {
-                        setCloud(enabled: true)
-                    } else {
-                        isCloudSetupOpen = true
-                    }
-                }
-            )
+        settingRow("Thambi Cloud", help: "Answers come from the Thambi server, using the access token you were given.") {
+            Text(isCloudReady ? "Connected" : "Not set up")
+                .font(DS.font(12, .medium))
+                .foregroundColor(isCloudReady ? DS.Colors.textSecondary : DS.Colors.destructiveText)
         }
-        if isCloudSetupOpen {
+        if isCloudSetupOpen || !isCloudReady {
             cloudSetupFields
-        } else if isCloudEnabled {
+        } else {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 noteText("Questions, screenshots and passages go to \(cloudHostName), which passes them to the AI and keeps only counts and cost.")
-                outlinedButton("Change", help: "Change the server or the access token") { isCloudSetupOpen = true }
+                outlinedButton("Change", help: "Change the access token") { isCloudSetupOpen = true }
             }
         }
     }
 
     private var cloudSetupFields: some View {
         VStack(alignment: .leading, spacing: 6) {
-            panelField { TextField("Server, for example api.yoursite.com", text: $cloudServerText).accessibilityLabel("Thambi Cloud server") }
+            if ThambiCloud.builtInServer.isEmpty {
+                panelField { TextField("Server, for example api.yoursite.com", text: $cloudServerText).accessibilityLabel("Thambi Cloud server") }
+            }
             panelField {
-                SecureField(hasCloudToken ? "Access token (saved; paste to replace)" : "Access token, starts with thb_", text: $cloudTokenText)
+                SecureField(hasCloudToken ? "Access token (saved, paste to replace)" : "Access token, starts with thb_", text: $cloudTokenText)
                     .accessibilityLabel("Thambi Cloud access token")
             }
-            noteText("The token is kept in this Mac's Keychain. With Thambi Cloud on, questions, screenshots and passages go to this server instead of OpenRouter; the server keeps only counts and cost.")
+            noteText("The token is kept in this Mac's Keychain. Questions, screenshots and passages go to the Thambi server, which keeps only counts and cost.")
             if let cloudProblem {
                 Text(cloudProblem).font(DS.font(11)).foregroundColor(DS.Colors.destructiveText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
                 if hasCloudToken {
-                    outlinedButton("Forget token", help: "Delete the access token from this Mac and go back to your own key") {
+                    outlinedButton("Forget token", help: "Delete the access token from this Mac. Thambi can't answer until you add one again.") {
                         ThambiKeychain.delete(.thambiCloud)
                         hasCloudToken = false
                         cloudTokenText = ""
                         isCloudSetupOpen = false
-                        setCloud(enabled: false)
                     }
                 }
                 Spacer()
-                outlinedButton("Cancel", help: "Keep the current setting") {
-                    cloudTokenText = ""
-                    cloudProblem = nil
-                    cloudServerText = ThambiCloud.serverAddress
-                    isCloudSetupOpen = false
+                if isCloudReady {
+                    outlinedButton("Cancel", help: "Keep the current token") {
+                        cloudTokenText = ""
+                        cloudProblem = nil
+                        cloudServerText = ThambiCloud.serverAddress
+                        isCloudSetupOpen = false
+                    }
                 }
-                outlinedButton("Use Thambi Cloud", help: "Save the address and token, and send answers through the server") { saveCloudSetup() }
+                outlinedButton("Save", help: "Save the access token in the Keychain") { saveCloudSetup() }
             }
         }
         .padding(.bottom, 6)
@@ -535,11 +532,11 @@ struct CompanionPanelView: View {
     }
 
     private func saveCloudSetup() {
-        if let problem = ThambiCloud.addressProblem(cloudServerText) { cloudProblem = problem; return }
+        if ThambiCloud.builtInServer.isEmpty, let problem = ThambiCloud.addressProblem(cloudServerText) { cloudProblem = problem; return }
         let token = cloudTokenText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !token.isEmpty {
             guard ThambiCloud.isPlausibleToken(token) else {
-                cloudProblem = "That isn't a Thambi Cloud token. It starts with thb_ (an OpenRouter key goes under My key)."
+                cloudProblem = "That isn't a Thambi Cloud token. It starts with thb_."
                 return
             }
             guard ThambiKeychain.save(token, for: .thambiCloud) else { cloudProblem = "Couldn't save the token in the Keychain."; return }
@@ -550,14 +547,10 @@ struct CompanionPanelView: View {
         }
         cloudTokenText = ""
         cloudProblem = nil
-        ThambiCloud.serverAddress = cloudServerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if ThambiCloud.builtInServer.isEmpty {
+            ThambiCloud.serverAddress = cloudServerText.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         isCloudSetupOpen = false
-        setCloud(enabled: true)
-    }
-
-    private func setCloud(enabled: Bool) {
-        ThambiCloud.isEnabled = enabled
-        isCloudEnabled = enabled
     }
 
     private func panelField<Content: View>(@ViewBuilder content: () -> Content) -> some View {

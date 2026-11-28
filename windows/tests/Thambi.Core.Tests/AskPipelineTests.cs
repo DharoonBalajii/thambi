@@ -167,7 +167,8 @@ public class AskPipelineTests
         Assert.Equal(ModelRouter.SonnetModelId, second.Model);
         Assert.Equal([new ConversationTurn("what is this", "Hello.")], second.History);
         Assert.EndsWith("(shortened)", f.Pipeline.History[^1].AssistantText);
-        Assert.Contains("switched off", first.SystemPrompt, StringComparison.OrdinalIgnoreCase);
+        // "Do it for me" is not shipped, so the prompt doesn't mention it.
+        Assert.DoesNotContain("do it for me", first.SystemPrompt, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

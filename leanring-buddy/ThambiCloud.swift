@@ -4,8 +4,9 @@
 //
 //  Thambi Cloud: instead of the student's own OpenRouter key, answers go through the Thambi
 //  server (thambi-proxy), which holds the key, checks a personal access token and a daily
-//  allowance, and keeps only token counts. Off by default; nothing is sent to the server until the
-//  student turns it on and enters an address and token.
+//  allowance, and keeps only token counts. It is the only way Thambi answers: shipped builds have
+//  no own-key mode and no on-device mode. Nothing is sent until the student has entered the
+//  access token they were given.
 //
 //  The server offers Haiku 5.5 and DeepSeek V4 Flash 0731. DeepSeek takes the place the stronger
 //  model has with your own key, and reads text only: the server answers anything with a
@@ -24,20 +25,21 @@ nonisolated enum ThambiCloud {
 
     // MARK: - Settings (UserDefaults; the token itself lives in the Keychain)
 
-    private static let enabledKey = "thambiCloudEnabled"
     private static let serverKey = "thambiCloudServer"
     static let changedNotification = Notification.Name("ThambiCloudChanged")
 
-    static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: enabledKey) }
-        set {
-            UserDefaults.standard.set(newValue, forKey: enabledKey)
-            NotificationCenter.default.post(name: changedNotification, object: nil)
-        }
-    }
+    /// Thambi Cloud is the only route for answers. Kept as a name so callers read clearly.
+    static let isEnabled = true
+
+    /// The Thambi server's address, built into the app. Empty until the server has its domain and
+    /// HTTPS; until then the student enters the address they were given.
+    static let builtInServer = ""
 
     static var serverAddress: String {
-        get { UserDefaults.standard.string(forKey: serverKey) ?? "" }
+        get {
+            let saved = UserDefaults.standard.string(forKey: serverKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return saved.isEmpty ? builtInServer : saved
+        }
         set {
             UserDefaults.standard.set(newValue, forKey: serverKey)
             NotificationCenter.default.post(name: changedNotification, object: nil)
@@ -96,7 +98,7 @@ nonisolated enum ThambiCloud {
     /// shown as they are (capped). Nothing here comes from the AI's answer.
     static func errorText(code: Int, detail: String, isCloud: Bool) -> String {
         if isCloud {
-            if code == 401 { return "Thambi Cloud didn't accept your access token, or none is set. Check it in the menu bar panel." }
+            if code == 401 { return "Thambi Cloud isn't set up, or didn't accept your access token. Check it in the menu bar panel." }
             if code == 429 || code == 503 || code == 413, let message = serverMessage(in: detail) { return message }
             if code == 429 { return "Thambi Cloud is limiting questions right now. Try again in a minute." }
         } else if code == 401 {

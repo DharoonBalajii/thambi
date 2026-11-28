@@ -130,7 +130,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         Control.Aiming += (point, label, capture) => _overlay.PointAt(
             new ResolvedPointTarget(0, new PointD((point.X - capture.MonitorBounds.X) / capture.Scale, (point.Y - capture.MonitorBounds.Y) / capture.Scale), label.Length == 0 ? null : label, null), capture);
         Pipeline = new AskPipeline(_capturer, new SkiaBusynessMapBuilder(), _model, _speech, _overlay, Library, Memory, Dictionary,
-            Settings, this, Log, drawings: Drawings, control: new ControlRunner(Control, _model, Settings));
+            Settings, this, Log, drawings: Drawings, control: ThambiFeatures.ComputerControl ? new ControlRunner(Control, _model, Settings) : null);
 
         _assemblyAI = new AssemblyAITranscriber(Secrets, log: Log);
         var transcriber = new TranscriberSelector(_assemblyAI, () => _assemblyAI.HasKey && !Settings.Current.QuestionSpeechOnDevice,

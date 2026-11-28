@@ -177,5 +177,10 @@ check(ThambiCloud.errorText(code: 401, detail: "", isCloud: true).contains("acce
 check(ThambiCloud.errorText(code: 401, detail: "", isCloud: false).contains("OpenRouter key"), "own-key 401 unchanged")
 check(ThambiCloud.errorText(code: 429, detail: "API Error (429): not json", isCloud: true).contains("limiting"), "429 without a message")
 
+// Shipped builds: Thambi Cloud is the only route, "Do it for me" is not shipped.
+check(ThambiCloud.isEnabled, "Thambi Cloud always on")
+check(ThambiCloud.serverAddress == ThambiCloud.builtInServer || !ThambiCloud.serverAddress.isEmpty, "server falls back to the built-in one")
+check(!ThambiFeatures.computerControl && !ThambiSettings.computerControlEnabled, "Do it for me not shipped, even if an old setting said on")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

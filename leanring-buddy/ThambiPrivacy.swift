@@ -13,7 +13,7 @@ import SwiftUI
 
 enum ThambiPrivacy {
     /// Raise this whenever Legal/PRIVACY.md or Legal/TERMS.md changes in a way people must see.
-    static let currentVersion = 3
+    static let currentVersion = 4
     private static let acceptedVersionKey = "acceptedLegalVersion"
 
     static var hasAcceptedCurrentVersion: Bool {
@@ -60,8 +60,8 @@ struct ConsentSheet: View {
     @State private var openDocument: ThambiPrivacy.Document?
 
     private let points: [(icon: String, text: String)] = [
-        ("internaldrive", "Your materials, notes, flashcards and messages stay on this Mac. Thambi has no accounts, no analytics and no server of its own."),
-        ("text.bubble", "When you ask something, your question and the few passages it needs go to the AI service, with your own key."),
+        ("internaldrive", "Your materials, notes, flashcards and messages stay on this Mac. Thambi has no analytics and no advertising."),
+        ("text.bubble", "When you ask something, your question and the few passages it needs go through Thambi Cloud to the AI service. The server keeps only counts and cost."),
         ("mic", "A spoken question sends its audio to the speech service and one picture of your screen to the AI service. You can switch speech to on-device."),
         ("person.2", "Friends is off until you turn it on, and then works directly between Macs on the same network."),
         ("exclamationmark.triangle", "Answers come from an AI model and can be wrong. Check what matters, and follow your college's rules on your own work."),

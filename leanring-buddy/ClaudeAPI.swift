@@ -58,9 +58,8 @@ class ClaudeAPI {
         warmUpTLSConnectionIfNeeded()
     }
 
-    /// Where an answer goes and with which credential: the student's own OpenRouter key, or
-    /// Thambi Cloud with their access token. Decided per request, so a settings change applies
-    /// to the next question.
+    /// Where an answer goes and with which credential: Thambi Cloud with the student's access
+    /// token, the only route. Read per request, so a new token applies to the next question.
     private struct Route {
         let url: URL
         let bearer: String
@@ -78,19 +77,13 @@ class ClaudeAPI {
             return Route(url: url, bearer: token, isCloud: true)
         }
         #endif
-        if ThambiCloud.isEnabled {
-            guard let url = ThambiCloud.messagesURL(server: ThambiCloud.serverAddress) else {
-                throw NSError(domain: "ClaudeAPI", code: 401, userInfo: [NSLocalizedDescriptionKey: "Thambi Cloud has no valid server address"])
-            }
-            guard let token = ThambiKeychain.read(.thambiCloud) else {
-                throw NSError(domain: "ClaudeAPI", code: 401, userInfo: [NSLocalizedDescriptionKey: "No Thambi Cloud access token in the Keychain"])
-            }
-            return Route(url: url, bearer: token, isCloud: true)
+        guard let url = ThambiCloud.messagesURL(server: ThambiCloud.serverAddress) else {
+            throw NSError(domain: "ClaudeAPI", code: 401, userInfo: [NSLocalizedDescriptionKey: "Thambi Cloud has no valid server address"])
         }
-        guard let openRouterKey = ThambiKeychain.read(.openRouter) else {
-            throw NSError(domain: "ClaudeAPI", code: 401, userInfo: [NSLocalizedDescriptionKey: "No OpenRouter key in the Keychain"])
+        guard let token = ThambiKeychain.read(.thambiCloud) else {
+            throw NSError(domain: "ClaudeAPI", code: 401, userInfo: [NSLocalizedDescriptionKey: "No Thambi Cloud access token in the Keychain"])
         }
-        return Route(url: apiURL, bearer: openRouterKey, isCloud: false)
+        return Route(url: url, bearer: token, isCloud: true)
     }
 
     private func makeAPIRequest(route: Route) -> URLRequest {
@@ -193,7 +186,7 @@ class ClaudeAPI {
         }
         Self.tlsWarmupLock.unlock()
 
-        // With Thambi Cloud on, OpenRouter is not contacted at all, not even to warm up.
+        // Answers go through Thambi Cloud, so OpenRouter is never contacted, not even to warm up.
         guard shouldStartTLSWarmup, !ThambiCloud.isEnabled else { return }
 
         guard var warmupURLComponents = URLComponents(url: apiURL, resolvingAgainstBaseURL: false) else {

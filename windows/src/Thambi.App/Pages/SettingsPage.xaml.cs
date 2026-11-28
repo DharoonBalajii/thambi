@@ -58,6 +58,7 @@ public sealed partial class SettingsPage : Page
         DictationBox.SelectedIndex = DictationShortcut.MenuOrder.ToList().IndexOf(settings.DictationShortcut);
         foreach (var cleanup in Cleanups) CleanupBox.Items.Add(cleanup.Title);
         CleanupBox.SelectedIndex = Math.Max(0, Array.FindIndex(Cleanups, c => c.Mode == settings.DictationCleanup));
+        ControlSection.Visibility = ThambiFeatures.ComputerControl ? Visibility.Visible : Visibility.Collapsed;
         ControlToggle.IsOn = settings.ControlEnabled;
         foreach (var approval in Approvals) ControlApprovalBox.Items.Add(approval.Title);
         ControlApprovalBox.SelectedIndex = Math.Max(0, Array.FindIndex(Approvals, a => a.Mode == settings.ControlApprovalMode));

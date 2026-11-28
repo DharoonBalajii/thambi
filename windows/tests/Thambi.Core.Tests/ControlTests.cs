@@ -507,7 +507,8 @@ public class ControlInTheAskFlowTests
         var (f, pipeline, control) = Make();
         control.IsSwitchedOn = false;
         await pipeline.AskAsync("open calculator");
-        Assert.Contains("switch on", f.Model.Requests[^1].SystemPrompt);
+        // Not shipped: the AI is not told it could be switched on.
+        Assert.DoesNotContain("do it for me", f.Model.Requests[^1].SystemPrompt);
         control.IsSwitchedOn = true;
         f.Settings.StudyMode = StudyMode.Read;
         await pipeline.AskAsync("open calculator");

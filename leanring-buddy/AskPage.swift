@@ -74,7 +74,7 @@ struct AskPage: View {
         .onAppear {
             isComposerFocused = true
             conversations.loadIfNeeded()
-            Task { await localAnswers.refresh() }
+            if ThambiFeatures.answersOnThisMac { Task { await localAnswers.refresh() } }
             takeSuggestion()
         }
         .onChange(of: chat.suggestedQuestion) { takeSuggestion() }
@@ -219,24 +219,27 @@ struct AskPage: View {
                 .fixedSize()
                 .help("The language of answers, quizzes and cards. Technical terms stay in English.")
                 .accessibilityLabel("Answer language: \(chat.answerLanguage.title)")
-                Menu {
-                    ForEach(AnswerEngine.allCases, id: \.self) { engine in
-                        Button(engine.title) { localAnswers.engine = engine }
+                // Answers on this Mac are not shipped: every answer comes from Thambi Cloud.
+                if ThambiFeatures.answersOnThisMac {
+                    Menu {
+                        ForEach(AnswerEngine.allCases, id: \.self) { engine in
+                            Button(engine.title) { localAnswers.engine = engine }
+                        }
+                        Divider()
+                        Text(localAnswers.model.map { "On this Mac: \($0.name)" } ?? "No model on this Mac. \(localAnswers.appleStatus).")
+                        if localAnswers.ollamaModels.count > 1 {
+                            Menu("Ollama model") { ForEach(localAnswers.ollamaModels, id: \.self) { name in Button(name) { localAnswers.choose(name) } } }
+                        }
+                    } label: {
+                        Text(localAnswers.engine == .onThisMac ? "On this Mac" : (network.isOnline ? "Cloud" : "Offline"))
+                            .font(DS.font(12, .medium))
+                            .foregroundColor(localAnswers.engine == .onThisMac || !network.isOnline ? DS.Colors.accentText : DS.Colors.textSecondary)
                     }
-                    Divider()
-                    Text(localAnswers.model.map { "On this Mac: \($0.name)" } ?? "No model on this Mac. \(localAnswers.appleStatus).")
-                    if localAnswers.ollamaModels.count > 1 {
-                        Menu("Ollama model") { ForEach(localAnswers.ollamaModels, id: \.self) { name in Button(name) { localAnswers.choose(name) } } }
-                    }
-                } label: {
-                    Text(localAnswers.engine == .onThisMac ? "On this Mac" : (network.isOnline ? "Cloud" : "Offline"))
-                        .font(DS.font(12, .medium))
-                        .foregroundColor(localAnswers.engine == .onThisMac || !network.isOnline ? DS.Colors.accentText : DS.Colors.textSecondary)
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
+                    .help("Where answers are made. On this Mac is free, works offline and sends nothing, but answers are simpler.")
+                    .accessibilityLabel("Where answers are made: \(localAnswers.engine.title)")
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("Where answers are made. On this Mac is free, works offline and sends nothing, but answers are simpler.")
-                .accessibilityLabel("Where answers are made: \(localAnswers.engine.title)")
                 Text(modeLine)
                     .font(DS.font(12))
                     .foregroundColor(DS.Colors.textTertiary)

@@ -57,12 +57,12 @@ Each of these is off by default and needs the user's explicit OK.
 - [x] Routines created by asking ("every evening, summarise today's notes"); pause after three failures
 - [x] Notion: send a note to your own Notion page (your own integration key, kept in the Keychain)
 - [ ] Google Workspace (needs a Google OAuth client set up by the publisher)
-- [x] Computer control: "open TextEdit and type..." done one approved step at a time, Escape to stop (off by default)
+- [x] Computer control: "open TextEdit and type..." done one approved step at a time, Escape to stop (built, not shipped: see futureimplementations.md)
 - [x] Drawings: flow charts, trees, sequences, plots and turnable 3D shapes, described by the AI in a few lines and drawn on the Mac (about ₹0.01 each)
 - [x] Drawings that build up in step with the voice; marks drawn over your own screen; six code-drawn 3D models (heart, cell, engine, DNA, atom, solar system)
 - [x] More 3D models: eye, transformer and volcano, plus molecules and crystal lattices worked out on the Mac
 - [ ] Anatomically accurate 3D models from openly licensed sources
-- [x] Computer control in web browsers and long tasks (needs a stronger model per step, so it costs more; off by default)
+- [x] Computer control in web browsers and long tasks (needs a stronger model per step, so it costs more; built, not shipped)
 - [x] Long-running jobs, done in parts with the cost shown first and a limit
 
 ## Windows

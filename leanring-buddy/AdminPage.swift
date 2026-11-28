@@ -240,8 +240,8 @@ struct AdminPage: View {
 
     private func advice(for label: String?) -> String? {
         switch label {
-        case "Key refused": return "Check the OpenRouter key in the menu bar panel."
-        case "Out of credit": return "Add credit to your OpenRouter account, or raise the key's limit."
+        case "Key refused": return "Check your Thambi Cloud access token in the menu bar panel."
+        case "Out of credit": return "The Thambi server has run out of credit. Try again later."
         case "Rate limited": return "Too many questions at once. Wait a minute and ask again."
         case "Offline", "Can't reach the service": return "Check the Wi-Fi connection."
         default: return nil

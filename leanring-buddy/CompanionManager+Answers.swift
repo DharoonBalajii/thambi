@@ -93,6 +93,8 @@ extension CompanionManager {
     /// A few lines added to the instructions so a request to DO something is never answered with
     /// "i can only look". Kept short: it rides with every question.
     static func controlPromptSection(canOperate: Bool, isSwitchedOn: Bool) -> String {
+        // Not shipped: the AI is not told about a feature the student can't turn on.
+        guard ThambiFeatures.computerControl else { return "" }
         if canOperate {
             return """
 

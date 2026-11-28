@@ -107,7 +107,7 @@ public sealed class SettingsStore : IAskSettings, IControlSettings
     public StudyMode StudyMode => Current.StudyMode;
     public string SelectedModel => Current.SelectedModel;
     public PushToTalkShortcutOption Shortcut => Current.Shortcut;
-    public bool ControlEnabled => Current.ControlEnabled;
+    public bool ControlEnabled => ThambiFeatures.ComputerControl && Current.ControlEnabled;
     public ControlApprovalMode ControlApprovalMode => Current.ControlApprovalMode;
     public bool ControlLongTasks => Current.ControlLongTasks;
 

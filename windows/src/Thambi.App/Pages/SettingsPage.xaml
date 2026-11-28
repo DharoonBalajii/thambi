@@ -54,12 +54,15 @@
             <ComboBox x:Name="CleanupBox" Header="Tidy up" SelectionChanged="OnCleanupChanged" MinWidth="260" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Say “new line” or “new paragraph” for layout. Simple removes fillers on this PC. AI also fixes punctuation; the words go to OpenRouter and your own words are kept if it changes them. Never types into password fields." />
 
+            <!-- "Do it for me" is not shipped (ThambiFeatures.ComputerControl); the code-behind hides this section. -->
+            <StackPanel x:Name="ControlSection" Spacing="0">
             <TextBlock Text="Do it for me" Style="{StaticResource ThambiSectionTitleStyle}" />
             <ToggleSwitch x:Name="ControlToggle" Header="Let Thambi click and type when you ask" Toggled="OnControlToggled" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Enter allows a step, Escape stops everything. Thambi never touches passwords, banks, sign-in pages, Settings, terminals or apps running as administrator. Each step sends a screenshot to OpenRouter and costs a few paise." />
             <ComboBox x:Name="ControlApprovalBox" Header="Ask before" SelectionChanged="OnControlApprovalChanged" MinWidth="260" />
             <ToggleSwitch x:Name="ControlLongToggle" Header="Web pages and long tasks (costs more, up to ₹12 a task)" Toggled="OnControlLongToggled" />
             <ToggleSwitch x:Name="ControlStepsToggle" Header="Show every step" Toggled="OnControlStepsToggled" />
+            </StackPanel>
 
             <TextBlock Text="Study with friends" Style="{StaticResource ThambiSectionTitleStyle}" />
             <ToggleSwitch x:Name="FriendsToggle" Header="Let friends on this Wi-Fi find me" Toggled="OnFriendsToggled" />
