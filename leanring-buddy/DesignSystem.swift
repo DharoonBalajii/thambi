@@ -164,6 +164,37 @@ enum DS {
         static let slow: Double = 0.35
     }
 
+    /// Movement explains a change: where something came from, what it became, what is next. It
+    /// never decorates. Springs are critically damped or close to it, so nothing bounces. With
+    /// Reduce Motion every one of them becomes a short fade and nothing travels.
+    enum Motion {
+        /// Presses and small toggles.
+        static let snappy = SwiftUI.Animation.spring(response: 0.22, dampingFraction: 0.86)
+        /// A selection sliding to its new row, a ring filling, a row settling.
+        static let settle = SwiftUI.Animation.spring(response: 0.38, dampingFraction: 0.88)
+        /// Moving between pages and onboarding steps: quick out, gentle in.
+        static let page = SwiftUI.Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.32)
+        /// Something arriving for the first time.
+        static let reveal = SwiftUI.Animation.spring(response: 0.5, dampingFraction: 0.9)
+        /// What all of the above become with Reduce Motion.
+        static let fade = SwiftUI.Animation.easeOut(duration: 0.15)
+        /// The gap between rows of a list arriving one after another.
+        static let stagger: Double = 0.06
+        /// How far a thing travels as it arrives.
+        static let rise: CGFloat = 10
+        /// How far a step slides sideways in onboarding.
+        static let slide: CGFloat = 28
+        /// A pressed button sinks this much.
+        static let pressedScale: CGFloat = 0.97
+
+        static func choose(_ animation: SwiftUI.Animation, reduceMotion: Bool) -> SwiftUI.Animation {
+            reduceMotion ? fade : animation
+        }
+
+        /// Debug pictures draw everything at rest, without waiting for arrivals to finish.
+        nonisolated(unsafe) static var picturesAreStill = false
+    }
+
     enum StateLayer {
         static let hover: Double = 0.06
         static let pressed: Double = 0.12
@@ -195,6 +226,30 @@ extension View {
             }
         }
     }
+}
+
+/// Fades and lifts a view into place the first time it appears. `order` staggers rows of a list.
+/// With Reduce Motion it only fades.
+private struct DSArrival: ViewModifier {
+    let order: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasArrived = DS.Motion.picturesAreStill
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(hasArrived ? 1 : 0)
+            .offset(y: hasArrived || reduceMotion ? 0 : DS.Motion.rise)
+            .onAppear {
+                guard !hasArrived else { return }
+                let delay = Double(min(order, 8)) * DS.Motion.stagger
+                withAnimation(reduceMotion ? DS.Motion.fade : DS.Motion.reveal.delay(delay)) { hasArrived = true }
+            }
+    }
+}
+
+extension View {
+    /// Arrives with a short lift and fade; see `DS.Motion`.
+    func dsArrival(order: Int = 0) -> some View { modifier(DSArrival(order: order)) }
 }
 
 /// What to show when a list or page has nothing yet: what it is for, and the one thing to do next.

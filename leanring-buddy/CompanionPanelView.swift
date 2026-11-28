@@ -122,6 +122,11 @@ struct CompanionPanelView: View {
         .onChange(of: companionManager.typeQuestionFocusRequestCount) { _, _ in
             focusQuestionField()
         }
+        // The token may have been saved in the welcome window.
+        .onReceive(NotificationCenter.default.publisher(for: ThambiCloud.changedNotification)) { _ in
+            hasCloudToken = ThambiKeychain.read(.thambiCloud) != nil
+            cloudServerText = ThambiCloud.serverAddress
+        }
     }
 
     private var hairline: some View {
@@ -523,24 +528,13 @@ struct CompanionPanelView: View {
     }
 
     private func saveCloudSetup() {
-        if ThambiCloud.builtInServer.isEmpty, let problem = ThambiCloud.addressProblem(cloudServerText) { cloudProblem = problem; return }
-        let token = cloudTokenText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !token.isEmpty {
-            guard ThambiCloud.isPlausibleToken(token) else {
-                cloudProblem = "That isn't a Thambi Cloud token. It starts with thb_."
-                return
-            }
-            guard ThambiKeychain.save(token, for: .thambiCloud) else { cloudProblem = "Couldn't save the token in the Keychain."; return }
-            hasCloudToken = true
-        } else if !hasCloudToken {
-            cloudProblem = "Paste the access token you were given."
+        if let problem = ThambiCloud.saveSetup(server: cloudServerText, token: cloudTokenText, hasSavedToken: hasCloudToken) {
+            cloudProblem = problem
             return
         }
+        hasCloudToken = ThambiKeychain.read(.thambiCloud) != nil
         cloudTokenText = ""
         cloudProblem = nil
-        if ThambiCloud.builtInServer.isEmpty {
-            ThambiCloud.serverAddress = cloudServerText.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
         isCloudSetupOpen = false
     }
 
@@ -838,15 +832,7 @@ struct CompanionPanelView: View {
 
     /// The permission still to grant that comes first in the list. Only its button is amber,
     /// so there is one clear next step.
-    private enum PermissionStep { case microphone, accessibility, screenRecording, screenContent }
-
-    private var nextPermissionStep: PermissionStep? {
-        if !companionManager.hasMicrophonePermission { return .microphone }
-        if !companionManager.hasAccessibilityPermission { return .accessibility }
-        if !companionManager.hasScreenRecordingPermission { return .screenRecording }
-        if !companionManager.hasScreenContentPermission { return .screenContent }
-        return nil
-    }
+    private var nextPermissionStep: ThambiPermission? { ThambiPermission.next(in: companionManager) }
 
     private var settingsSection: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -926,9 +912,7 @@ struct CompanionPanelView: View {
                     WindowPositionManager.openAccessibilitySettings()
                 }
                 grantButton(isPrimary: nextPermissionStep == .accessibility) {
-                    // Triggers the system accessibility prompt (AXIsProcessTrustedWithOptions)
-                    // on first attempt, then opens System Settings on subsequent attempts.
-                    WindowPositionManager.requestAccessibilityPermission()
+                    ThambiPermission.accessibility.request(in: companionManager)
                 }
             }
         }
@@ -943,10 +927,7 @@ struct CompanionPanelView: View {
             isGranted: isGranted
         ) {
             grantButton(isPrimary: nextPermissionStep == .screenRecording) {
-                // Triggers the native macOS screen recording prompt on first
-                // attempt (auto-adds app to the list), then opens System Settings
-                // on subsequent attempts.
-                WindowPositionManager.requestScreenRecordingPermission()
+                ThambiPermission.screenRecording.request(in: companionManager)
             }
         }
     }
@@ -954,7 +935,7 @@ struct CompanionPanelView: View {
     private var screenContentPermissionRow: some View {
         permissionRow(iconName: "eye", title: "Screen Content", isGranted: companionManager.hasScreenContentPermission) {
             grantButton(isPrimary: nextPermissionStep == .screenContent) {
-                companionManager.requestScreenContentPermission()
+                ThambiPermission.screenContent.request(in: companionManager)
             }
         }
     }
@@ -962,16 +943,7 @@ struct CompanionPanelView: View {
     private var microphonePermissionRow: some View {
         permissionRow(iconName: "mic", title: "Microphone", isGranted: companionManager.hasMicrophonePermission) {
             grantButton(isPrimary: nextPermissionStep == .microphone) {
-                // Triggers the native macOS microphone permission dialog on
-                // first attempt. If already denied, opens System Settings.
-                let status = AVCaptureDevice.authorizationStatus(for: .audio)
-                if status == .notDetermined {
-                    AVCaptureDevice.requestAccess(for: .audio) { _ in }
-                } else {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
+                ThambiPermission.microphone.request(in: companionManager)
             }
         }
     }

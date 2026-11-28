@@ -76,9 +76,11 @@ struct WindowButtonStyle: ButtonStyle {
     var height: CGFloat = DS.Layout.controlHeight
 
     @State private var isHovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
+        let sinks = configuration.isPressed && isEnabled && !reduceMotion
         configuration.label
             .foregroundColor(foreground)
             .padding(.horizontal, prominence == .plain ? 6 : (height < DS.Layout.controlHeight ? 9 : 11))
@@ -87,7 +89,9 @@ struct WindowButtonStyle: ButtonStyle {
             .overlay(shape.strokeBorder(border, lineWidth: 1))
             .contentShape(shape)
             .onHover { isHovered = $0 && isEnabled }
+            .scaleEffect(sinks ? DS.Motion.pressedScale : 1)
             .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
+            .animation(DS.Motion.snappy, value: sinks)
     }
 
     private var foreground: Color {

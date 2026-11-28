@@ -40,6 +40,7 @@ enum DesignGalleryDebug {
             library.saveNote(title: "Scheduling in one page", markdown: "# Scheduling in one page\n\n- **Round robin** gives each process a time slice, then moves on.\n- Ageing raises the priority of a process the longer it waits.\n- A quantum that is too small spends the CPU on context switches.\n\n| Method | Starves? |\n|---|---|\n| FCFS | No |\n| SJF | Long jobs |\n| Priority | Low priority, unless ageing |")
             while library.importItems.contains(where: { $0.status == .reading }) { try? await Task.sleep(nanoseconds: 200_000_000) }
         }
+        DS.Motion.picturesAreStill = true
         let only = UserDefaults.standard.string(forKey: "ThambiDebugGalleryOnly")
         func wanted(_ name: String) -> Bool { only.map { name.hasPrefix($0) } ?? true }
 
@@ -141,6 +142,24 @@ enum DesignGalleryDebug {
                 writeSnapshot(of: captions, to: output.appendingPathComponent("captions.png"))
             }
             await render(MascotGalleryStrip(), width: 640, to: output, name: "mascot", dark: true)
+        }
+
+        // The welcome window, every step. Permissions half granted, so both row looks show.
+        if wanted("onboarding") {
+            let saved = (companionManager.hasMicrophonePermission, companionManager.hasAccessibilityPermission,
+                         companionManager.hasScreenRecordingPermission, companionManager.hasScreenContentPermission)
+            companionManager.hasMicrophonePermission = true
+            companionManager.hasAccessibilityPermission = true
+            companionManager.hasScreenRecordingPermission = false
+            companionManager.hasScreenContentPermission = false
+            for (index, step) in OnboardingStep.allCases.enumerated() {
+                for dark in [false, true] {
+                    await render(OnboardingView(companionManager: companionManager, startAt: step, showsPrivacy: true, onDone: {}), size: OnboardingView.windowSize,
+                                 to: output, name: "onboarding-\(index + 1)-\(step)", dark: dark)
+                }
+            }
+            (companionManager.hasMicrophonePermission, companionManager.hasAccessibilityPermission,
+             companionManager.hasScreenRecordingPermission, companionManager.hasScreenContentPermission) = saved
         }
 
         // Onboarding: the consent sheet shown before first use, and the command palette.

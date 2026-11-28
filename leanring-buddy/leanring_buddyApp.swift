@@ -24,6 +24,9 @@ struct leanring_buddyApp: App {
                 Button("Thambi Window") { appDelegate.showMainWindow() }
                     .keyboardShortcut("0", modifiers: .command)
             }
+            CommandGroup(after: .appInfo) {
+                Button("Welcome to Thambi") { appDelegate.showOnboarding(fromStart: true) }
+            }
         }
     }
 }
@@ -43,6 +46,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarPanelManager: MenuBarPanelManager?
     let companionManager = CompanionManager()
     private let mainWindowController = MainWindowController()
+    private let onboardingWindowController = OnboardingWindowController()
     private let voiceServerLauncher = VoiceServerLauncher()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -70,9 +74,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 
         menuBarPanelManager = MenuBarPanelManager(companionManager: companionManager)
         companionManager.start()
-        // Auto-open the panel if the user still needs to do something:
-        // either they haven't onboarded yet, or permissions were revoked.
-        if !companionManager.hasCompletedOnboarding || !companionManager.allPermissionsGranted {
+        // First run: the welcome window. Later, if permissions were revoked, the panel opens.
+        let showsWelcome = !companionManager.hasCompletedOnboarding && !Self.isDebugRun
+        if !showsWelcome && !companionManager.allPermissionsGranted {
             menuBarPanelManager?.showPanelOnLaunch()
         }
         StudyLibraryStore.shared.loadIfNeeded()
@@ -102,7 +106,11 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         _ = StudySocialStore.shared
         StudyReminder.shared.reschedule()
         StudySkillStore.shared.startRoutines()
-        showMainWindow()
+        if showsWelcome {
+            showOnboarding(fromStart: false)
+        } else {
+            showMainWindow()
+        }
         #if DEBUG
         MainWindowDebug.runIfAsked(mainWindowController)
         #endif
@@ -110,6 +118,22 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 
     func showMainWindow() {
         mainWindowController.show()
+    }
+
+    /// The welcome window. The study window opens when it closes, finished or not.
+    func showOnboarding(fromStart: Bool) {
+        onboardingWindowController.show(companionManager: companionManager, startAt: fromStart ? .welcome : nil) { [weak self] in
+            self?.showMainWindow()
+        }
+    }
+
+    /// Debug test runs (started with -ThambiDebug… arguments) keep the old start, straight to the window.
+    private static var isDebugRun: Bool {
+        #if DEBUG
+        return CommandLine.arguments.contains { $0.hasPrefix("-ThambiDebug") }
+        #else
+        return false
+        #endif
     }
 
     /// Clicking the Dock icon brings the study window back after it was closed.

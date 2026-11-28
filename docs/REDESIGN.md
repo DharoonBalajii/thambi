@@ -22,7 +22,7 @@ Branch `redesign`, cut from `study-next`. Visual and layout changes only. No cha
 - *Computer-control card.* The edge carries the state (amber waits for you, red asks you to check), with a warning icon on risky steps and quieter key hints. "Do it for me" is not shipped in the first release (`ThambiFeatures`), so the card is redesigned for when it comes back.
 - *Command palette.* One-line rows with the shortcut or kind at the trailing edge.
 - *Notes box.* A toolbar header with hover states and the shared corner radius. It keeps choosing white or black text from what is behind it.
-- *Onboarding and sheets.* The consent sheet, legal sheets, Add materials, the skill editor and the other sheets already used `WindowButton`, so they pick up the new system with no code of their own.
+- *Onboarding and sheets.* (The first run later moved to its own welcome window, with app-wide motion rules: see [ONBOARDING.md](ONBOARDING.md).) The consent sheet, legal sheets, Add materials, the skill editor and the other sheets already used `WindowButton`, so they pick up the new system with no code of their own.
 
 ## References
 

@@ -22,6 +22,8 @@ struct MainSidebar: View {
     @Binding var page: MainWindowPage
     let onSearch: () -> Void
     let onAdd: () -> Void
+    @Namespace private var pageSelection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -55,17 +57,18 @@ struct MainSidebar: View {
             .padding(.bottom, 14)
 
             VStack(spacing: 2) {
-                SidebarRow(title: "Today", systemImage: "sun.max", isSelected: page == .today) { page = .today }
-                SidebarRow(title: "Ask", systemImage: "text.bubble", isSelected: page == .ask) { page = .ask }
-                SidebarRow(title: "Library", systemImage: "books.vertical", count: library.materials.filter { $0.kind != .note }.count, isSelected: page == .library) { page = .library }
-                SidebarRow(title: "Notes", systemImage: "note.text", count: library.notes.count, isSelected: page == .notes) { page = .notes }
-                SidebarRow(title: "Practice", systemImage: "rectangle.on.rectangle.angled", count: practice.dueCards(subject: nil).count, isSelected: page == .practice) { page = .practice }
-                SidebarRow(title: "Plan", systemImage: "calendar", isSelected: page == .plan) { page = .plan }
-                SidebarRow(title: "Skills", systemImage: "slash.circle", isSelected: page == .skills) { page = .skills }
-                SidebarRow(title: "Friends", systemImage: "person.2", count: social.totalUnread, isSelected: page == .friends) { page = .friends }
-                SidebarRow(title: "Admin", systemImage: "chart.bar.xaxis", isSelected: page == .admin) { page = .admin }
+                SidebarRow(title: "Today", systemImage: "sun.max", selectionSpace: reduceMotion ? nil : pageSelection, isSelected: page == .today) { page = .today }
+                SidebarRow(title: "Ask", systemImage: "text.bubble", selectionSpace: reduceMotion ? nil : pageSelection, isSelected: page == .ask) { page = .ask }
+                SidebarRow(title: "Library", systemImage: "books.vertical", count: library.materials.filter { $0.kind != .note }.count, selectionSpace: reduceMotion ? nil : pageSelection, isSelected: page == .library) { page = .library }
+                SidebarRow(title: "Notes", systemImage: "note.text", count: library.notes.count, selectionSpace: reduceMotion ? nil : pageSelection, isSelected: page == .notes) { page = .notes }
+                SidebarRow(title: "Practice", systemImage: "rectangle.on.rectangle.angled", count: practice.dueCards(subject: nil).count, selectionSpace: reduceMotion ? nil : pageSelection, isSelected: page == .practice) { page = .practice }
+                SidebarRow(title: "Plan", systemImage: "calendar", selectionSpace: reduceMotion ? nil : pageSelection, isSelected: page == .plan) { page = .plan }
+                SidebarRow(title: "Skills", systemImage: "slash.circle", selectionSpace: reduceMotion ? nil : pageSelection, isSelected: page == .skills) { page = .skills }
+                SidebarRow(title: "Friends", systemImage: "person.2", count: social.totalUnread, selectionSpace: reduceMotion ? nil : pageSelection, isSelected: page == .friends) { page = .friends }
+                SidebarRow(title: "Admin", systemImage: "chart.bar.xaxis", selectionSpace: reduceMotion ? nil : pageSelection, isSelected: page == .admin) { page = .admin }
             }
             .padding(.horizontal, 8)
+            .animation(DS.Motion.choose(DS.Motion.settle, reduceMotion: reduceMotion), value: page)
 
             HStack {
                 Text("Subjects")
@@ -147,6 +150,8 @@ struct SidebarRow: View {
     let title: String
     let systemImage: String
     var count: Int? = nil
+    /// Page rows share one highlight that slides to the chosen row.
+    var selectionSpace: Namespace.ID? = nil
     let isSelected: Bool
     /// A subject row changes what Ask searches and what Library shows; a page row changes the page.
     var isScope = false
@@ -174,10 +179,19 @@ struct SidebarRow: View {
             }
             .padding(.horizontal, 8)
             .frame(height: DS.Layout.rowHeight)
-            .background(
-                RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
-                    .fill(isSelected ? DS.Colors.textPrimary.opacity(0.08) : (isHovered ? DS.Colors.textPrimary.opacity(0.04) : Color.clear))
-            )
+            .background {
+                let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.small, style: .continuous)
+                ZStack {
+                    if isHovered && !isSelected { shape.fill(DS.Colors.textPrimary.opacity(0.04)) }
+                    if isSelected {
+                        if let selectionSpace {
+                            shape.fill(DS.Colors.textPrimary.opacity(0.08)).matchedGeometryEffect(id: "page-selection", in: selectionSpace)
+                        } else {
+                            shape.fill(DS.Colors.textPrimary.opacity(0.08))
+                        }
+                    }
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

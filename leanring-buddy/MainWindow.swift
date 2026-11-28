@@ -137,27 +137,22 @@ struct MainWindowView: View {
     @State private var legalDocument: ThambiPrivacy.Document?
     @State private var showsPalette = false
     @State private var paletteSource: StudySource?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
             MainSidebar(library: library, chat: chat, practice: practice, social: social, progress: progress, focusTimer: focusTimer, page: $page, onSearch: openPalette, onAdd: chooseFilesToAdd)
                 .frame(width: DS.Layout.sidebarWidth)
             Rectangle().fill(DS.Colors.borderSubtle).frame(width: 1)
-            Group {
-                switch page {
-                case .today: TodayPage(library: library, chat: chat, practice: practice, planner: planner, insights: insights, progress: progress, social: social, page: $page, onAdd: chooseFilesToAdd)
-                case .ask: AskPage(library: library, chat: chat, onAdd: chooseFilesToAdd)
-                case .library: LibraryPage(library: library, chat: chat, onAdd: chooseFilesToAdd) { pendingAdd = $0 }
-                case .notes: NotesPage(library: library, chat: chat)
-                case .practice: PracticePage(practice: practice, library: library, chat: chat, progress: progress)
-                case .plan: PlanPage(planner: planner, library: library, chat: chat)
-                case .skills: SkillsPage(store: skills, library: library, chat: chat, page: $page)
-                case .friends: FriendsPage(social: social, library: library, practice: practice)
-                case .admin: AdminPage(library: library, chat: chat)
-                }
+            ZStack {
+                pageView
+                    .id(page)
+                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: DS.Motion.rise)), removal: .opacity))
             }
+            .animation(DS.Motion.choose(DS.Motion.page, reduceMotion: reduceMotion), value: page)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(DS.Colors.background)
+            .clipped()
         }
         .background(DS.Colors.background)
         .background(pageShortcuts)
@@ -199,6 +194,21 @@ struct MainWindowView: View {
                 },
                 onCancel: { pendingAdd = nil }
             )
+        }
+    }
+
+    @ViewBuilder
+    private var pageView: some View {
+        switch page {
+        case .today: TodayPage(library: library, chat: chat, practice: practice, planner: planner, insights: insights, progress: progress, social: social, page: $page, onAdd: chooseFilesToAdd)
+        case .ask: AskPage(library: library, chat: chat, onAdd: chooseFilesToAdd)
+        case .library: LibraryPage(library: library, chat: chat, onAdd: chooseFilesToAdd) { pendingAdd = $0 }
+        case .notes: NotesPage(library: library, chat: chat)
+        case .practice: PracticePage(practice: practice, library: library, chat: chat, progress: progress)
+        case .plan: PlanPage(planner: planner, library: library, chat: chat)
+        case .skills: SkillsPage(store: skills, library: library, chat: chat, page: $page)
+        case .friends: FriendsPage(social: social, library: library, practice: practice)
+        case .admin: AdminPage(library: library, chat: chat)
         }
     }
 
