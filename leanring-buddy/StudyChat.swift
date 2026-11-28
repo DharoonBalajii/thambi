@@ -189,9 +189,7 @@ final class StudyChatModel: ObservableObject {
                 update(answerID) {
                     $0.isStreaming = false
                     if !isCancelled {
-                        $0.errorText = (error as NSError).code == 401
-                            ? "No AI key is set up yet. Add your OpenRouter key from the menu bar panel."
-                            : "Couldn't reach the AI service. Check your internet and try again."
+                        $0.errorText = ThambiCloud.errorText(code: (error as NSError).code, detail: error.localizedDescription, isCloud: ThambiCloud.isEnabled)
                     }
                 }
             }

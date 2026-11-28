@@ -22,6 +22,8 @@ enum ThambiKeychain {
         case assemblyAI = "ASSEMBLYAI_API_KEY"
         /// The student's own Notion integration, when they connect one.
         case notion = "NOTION_API_KEY"
+        /// The student's personal Thambi Cloud access token (thb_...), when they use the server.
+        case thambiCloud = "THAMBI_CLOUD_TOKEN"
     }
 
     private static let serviceName = "com.dharoon.thambi.api-keys"

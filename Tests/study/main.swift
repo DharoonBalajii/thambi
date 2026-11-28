@@ -426,6 +426,7 @@ let haikuCost = StudyCost.rupees(input: 1_000, cached: 0, cacheWrite: 0, output:
 check(abs(haikuCost - 0.0329) < 0.0001, "haiku price \(haikuCost)")
 check(abs(StudyCost.rupees(input: 1_000, cached: 0, cacheWrite: 0, output: 500, model: "anthropic/claude-sonnet-5.5") / haikuCost - 20) < 0.01, "sonnet is twenty times haiku")
 check(abs(StudyCost.dollars(input: 120_000, cached: 0, cacheWrite: 0, output: 0) - 0.06) < 0.0001, "long haiku requests cost more")
+check(abs(StudyCost.dollars(input: 2_000, cached: 1_000, cacheWrite: 0, output: 200, model: "deepseek/deepseek-v4-flash-0731") - 0.000355) < 1e-9, "deepseek priced like the server")
 check(StudyCost.dollars(input: 0, cached: 0, cacheWrite: 1_000, output: 0, isHourCache: true) > StudyCost.dollars(input: 0, cached: 0, cacheWrite: 1_000, output: 0), "an hour's cache costs more")
 
 // MARK: Notes going elsewhere

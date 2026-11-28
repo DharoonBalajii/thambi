@@ -58,22 +58,55 @@ class ClaudeAPI {
         warmUpTLSConnectionIfNeeded()
     }
 
-    private func makeAPIRequest() -> URLRequest {
-        var request = URLRequest(url: apiURL)
+    /// Where an answer goes and with which credential: the student's own OpenRouter key, or
+    /// Thambi Cloud with their access token. Decided per request, so a settings change applies
+    /// to the next question.
+    private struct Route {
+        let url: URL
+        let bearer: String
+        let isCloud: Bool
+    }
+
+    private func currentRoute() throws -> Route {
+        #if DEBUG
+        // Test hook: -ThambiDebugCloudServer <address> with THAMBI_DEBUG_CLOUD_TOKEN in the
+        // environment sends this run's answers to a Thambi server without touching the real
+        // settings or Keychain.
+        if let server = UserDefaults.standard.string(forKey: "ThambiDebugCloudServer"),
+           let token = ProcessInfo.processInfo.environment["THAMBI_DEBUG_CLOUD_TOKEN"],
+           let url = ThambiCloud.messagesURL(server: server) {
+            return Route(url: url, bearer: token, isCloud: true)
+        }
+        #endif
+        if ThambiCloud.isEnabled {
+            guard let url = ThambiCloud.messagesURL(server: ThambiCloud.serverAddress) else {
+                throw NSError(domain: "ClaudeAPI", code: 401, userInfo: [NSLocalizedDescriptionKey: "Thambi Cloud has no valid server address"])
+            }
+            guard let token = ThambiKeychain.read(.thambiCloud) else {
+                throw NSError(domain: "ClaudeAPI", code: 401, userInfo: [NSLocalizedDescriptionKey: "No Thambi Cloud access token in the Keychain"])
+            }
+            return Route(url: url, bearer: token, isCloud: true)
+        }
+        guard let openRouterKey = ThambiKeychain.read(.openRouter) else {
+            throw NSError(domain: "ClaudeAPI", code: 401, userInfo: [NSLocalizedDescriptionKey: "No OpenRouter key in the Keychain"])
+        }
+        return Route(url: apiURL, bearer: openRouterKey, isCloud: false)
+    }
+
+    private func makeAPIRequest(route: Route) -> URLRequest {
+        var request = URLRequest(url: route.url)
         request.httpMethod = "POST"
         request.timeoutInterval = 120
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // LOCAL: called directly (no local proxy); the key comes from the macOS Keychain.
-        if let openRouterKey = ThambiKeychain.read(.openRouter) {
-            request.setValue("Bearer \(openRouterKey)", forHTTPHeaderField: "Authorization")
-        }
-        request.setValue("Thambi", forHTTPHeaderField: "X-Title")
+        // The key or token comes from the macOS Keychain and is never logged.
+        request.setValue("Bearer \(route.bearer)", forHTTPHeaderField: "Authorization")
+        if !route.isCloud { request.setValue("Thambi", forHTTPHeaderField: "X-Title") }
         return request
     }
 
     // MARK: - Request rules (LOCAL: these used to live in the local proxy)
 
-    static let allowedModels: Set<String> = ["anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5"]
+    static let allowedModels: Set<String> = ["anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5", ThambiCloud.deepSeekModelID]
     static let defaultModel = "anthropic/claude-haiku-5.5"
     /// Long spoken answers fit comfortably; one bad request can't run up cost.
     static let maximumOutputTokens = 1500
@@ -125,9 +158,9 @@ class ClaudeAPI {
             "system": systemBlocks,
             "messages": messages
         ]
-        // Haiku's hidden reasoning only adds cost and delay to short spoken answers.
-        // (Sonnet 5.5 rejects this setting, so it is Haiku-only.)
-        if model == defaultModel {
+        // Haiku's hidden reasoning only adds cost and delay to short spoken answers; DeepSeek
+        // honours the same switch (measured: no extra tokens). Sonnet 5.5 rejects it.
+        if model == defaultModel || model == ThambiCloud.deepSeekModelID {
             body["thinking"] = ["type": "disabled"]
         }
         return body
@@ -160,7 +193,8 @@ class ClaudeAPI {
         }
         Self.tlsWarmupLock.unlock()
 
-        guard shouldStartTLSWarmup else { return }
+        // With Thambi Cloud on, OpenRouter is not contacted at all, not even to warm up.
+        guard shouldStartTLSWarmup, !ThambiCloud.isEnabled else { return }
 
         guard var warmupURLComponents = URLComponents(url: apiURL, resolvingAgainstBaseURL: false) else {
             return
@@ -235,10 +269,13 @@ class ClaudeAPI {
         onTextChunk: @MainActor @Sendable (String) -> Void
     ) async throws -> (text: String, duration: TimeInterval, usage: TokenUsage) {
         let startTime = Date()
-        // Read once: another request may change it while this one is running.
-        let modelAsked = model
+        // Fails early with a clear error when the chosen route has no key, token or address.
+        let route = try currentRoute()
+        // Read once: another request may change it while this one is running. The server offers
+        // its own pair of models, so your-key choices are mapped onto them.
+        let modelAsked = route.isCloud ? ThambiCloud.serverModel(for: model) : model
 
-        var request = makeAPIRequest()
+        var request = makeAPIRequest(route: route)
 
         // Build messages array
         var messages: [[String: Any]] = []
@@ -269,11 +306,6 @@ class ClaudeAPI {
             "text": userPrompt
         ])
         messages.append(["role": "user", "content": contentBlocks])
-
-        guard ThambiKeychain.read(.openRouter) != nil else {
-            throw NSError(domain: "ClaudeAPI", code: 401,
-                          userInfo: [NSLocalizedDescriptionKey: "No OpenRouter key in the Keychain"])
-        }
 
         let body = Self.makeRequestBody(
             model: modelAsked, systemPrompt: systemPrompt, subjectMemoryText: subjectMemoryText, documentText: documentText, cachesDocumentText: cachesDocumentText, extraInstructions: extraInstructions,
@@ -312,7 +344,10 @@ class ClaudeAPI {
         // Parse SSE stream — each event is "data: {json}\n\n"
         var accumulatedResponseText = ""
         var tokenUsage = TokenUsage()
-        tokenUsage.model = modelAsked
+        // Thambi Cloud answers screenshot questions with Haiku even when DeepSeek was asked, and
+        // says so in a header; the cost is worked out for the model that really answered.
+        let answeredModel = route.isCloud ? httpResponse.value(forHTTPHeaderField: ThambiCloud.answeredModelHeader) : nil
+        tokenUsage.model = answeredModel.flatMap { Self.allowedModels.contains($0) ? $0 : nil } ?? modelAsked
         tokenUsage.isHourCache = subjectMemoryText?.isEmpty == false
 
         for try await line in byteStream.lines {

@@ -110,7 +110,7 @@ The Windows version is a separate .NET solution in `windows/` that ports these r
 ### Security and privacy rules (keep these)
 
 - API keys live only in the macOS Keychain (`ThambiKeychain`, this-device-only, not synced). Never print, log, or write them to disk. `~/clicky/thambi-keys.env`, if present, is imported and then deleted.
-- No analytics, no auto-updater, no login item, no local AI proxy. Only OpenRouter, AssemblyAI and the local voice server are contacted.
+- No analytics, no auto-updater, no login item, no local AI proxy. Only OpenRouter, AssemblyAI and the local voice server are contacted, plus the Thambi Cloud server when the student turns it on (`ThambiCloud.swift`: off by default, https only except 127.0.0.1/localhost, token in the Keychain as `THAMBI_CLOUD_TOKEN`; while on, OpenRouter is not contacted, not even the TLS warm-up). The server is `~/VPS/thambi-proxy`; it offers Haiku 5.5 and DeepSeek V4 Flash 0731, and DeepSeek takes Sonnet's slot (`serverModel(for:)`).
 - Network sessions that carry tokens or audio are ephemeral with no URL cache.
 - The voice server binds 127.0.0.1 only, requires header `x-thambi-client: 1`, runs offline (`HF_HUB_OFFLINE=1`), logs lengths not text, and exits when Thambi's process is gone (`--parent-pid`). `VoiceServerLauncher` starts/stops it.
 - `ClaudeAPI.makeRequestBody` enforces the model allowlist, the 1500-token output cap, Haiku `thinking: disabled` (Sonnet rejects it), and prompt caching on the system prompt.

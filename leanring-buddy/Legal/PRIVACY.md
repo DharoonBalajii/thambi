@@ -1,12 +1,12 @@
 # Thambi Privacy Policy
 
-Version 2, 28 November 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
+Version 3, 28 November 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
 
 ## The short version
 
-- Thambi has no accounts, no analytics, no advertising and no server of its own. The people who make Thambi receive nothing from your Mac.
+- Thambi has no accounts, no analytics and no advertising. Unless you turn on Thambi Cloud, it has no server of its own and the people who make Thambi receive nothing from your Mac.
 - Your study materials, notes, flashcards, messages and settings are stored only on your Mac.
-- To answer a question, Thambi sends that question and the few passages it needs to the AI service, using your own key. To understand your voice, it sends the audio of your question to the speech service, unless you choose on-device speech.
+- To answer a question, Thambi sends that question and the few passages it needs to the AI service, using your own key, or through Thambi Cloud if you turn it on. To understand your voice, it sends the audio of your question to the speech service, unless you choose on-device speech.
 - Friends is off until you turn it on. It works directly between Macs on the same network.
 
 ## Who is responsible
@@ -67,9 +67,11 @@ A status never includes your screen, your materials, your questions or Thambi's 
 
 **5. Notion, only if you connect it.** When you send a note to Notion, that note goes to `api.notion.com` with the key you added, into the one page you shared with Thambi. Nothing is sent to Notion otherwise.
 
-**6. Photos from your iPhone.** "From iPhone" uses macOS's own Continuity Camera between your own devices. The picture comes straight to your Mac; Thambi sends it nowhere unless you then ask Thambi to read it with AI.
+**6. Thambi Cloud, only if you turn it on.** It is off by default. If you choose "Thambi Cloud" under Answers from in the menu bar panel and enter a server address and the access token you were given, the requests described in part 1 go to that server instead of `openrouter.ai`, over an encrypted connection (plain http is allowed only to your own Mac, for testing). The server checks your token and daily allowance, passes the request to OpenRouter with the operator's key, asking for providers that do not keep or train on prompts, and streams the answer back. For each answer it stores your tester name, the time, the model, token counts, cost and whether it worked; it does not store your questions, screenshots, passages or answers. On Thambi Cloud, text-only questions may be answered by DeepSeek V4 Flash, and anything with a picture or PDF by Anthropic's Claude Haiku. While it is on, OpenRouter is not contacted directly. Turn it off, or choose "Forget token", to go back to your own key; the token is kept in the macOS Keychain.
 
-Nothing else is sent. Thambi does not contact its makers, check for updates, or report usage or crashes.
+**7. Photos from your iPhone.** "From iPhone" uses macOS's own Continuity Camera between your own devices. The picture comes straight to your Mac; Thambi sends it nowhere unless you then ask Thambi to read it with AI.
+
+Nothing else is sent. Apart from Thambi Cloud, which you turn on yourself, Thambi does not contact its makers, check for updates, or report usage or crashes.
 
 ## Thambi for Windows
 

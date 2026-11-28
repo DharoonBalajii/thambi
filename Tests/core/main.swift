@@ -154,5 +154,28 @@ check(ComputerControl.needsWebApproval(mode: .never, host: nil, approvedHosts: [
 check(ComputerControl.isBrowser("com.apple.Safari") && !ComputerControl.isBrowser("com.apple.TextEdit") && !ComputerControl.isBrowser(nil), "browsers")
 check(ComputerControl.userPrompt(task: "t", history: [], frontAppName: "Safari", stepNumber: 1, page: "a.com", maximumSteps: 30).contains("Safari on a.com") , "page in the prompt")
 
+// MARK: Thambi Cloud
+check(ThambiCloud.messagesURL(server: "api.example.com")?.absoluteString == "https://api.example.com/v1/messages", "bare host gets https and the endpoint")
+check(ThambiCloud.messagesURL(server: " https://api.example.com/ ")?.absoluteString == "https://api.example.com/v1/messages", "trailing slash and spaces")
+check(ThambiCloud.messagesURL(server: "https://api.example.com/v1/messages")?.absoluteString == "https://api.example.com/v1/messages", "pasted endpoint not doubled")
+check(ThambiCloud.messagesURL(server: "http://127.0.0.1:8790")?.absoluteString == "http://127.0.0.1:8790/v1/messages", "plain http to this Mac allowed (tunnel)")
+check(ThambiCloud.messagesURL(server: "http://localhost:8790") != nil, "localhost tunnel")
+check(ThambiCloud.messagesURL(server: "http://api.example.com") == nil, "plain http over a network refused")
+check(ThambiCloud.messagesURL(server: "http://127.0.0.1.evil.com") == nil, "look-alike of this Mac refused")
+check(ThambiCloud.messagesURL(server: "https://user:pw@api.example.com") == nil, "credentials in the address refused")
+check(ThambiCloud.messagesURL(server: "https://api.example.com/?x=1") == nil, "query refused")
+check(ThambiCloud.messagesURL(server: "ftp://api.example.com") == nil && ThambiCloud.messagesURL(server: "") == nil, "other schemes and empty refused")
+check(ThambiCloud.addressProblem("http://api.example.com")?.contains("https") == true && ThambiCloud.addressProblem("api.example.com") == nil, "address problem words")
+check(ThambiCloud.isPlausibleToken("thb_" + String(repeating: "aB3-_", count: 8) + "xyz"), "token shape accepted")
+check(!ThambiCloud.isPlausibleToken("sk-or-v1-abcdefabcdefabcdefabcdefabcdef"), "an OpenRouter key is not a cloud token")
+check(!ThambiCloud.isPlausibleToken("thb_short") && !ThambiCloud.isPlausibleToken("thb_" + String(repeating: "a", count: 30) + " x"), "short or spaced tokens refused")
+check(ThambiCloud.serverModel(for: "anthropic/claude-sonnet-5.5") == ThambiCloud.deepSeekModelID, "Sonnet's place goes to DeepSeek")
+check(ThambiCloud.serverModel(for: "anthropic/claude-haiku-5.5") == ThambiCloud.haikuModelID && ThambiCloud.serverModel(for: "anything") == ThambiCloud.haikuModelID, "everything else is Haiku")
+let limitDetail = #"API Error (429): {"type":"error","error":{"type":"rate_limit_error","message":"Daily limit of 100 questions reached. It resets at midnight IST."}}"#
+check(ThambiCloud.errorText(code: 429, detail: limitDetail, isCloud: true).hasPrefix("Daily limit of 100"), "server limit message shown")
+check(ThambiCloud.errorText(code: 401, detail: "", isCloud: true).contains("access token"), "cloud 401 talks about the token")
+check(ThambiCloud.errorText(code: 401, detail: "", isCloud: false).contains("OpenRouter key"), "own-key 401 unchanged")
+check(ThambiCloud.errorText(code: 429, detail: "API Error (429): not json", isCloud: true).contains("limiting"), "429 without a message")
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

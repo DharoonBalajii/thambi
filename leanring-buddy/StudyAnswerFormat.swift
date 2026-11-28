@@ -98,10 +98,14 @@ nonisolated enum StudyCost {
     static let haikuLong = Prices(input: 0.50, cached: 0.05, cacheWrite: 0.625, cacheWriteHour: 1.00, output: 2.50)
     static let haikuLongFrom = 100_000
     static let sonnet = Prices(input: 2, cached: 0.10, cacheWrite: 2.5, cacheWriteHour: 4, output: 10)
+    /// DeepSeek V4 Flash 0731 (Thambi Cloud), read 2026-11-28. Hosts charge $0.045-0.13 input and
+    /// $0.14-0.30 output; the top of each range is used, the same as the server's allowance.
+    static let deepSeekFlash = Prices(input: 0.13, cached: 0.035, cacheWrite: 0.13, cacheWriteHour: 0.13, output: 0.30)
     static let rupeesPerDollar = 94.0
 
     static func prices(model: String?, promptTokens: Int) -> Prices {
         if model?.contains("sonnet") == true { return sonnet }
+        if model?.hasPrefix("deepseek/") == true { return deepSeekFlash }
         return promptTokens >= haikuLongFrom ? haikuLong : haiku
     }
 

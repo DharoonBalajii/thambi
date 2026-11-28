@@ -44,9 +44,7 @@ enum StudyAI {
 
     static func friendlyError(_ error: Error) -> String {
         if let local = error as? LocalAnswers.LocalError { return local.localizedDescription }
-        return (error as NSError).code == 401
-            ? "No AI key is set up yet. Add your OpenRouter key from the menu bar panel."
-            : "Couldn't reach the AI service. Check your internet and try again."
+        return ThambiCloud.errorText(code: (error as NSError).code, detail: error.localizedDescription, isCloud: ThambiCloud.isEnabled)
     }
 }
 

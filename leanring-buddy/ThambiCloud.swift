@@ -1,0 +1,120 @@
+//
+//  ThambiCloud.swift
+//  leanring-buddy
+//
+//  Thambi Cloud: instead of the student's own OpenRouter key, answers go through the Thambi
+//  server (thambi-proxy), which holds the key, checks a personal access token and a daily
+//  allowance, and keeps only token counts. Off by default; nothing is sent to the server until the
+//  student turns it on and enters an address and token.
+//
+//  The server offers Haiku 5.5 and DeepSeek V4 Flash 0731. DeepSeek takes the place the stronger
+//  model has with your own key, and reads text only: the server answers anything with a
+//  screenshot or PDF with Haiku and names the model that answered in `x-thambi-model`.
+//
+//  Pure Foundation, no UI, so it can be unit-tested on its own.
+//
+
+import Foundation
+
+nonisolated enum ThambiCloud {
+    static let haikuModelID = "anthropic/claude-haiku-5.5"
+    static let deepSeekModelID = "deepseek/deepseek-v4-flash-0731"
+    /// The response header the server uses to say which model answered.
+    static let answeredModelHeader = "x-thambi-model"
+
+    // MARK: - Settings (UserDefaults; the token itself lives in the Keychain)
+
+    private static let enabledKey = "thambiCloudEnabled"
+    private static let serverKey = "thambiCloudServer"
+    static let changedNotification = Notification.Name("ThambiCloudChanged")
+
+    static var isEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: enabledKey) }
+        set {
+            UserDefaults.standard.set(newValue, forKey: enabledKey)
+            NotificationCenter.default.post(name: changedNotification, object: nil)
+        }
+    }
+
+    static var serverAddress: String {
+        get { UserDefaults.standard.string(forKey: serverKey) ?? "" }
+        set {
+            UserDefaults.standard.set(newValue, forKey: serverKey)
+            NotificationCenter.default.post(name: changedNotification, object: nil)
+        }
+    }
+
+    // MARK: - Rules
+
+    /// The messages endpoint for a server address, or nil if the address is not acceptable.
+    /// Only https is allowed, except plain http to this Mac itself (an SSH tunnel while testing),
+    /// so a token is never sent unencrypted over a network.
+    static func messagesURL(server: String) -> URL? {
+        var text = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= 200 else { return nil }
+        if !text.contains("://") { text = "https://" + text }
+        while text.hasSuffix("/") { text.removeLast() }
+        guard var components = URLComponents(string: text),
+              let scheme = components.scheme?.lowercased(),
+              let host = components.host?.lowercased(), !host.isEmpty,
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil else { return nil }
+        let isThisMac = host == "localhost" || host == "127.0.0.1" || host == "::1"
+        guard scheme == "https" || (scheme == "http" && isThisMac) else { return nil }
+        // Accept the bare server, or the full endpoint pasted by mistake.
+        var path = components.path
+        if path.hasSuffix("/v1/messages") { path.removeLast("/v1/messages".count) }
+        components.path = path + "/v1/messages"
+        return components.url
+    }
+
+    /// Why an address is refused, in words for the settings row; nil when it is fine.
+    static func addressProblem(_ server: String) -> String? {
+        let text = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return "Enter the server's address." }
+        if messagesURL(server: text) != nil { return nil }
+        if text.lowercased().hasPrefix("http://") { return "Use https. Plain http is allowed only for this Mac (localhost)." }
+        return "That isn't a server address."
+    }
+
+    /// Access tokens made by `thambi-admin add` look like "thb_" and 43 URL-safe characters.
+    static func isPlausibleToken(_ token: String) -> Bool {
+        guard token.hasPrefix("thb_"), (30...100).contains(token.count) else { return false }
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+        return token.dropFirst(4).unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
+    /// The model to ask the server for. Your-key models map onto what the server offers:
+    /// the stronger model's place goes to DeepSeek, everything else to Haiku.
+    static func serverModel(for requestedModel: String) -> String {
+        if requestedModel == deepSeekModelID || requestedModel.contains("sonnet") { return deepSeekModelID }
+        return haikuModelID
+    }
+
+    /// What to tell the student when an answer failed. `detail` is the error's description,
+    /// "API Error (429): {json}"; the server's own limit messages are fixed sentences, so they are
+    /// shown as they are (capped). Nothing here comes from the AI's answer.
+    static func errorText(code: Int, detail: String, isCloud: Bool) -> String {
+        if isCloud {
+            if code == 401 { return "Thambi Cloud didn't accept your access token, or none is set. Check it in the menu bar panel." }
+            if code == 429 || code == 503 || code == 413, let message = serverMessage(in: detail) { return message }
+            if code == 429 { return "Thambi Cloud is limiting questions right now. Try again in a minute." }
+        } else if code == 401 {
+            return "No AI key is set up yet. Add your OpenRouter key from the menu bar panel."
+        }
+        return "Couldn't reach the AI service. Check your internet and try again."
+    }
+
+    static func serverMessage(in detail: String) -> String? {
+        guard let start = detail.firstIndex(of: "{"),
+              let data = String(detail[start...]).data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let error = json["error"] as? [String: Any],
+              let message = error["message"] as? String,
+              !message.isEmpty else { return nil }
+        return String(message.prefix(160))
+    }
+
+    /// A short name for the model picker.
+    static func strongModelName(isCloud: Bool) -> String { isCloud ? "DeepSeek" : "Sonnet" }
+}
