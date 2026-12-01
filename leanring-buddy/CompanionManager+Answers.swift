@@ -154,6 +154,11 @@ extension CompanionManager {
                     let dimensionInfo = " (image dimensions: \(capture.screenshotWidthInPixels)x\(capture.screenshotHeightInPixels) pixels)"
                     return (data: capture.imageData, label: capture.label + dimensionInfo)
                 }
+                // Today's pictures (Thambi Cloud): send as many screens as are left, the one with the
+                // pointer first. With none left the question goes on its own and the answer says so.
+                let picturesAllowed = ThambiCloud.picturesToSend(available: labeledImages.count, uploadsLeft: ThambiCloud.allowanceToday()?.uploadsLeft)
+                var imagesToSend = Array(labeledImages.prefix(picturesAllowed))
+                var wentWithoutScreen = imagesToSend.isEmpty && !labeledImages.isEmpty
 
                 // Pass conversation history so Claude remembers prior exchanges
                 let historyForAPI = conversationHistory.map { entry in
@@ -197,18 +202,31 @@ extension CompanionManager {
                 if userAskedForDrawing { extraInstructions.append(ThambiDrawing.promptSection) }
                 if SpeechTimedTags.userAskedToMark(transcript) && !userAskedForDrawing { extraInstructions.append(SpeechTimedTags.markRequestSection) }
 
-                let (modelResponseText, _) = try await claudeAPI.analyzeImageStreaming(
-                    images: labeledImages,
-                    systemPrompt: systemPrompt,
-                    subjectMemoryText: subjectMemoryText,
-                    documentText: referenceSections.isEmpty ? nil : referenceSections.joined(separator: "\n\n"),
-                    extraInstructions: extraInstructions.isEmpty ? nil : extraInstructions.joined(separator: "\n\n"),
-                    conversationHistory: historyForAPI,
-                    userPrompt: transcript,
-                    onTextChunk: { _ in
-                        // No streaming text display — spinner stays until TTS plays
-                    }
-                )
+                func askModel(images: [(data: Data, label: String)], withoutScreen: Bool) async throws -> String {
+                    try await claudeAPI.analyzeImageStreaming(
+                        images: images,
+                        systemPrompt: systemPrompt,
+                        subjectMemoryText: subjectMemoryText,
+                        documentText: referenceSections.isEmpty ? nil : referenceSections.joined(separator: "\n\n"),
+                        extraInstructions: extraInstructions.isEmpty ? nil : extraInstructions.joined(separator: "\n\n"),
+                        conversationHistory: historyForAPI,
+                        userPrompt: transcript + (withoutScreen ? ThambiCloud.withoutScreenPromptNote : ""),
+                        onTextChunk: { _ in
+                            // No streaming text display — spinner stays until TTS plays
+                        }
+                    ).text
+                }
+                let modelResponseText: String
+                do {
+                    modelResponseText = try await askModel(images: imagesToSend, withoutScreen: wentWithoutScreen)
+                } catch let error where ThambiCloud.isUploadAllowanceError(error) && !imagesToSend.isEmpty {
+                    // The server refused only the pictures: ask again with the words alone.
+                    print("🖼️ Today's pictures are used up: asking again without the screen")
+                    imagesToSend = []
+                    wentWithoutScreen = true
+                    guard !Task.isCancelled else { return }
+                    modelResponseText = try await askModel(images: [], withoutScreen: true)
+                }
 
                 guard !Task.isCancelled else { return }
 
@@ -314,7 +332,8 @@ extension CompanionManager {
                 // lands as you hear "...and the graph is here", not 2 seconds before you hear anything).
                 let busynessMaps = await busynessMapsTask.value
                 var builtSegments: [SpokenSegment] = parseResult.speechSegments.flatMap { speechSegment -> [SpokenSegment] in
-                    let resolvedTarget = speechSegment.target.flatMap {
+                    // Without the screen the model was told not to point; any target it gave anyway is a guess.
+                    let resolvedTarget = wentWithoutScreen ? nil : speechSegment.target.flatMap {
                         Self.resolvePointTarget($0, screenCaptures: screenCaptures, busynessMaps: busynessMaps)
                     }
                     // Cut the piece again wherever a [STEP] or [MARK] tag stood, so each takes effect
@@ -351,7 +370,9 @@ extension CompanionManager {
                         })
                     }
                 }
-                let speechSegmentsToSpeak = builtSegments
+                // Said first when the answer went without the screen, so the student knows why.
+                let speechSegmentsToSpeak = (wentWithoutScreen && !builtSegments.isEmpty
+                    ? [SpokenSegment(text: ThambiCloud.withoutScreenSpokenNote, onSegmentStartedSpeaking: nil)] : []) + builtSegments
                 // Whatever the voice has not shown by the time it ends is shown then.
                 let finishTimedEvents: @MainActor () -> Void = { [weak self] in
                     self?.drawingPanelController.revealAll()
@@ -420,7 +441,7 @@ extension CompanionManager {
             } catch {
                 print("⚠️ Companion response error: \(error)")
                 if !Task.isCancelled {
-                    speakErrorFallback()
+                    speakErrorFallback(for: error)
                     isAnswerInProgress = false
                 }
             }
@@ -519,8 +540,10 @@ extension CompanionManager {
 
     /// Speaks a short, neutral apology with the built-in macOS voice when getting or speaking an
     /// answer fails for a real reason (the actual error is printed to the log).
-    func speakErrorFallback() {
-        let utterance = "Sorry, I couldn't get an answer just now. Please try again."
+    /// Says why there is no answer: a Thambi Cloud limit in its own words (for example today's
+    /// questions are used up), otherwise a short apology.
+    func speakErrorFallback(for error: Error? = nil) {
+        let utterance = error.map(ThambiCloud.spokenErrorText(for:)) ?? "Sorry, I couldn't get an answer just now. Please try again."
         errorSpeechSynthesizer.startSpeaking(utterance)
         voiceState = .responding
     }

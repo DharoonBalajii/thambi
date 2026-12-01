@@ -177,6 +177,33 @@ check(ThambiCloud.errorText(code: 401, detail: "", isCloud: true).contains("acce
 check(ThambiCloud.errorText(code: 401, detail: "", isCloud: false).contains("OpenRouter key"), "own-key 401 unchanged")
 check(ThambiCloud.errorText(code: 429, detail: "API Error (429): not json", isCloud: true).contains("limiting"), "429 without a message")
 
+// Today's allowance: questions and pictures left, kept for the server's day (India time).
+check(ThambiCloud.headerCount("12") == 12 && ThambiCloud.headerCount(" 0 ") == 0, "header counts read")
+check(ThambiCloud.headerCount(nil) == nil && ThambiCloud.headerCount("-1") == nil && ThambiCloud.headerCount("lots") == nil && ThambiCloud.headerCount("9999999") == nil, "odd header counts ignored")
+let allowanceDefaults = UserDefaults(suiteName: "thambi-tests-allowance")!
+allowanceDefaults.removePersistentDomain(forName: "thambi-tests-allowance")
+let morningIST = Date(timeIntervalSince1970: 1_796_000_000)  // a moment on one IST day
+check(ThambiCloud.allowanceToday(now: morningIST, defaults: allowanceDefaults) == nil, "nothing known before the first answer")
+ThambiCloud.recordAllowance(questionsLeft: 49, uploadsLeft: 23, now: morningIST, defaults: allowanceDefaults)
+check(ThambiCloud.allowanceToday(now: morningIST, defaults: allowanceDefaults) == .init(questionsLeft: 49, uploadsLeft: 23), "allowance kept")
+ThambiCloud.recordAllowance(questionsLeft: nil, uploadsLeft: 0, now: morningIST, defaults: allowanceDefaults)
+check(ThambiCloud.allowanceToday(now: morningIST, defaults: allowanceDefaults) == .init(questionsLeft: 49, uploadsLeft: 0), "a missing number keeps the last one")
+check(ThambiCloud.allowanceToday(now: morningIST.addingTimeInterval(86_400), defaults: allowanceDefaults) == nil, "a new day starts fresh")
+let isoDate = ISO8601DateFormatter()
+check(ThambiCloud.serverDay(isoDate.date(from: "2026-12-01T18:29:59Z")!) == "2026-12-01" && ThambiCloud.serverDay(isoDate.date(from: "2026-12-01T18:30:01Z")!) == "2026-12-02", "the day turns at midnight India time")
+allowanceDefaults.removePersistentDomain(forName: "thambi-tests-allowance")
+check(ThambiCloud.allowanceText(.init(questionsLeft: 12, uploadsLeft: 1)) == "12 questions and 1 picture left today", "allowance line")
+check(ThambiCloud.allowanceText(.init(questionsLeft: 1, uploadsLeft: nil)) == "1 question left today" && ThambiCloud.allowanceText(.init()) == nil, "allowance line, partial")
+check(ThambiCloud.picturesToSend(available: 2, uploadsLeft: nil) == 2 && ThambiCloud.picturesToSend(available: 2, uploadsLeft: 25) == 2, "all screens while pictures are left")
+check(ThambiCloud.picturesToSend(available: 2, uploadsLeft: 1) == 1 && ThambiCloud.picturesToSend(available: 2, uploadsLeft: 0) == 0, "only what is left, then none")
+let uploadRefusal = NSError(domain: "ClaudeAPI", code: 429, userInfo: [NSLocalizedDescriptionKey: #"API Error (429): {"type":"error","error":{"type":"upload_allowance_error","message":"Daily limit of 25 screenshots and pages reached. Typed questions still work. It resets at midnight IST."}}"#])
+let questionRefusal = NSError(domain: "ClaudeAPI", code: 429, userInfo: [NSLocalizedDescriptionKey: limitDetail])
+check(ThambiCloud.isUploadAllowanceError(uploadRefusal) && !ThambiCloud.isUploadAllowanceError(questionRefusal), "picture refusals told apart from question limits")
+check(ThambiCloud.spokenErrorText(for: questionRefusal) == "Daily limit of 100 questions reached. It resets at midnight, India time.", "limits are said in their own words")
+check(ThambiCloud.spokenErrorText(for: NSError(domain: "ClaudeAPI", code: 401)).contains("access token"), "a refused token is said plainly")
+check(ThambiCloud.spokenErrorText(for: URLError(.notConnectedToInternet)).hasPrefix("Sorry"), "other failures keep the apology")
+check(!ThambiCloud.withoutScreenSpokenNote.contains("—") && !ThambiCloud.withoutScreenPromptNote.contains("—"), "no em dashes in what is said")
+
 // Shipped builds: Thambi Cloud is the only route, "Do it for me" is not shipped.
 check(ThambiCloud.isEnabled, "Thambi Cloud always on")
 check(ThambiCloud.serverAddress == ThambiCloud.builtInServer || !ThambiCloud.serverAddress.isEmpty, "server falls back to the built-in one")

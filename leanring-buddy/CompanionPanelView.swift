@@ -37,6 +37,7 @@ struct CompanionPanelView: View {
     @State private var cloudTokenText = ""
     @State private var hasCloudToken = ThambiKeychain.read(.thambiCloud) != nil
     @State private var cloudProblem: String?
+    @State private var cloudAllowance = ThambiCloud.allowanceToday()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isReadyForEverydayUse: Bool {
@@ -126,6 +127,9 @@ struct CompanionPanelView: View {
         .onReceive(NotificationCenter.default.publisher(for: ThambiCloud.changedNotification)) { _ in
             hasCloudToken = ThambiKeychain.read(.thambiCloud) != nil
             cloudServerText = ThambiCloud.serverAddress
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ThambiCloud.allowanceChangedNotification)) { _ in
+            cloudAllowance = ThambiCloud.allowanceToday()
         }
     }
 
@@ -474,6 +478,16 @@ struct CompanionPanelView: View {
             Text(isCloudReady ? "Connected" : "Not set up")
                 .font(DS.font(12, .medium))
                 .foregroundColor(isCloudReady ? DS.Colors.textSecondary : DS.Colors.destructiveText)
+        }
+        // What is left of today's questions and pictures, as the last answer reported it.
+        if isCloudReady, let allowanceText = cloudAllowance.flatMap(ThambiCloud.allowanceText) {
+            Text(allowanceText)
+                .font(DS.font(11))
+                .monospacedDigit()
+                .foregroundColor(cloudAllowance?.questionsLeft == 0 || cloudAllowance?.uploadsLeft == 0 ? DS.Colors.accentText : DS.Colors.textTertiary)
+                .contentTransition(.numericText())
+                .animation(reduceMotion ? DS.Motion.fade : DS.Motion.settle, value: cloudAllowance)
+                .accessibilityLabel(allowanceText)
         }
         if isCloudSetupOpen || !isCloudReady {
             cloudSetupFields

@@ -119,4 +119,95 @@ nonisolated enum ThambiCloud {
 
     /// A short name for the model picker.
     static func strongModelName(isCloud: Bool) -> String { isCloud ? "DeepSeek" : "Sonnet" }
+
+    // MARK: - Today's allowance
+    //
+    // Each student may ask a set number of questions a day and send a set number of pictures
+    // (screenshots and PDF pages). Every answer's headers say what is left; the app keeps the last
+    // numbers for the server's day, which ends at midnight in India.
+
+    static let questionsLeftHeader = "x-thambi-questions-left"
+    static let uploadsLeftHeader = "x-thambi-uploads-left"
+    static let allowanceChangedNotification = Notification.Name("ThambiCloudAllowanceChanged")
+    private static let allowanceKey = "thambiCloudAllowance"
+
+    struct Allowance: Equatable {
+        var questionsLeft: Int?
+        var uploadsLeft: Int?
+    }
+
+    /// The server's day, "2026-12-02", in India time.
+    static func serverDay(_ date: Date = Date()) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Kolkata") ?? TimeZone(secondsFromGMT: 19_800)!
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// A count from a header: a whole number from 0 to 100,000, anything else is ignored.
+    static func headerCount(_ text: String?) -> Int? {
+        guard let text, let value = Int(text.trimmingCharacters(in: .whitespaces)), (0...100_000).contains(value) else { return nil }
+        return value
+    }
+
+    /// What the server last said is left today; nil before the first answer of the day.
+    static func allowanceToday(now: Date = Date(), defaults: UserDefaults = .standard) -> Allowance? {
+        guard let saved = defaults.dictionary(forKey: allowanceKey), saved["day"] as? String == serverDay(now) else { return nil }
+        let allowance = Allowance(questionsLeft: saved["questions"] as? Int, uploadsLeft: saved["uploads"] as? Int)
+        return allowance.questionsLeft == nil && allowance.uploadsLeft == nil ? nil : allowance
+    }
+
+    /// Keeps what an answer's headers said is left. A number missing from these headers keeps the
+    /// last one heard today.
+    static func recordAllowance(questionsLeft: Int?, uploadsLeft: Int?, now: Date = Date(), defaults: UserDefaults = .standard) {
+        guard questionsLeft != nil || uploadsLeft != nil else { return }
+        let previous = allowanceToday(now: now, defaults: defaults)
+        var saved: [String: Any] = ["day": serverDay(now)]
+        if let questions = questionsLeft ?? previous?.questionsLeft { saved["questions"] = questions }
+        if let uploads = uploadsLeft ?? previous?.uploadsLeft { saved["uploads"] = uploads }
+        defaults.set(saved, forKey: allowanceKey)
+        DispatchQueue.main.async { NotificationCenter.default.post(name: allowanceChangedNotification, object: nil) }
+    }
+
+    /// For the panel: "12 questions and 4 pictures left today".
+    static func allowanceText(_ allowance: Allowance) -> String? {
+        func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+        switch (allowance.questionsLeft, allowance.uploadsLeft) {
+        case let (questions?, uploads?): return "\(count(questions, "question", "questions")) and \(count(uploads, "picture", "pictures")) left today"
+        case let (questions?, nil): return "\(count(questions, "question", "questions")) left today"
+        case let (nil, uploads?): return "\(count(uploads, "picture", "pictures")) left today"
+        default: return nil
+        }
+    }
+
+    /// How many screenshots to send with a spoken question: all while enough pictures are left,
+    /// otherwise as many as are left (the screen with the pointer comes first), none once used up.
+    static func picturesToSend(available: Int, uploadsLeft: Int?) -> Int {
+        guard let uploadsLeft else { return available }
+        return max(0, min(available, uploadsLeft))
+    }
+
+    /// The server refused only because of today's pictures, so the same question without them works.
+    static func isUploadAllowanceError(_ error: Error) -> Bool {
+        let error = error as NSError
+        return error.code == 429 && error.localizedDescription.contains("upload_allowance_error")
+    }
+
+    /// Added to a spoken question that goes without the screen.
+    static let withoutScreenPromptNote = "\n\n(no screenshot this time: today's screenshots are used up. answer from my words alone, and don't point at anything on the screen.)"
+    /// Said before that answer, so the student knows why Thambi can't see the screen.
+    static let withoutScreenSpokenNote = "Today's screenshots are used up, so I can't see your screen. "
+
+    /// What to say aloud when a spoken question failed. The server's limit messages are fixed
+    /// sentences and are read as they are; anything else gets the usual apology.
+    static func spokenErrorText(for error: Error) -> String {
+        let error = error as NSError
+        if error.domain == "ClaudeAPI", error.code == 401 {
+            return "Thambi Cloud didn't accept your access token. Check it in the menu bar panel."
+        }
+        if error.domain == "ClaudeAPI", [413, 429, 503].contains(error.code), let message = serverMessage(in: error.localizedDescription) {
+            return message.replacingOccurrences(of: "midnight IST", with: "midnight, India time")
+        }
+        return "Sorry, I couldn't get an answer just now. Please try again."
+    }
 }

@@ -319,6 +319,13 @@ class ClaudeAPI {
                 userInfo: [NSLocalizedDescriptionKey: "Invalid HTTP response"]
             )
         }
+        // Thambi Cloud says what is left of today's questions and pictures with every answer.
+        if route.isCloud {
+            ThambiCloud.recordAllowance(
+                questionsLeft: ThambiCloud.headerCount(httpResponse.value(forHTTPHeaderField: ThambiCloud.questionsLeftHeader)),
+                uploadsLeft: ThambiCloud.headerCount(httpResponse.value(forHTTPHeaderField: ThambiCloud.uploadsLeftHeader))
+            )
+        }
 
         // If non-2xx status, read the full body as error text
         guard (200...299).contains(httpResponse.statusCode) else {
