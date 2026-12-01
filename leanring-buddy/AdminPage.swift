@@ -47,7 +47,7 @@ struct AdminPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(title: "Admin", subtitle: "How Thambi has been used on this Mac. Counted here and never sent anywhere.") {
+            PageHeader(title: "Usage", subtitle: "Counted on this Mac, never sent") {
                 WindowButton(title: "Show data folder", systemImage: "folder") {
                     NSWorkspace.shared.activateFileViewerSelecting([StudyLibraryStore.baseDirectory])
                 }
@@ -359,7 +359,6 @@ private struct AdminPanel<Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface1))
         .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
     }
 }

@@ -12,8 +12,8 @@ import UniformTypeIdentifiers
 
 // MARK: - Page header
 
-/// The top of every page, drawn where a Mac toolbar sits: the page name, one line about it, and
-/// the page's actions on the right. A hairline separates it from the content.
+/// The top of every page, drawn where a Mac toolbar sits: the page name, a short quiet note beside
+/// it, and the page's actions on the right. A hairline separates it from the content.
 struct PageHeader<Trailing: View>: View {
     let title: String
     let subtitle: String
@@ -22,31 +22,34 @@ struct PageHeader<Trailing: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(title)
                         .font(DS.Text.pageTitle)
                         .foregroundColor(DS.Colors.textPrimary)
                         .lineLimit(1)
+                        .layoutPriority(2)
                         .accessibilityAddTraits(.isHeader)
-                    Text(subtitle)
-                        .font(DS.Text.callout)
-                        .foregroundColor(DS.Colors.textTertiary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(DS.Text.callout)
+                            .foregroundColor(DS.Colors.textTertiary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(subtitle)
+                    }
                 }
                 .layoutPriority(1)
                 Spacer(minLength: 16)
-                HStack(spacing: 8) { trailing() }
+                HStack(spacing: 6) { trailing() }
             }
-            .padding(.horizontal, DS.Layout.pageGutter)
-            .padding(.top, 40)
-            .padding(.bottom, 16)
+            .padding(.horizontal, 20)
+            .frame(height: DS.Layout.toolbarHeight)
             Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
         }
     }
 }
 
-/// The window's one button shape. Primary is amber (the person's next step, one per page);
+/// The window's one button shape. Primary is ink (the page's one next step);
 /// secondary is a quiet grey control; plain is text only, for low-weight actions.
 struct WindowButton: View {
     enum Prominence { case primary, secondary, plain }
@@ -87,6 +90,7 @@ struct WindowButtonStyle: ButtonStyle {
             .frame(height: height)
             .background(shape.fill(fill(isPressed: configuration.isPressed)))
             .overlay(shape.strokeBorder(border, lineWidth: 1))
+            .shadow(color: .black.opacity(prominence == .plain || !isEnabled ? 0 : 0.06), radius: 1, y: 0.5)
             .contentShape(shape)
             .onHover { isHovered = $0 && isEnabled }
             .scaleEffect(sinks ? DS.Motion.pressedScale : 1)
@@ -97,7 +101,7 @@ struct WindowButtonStyle: ButtonStyle {
     private var foreground: Color {
         guard isEnabled else { return DS.Colors.textTertiary }
         switch prominence {
-        case .primary: return DS.Colors.textOnAccent
+        case .primary: return DS.Colors.textOnInk
         case .secondary: return DS.Colors.textPrimary
         case .plain: return isHovered ? DS.Colors.textPrimary : DS.Colors.textSecondary
         }
@@ -107,9 +111,9 @@ struct WindowButtonStyle: ButtonStyle {
         switch prominence {
         case .primary:
             guard isEnabled else { return DS.Colors.surface2 }
-            return isPressed ? DS.Colors.accentHover : (isHovered ? DS.Colors.accentHover : DS.Colors.accent)
+            return isPressed || isHovered ? DS.Colors.inkHover : DS.Colors.ink
         case .secondary:
-            return isPressed ? DS.Colors.surface4 : (isHovered ? DS.Colors.surface3 : DS.Colors.surface2)
+            return isPressed ? DS.Colors.surface3 : (isHovered ? DS.Colors.surface1 : DS.Colors.background)
         case .plain:
             return isPressed ? DS.Colors.surface3 : (isHovered ? DS.Colors.surface2 : Color.clear)
         }
@@ -118,7 +122,7 @@ struct WindowButtonStyle: ButtonStyle {
     private var border: Color {
         switch prominence {
         case .primary: return isEnabled ? Color.clear : DS.Colors.borderSubtle
-        case .secondary: return DS.Colors.borderSubtle
+        case .secondary: return DS.Colors.borderStrong.opacity(0.55)
         case .plain: return Color.clear
         }
     }
@@ -131,8 +135,8 @@ extension View {
         self
             .frame(maxWidth: maxWidth, alignment: .topLeading)
             .padding(.horizontal, DS.Layout.pageGutter)
-            .padding(.top, 24)
-            .padding(.bottom, 32)
+            .padding(.top, 28)
+            .padding(.bottom, 40)
             .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }

@@ -13,11 +13,11 @@ No change to what Thambi sends, stores or costs. The access token is only saved 
 | 1. Welcome | One line on what Thambi is. The mascot sits on a soft blue halo. |
 | 2. How it works | Hold Control + Option, Thambi looks and points, the study window cites pages. The stage plays the keys going down, the mascot listening, thinking and answering. |
 | 3. Privacy | What stays on this Mac and what leaves, with the Privacy Policy and Terms. "Agree and continue" records consent (the same `ThambiPrivacy` version check as before). Skipped once the current version is agreed. |
-| 4. Permissions | Microphone, Accessibility, Screen Recording and Screen Content, each with one line on why. Rows tick off live as macOS grants them; only the next one has an amber button. A ring on the stage fills as they are granted. Continue waits for all four. |
+| 4. Permissions | Microphone, Accessibility, Screen Recording and Screen Content, each with one line on why. Rows tick off live as macOS grants them; only the next one has a primary button. A ring on the stage fills as they are granted. Continue waits for all four. |
 | 5. Thambi Cloud | Server (while the app has none built in) and access token. "Set up later" is allowed. |
 | 6. Ready | The keys to hold, and Start Thambi, which starts the buddy and its first-time greeting. |
 
-Layout: text on the left, a quiet stage on the right that shows what the step means. A progress bar of short segments sits at the top, with the current step long and amber. Back, a quiet secondary action and one amber primary sit at the bottom. Return presses the primary, except on Privacy and Ready, where agreeing and starting need a click.
+Layout: text on the left, a quiet stage on the right that shows what the step means. A progress bar of short segments sits at the top, with the current step long and amber. Back, a quiet secondary action and one ink primary sit at the bottom. Return presses the primary, except on Privacy and Ready, where agreeing and starting need a click.
 
 Behaviour:
 

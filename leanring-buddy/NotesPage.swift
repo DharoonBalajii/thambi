@@ -29,7 +29,7 @@ struct NotesPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(title: showsLecture ? "Lecture to notes" : "Notes", subtitle: showsLecture ? "Written down on this Mac. The sound isn't kept." : "Markdown files on this Mac, searched along with your materials.") {
+            PageHeader(title: showsLecture ? "Lecture to notes" : "Notes", subtitle: showsLecture ? "The sound isn't kept" : "Markdown files on this Mac") {
                 if showsLecture {
                     WindowButton(title: "Back to notes") { showsLecture = false }
                 } else {

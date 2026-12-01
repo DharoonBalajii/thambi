@@ -26,7 +26,7 @@ struct SkillsPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(title: "Skills", subtitle: "Saved requests, routines and longer jobs. Type / on the Ask page to use a skill.") {
+            PageHeader(title: "Skills", subtitle: "Type / on Ask to use one") {
                 WindowButton(title: "New skill", systemImage: "plus") { isNew = true; editing = StudySkill(id: UUID(), name: "", prompt: "") }
             }
             ScrollView {
@@ -88,7 +88,7 @@ struct SkillsPage: View {
                     if skill.id != store.skills.last?.id { divider }
                 }
                 }
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(store.skills.isEmpty ? Color.clear : DS.Colors.surface1))
+                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(store.skills.isEmpty ? Color.clear : DS.Colors.borderSubtle, lineWidth: 1))
                 HStack(spacing: 8) {
                     WindowButton(title: "Import", action: importSkills)

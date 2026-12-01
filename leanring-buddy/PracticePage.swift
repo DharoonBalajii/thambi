@@ -80,7 +80,7 @@ struct PracticePage: View {
     private var overview: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top, spacing: 12) {
+                VStack(spacing: 0) {
                     ActionCard(icon: "rectangle.on.rectangle.angled", title: due.isEmpty ? "No cards due" : "Review \(due.count) due",
                                detail: "Flashcards come back just before you would forget them.", buttonTitle: "Start review",
                                isPrimary: !due.isEmpty, isEnabled: !due.isEmpty) { isReviewing = true }
@@ -90,8 +90,6 @@ struct PracticePage: View {
                     ActionCard(icon: "plus.rectangle.on.rectangle", title: "Make flashcards",
                                detail: "Thambi reads \(scopeName) and writes cards for the ideas worth remembering. About ₹0.05.", buttonTitle: "Make cards",
                                isPrimary: false, isEnabled: !practice.isWorking && !library.materials.isEmpty) { practice.makeCards(subject: scope) }
-                }
-                HStack(alignment: .top, spacing: 12) {
                     ActionCard(icon: "person.wave.2", title: "Explain it back",
                                detail: "Teach a topic in your own words. Thambi shows what you left out and asks two questions. About ₹0.03.", buttonTitle: "Start explaining",
                                isPrimary: false, isEnabled: true) { insights.startTeachBack(topic: "", subject: scope) }
@@ -155,8 +153,12 @@ struct PracticePage: View {
                     }
                 }
             }
+            .frame(maxWidth: DS.Layout.readableWidth, alignment: .topLeading)
             .padding(.horizontal, DS.Layout.pageGutter)
-            .padding(.bottom, 22)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .dsArrival()
         }
     }
 
@@ -170,6 +172,7 @@ struct PracticePage: View {
     }
 }
 
+/// One thing to practise: what it is, one line on it, and its button. Rows sit on hairlines.
 private struct ActionCard: View {
     let icon: String
     let title: String
@@ -180,28 +183,29 @@ private struct ActionCard: View {
     let action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 18))
-                .foregroundColor(DS.Colors.textSecondary)
-                .frame(width: 38, height: 38)
-                .background(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).fill(DS.Colors.surface2))
-            Text(title)
-                .font(DS.font(15, .semibold))
-                .foregroundColor(DS.Colors.textPrimary)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(detail)
-                .font(DS.font(12))
-                .foregroundColor(DS.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
-            WindowButton(title: buttonTitle, prominence: isPrimary ? .primary : .secondary, isEnabled: isEnabled, action: action)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 14) {
+                Image(systemName: icon)
+                    .font(DS.font(15))
+                    .foregroundColor(isPrimary ? DS.Colors.textPrimary : DS.Colors.textTertiary)
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(DS.Text.headline)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(detail)
+                        .font(DS.Text.callout)
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+                WindowButton(title: buttonTitle, prominence: isPrimary ? .primary : .secondary, isEnabled: isEnabled, action: action)
+            }
+            .padding(.vertical, 14)
+            Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 190, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface1))
-        .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
     }
 }
 

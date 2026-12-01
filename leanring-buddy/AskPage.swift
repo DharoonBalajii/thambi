@@ -24,6 +24,7 @@ struct AskPage: View {
     @State private var showsHistory = false
     @State private var question = ""
     @FocusState private var isComposerFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var scopeLabel: String { chat.subjectScope ?? "All subjects" }
 
@@ -51,8 +52,12 @@ struct AskPage: View {
                             ForEach(chat.messages) { message in
                                 ChatMessageView(message: message, chat: chat, library: library)
                                     .id(message.id)
+                                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: DS.Motion.rise)))
                             }
                         }
+                        .animation(DS.Motion.choose(DS.Motion.reveal, reduceMotion: reduceMotion), value: chat.messages.count)
+                        // A past conversation opening is a new list, drawn at once rather than row by row.
+                        .id(chat.conversationID)
                         .frame(maxWidth: 760, alignment: .leading)
                         .padding(.horizontal, DS.Layout.pageGutter)
                         .padding(.top, 24)
@@ -92,28 +97,29 @@ struct AskPage: View {
     }
 
     private var askEmptyState: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             Spacer()
-            ThambiMascot(mood: .idle, size: 44)
-                .padding(.bottom, 4)
-            Text(library.materials.isEmpty ? "Add what you study, then ask" : "Ask about your materials")
-                .font(DS.font(20, .semibold))
+            ThambiMascot(mood: .idle, size: 36)
+                .padding(.bottom, 6)
+            Text(library.materials.isEmpty ? "Add what you study, then ask" : "What are you studying?")
+                .font(DS.font(22, .semibold))
                 .foregroundColor(DS.Colors.textPrimary)
             Text(library.materials.isEmpty
-                 ? "Thambi answers from your own notes and textbooks and shows where each answer came from."
-                 : "Answers come from \(scopeLabel == "All subjects" ? "your library" : scopeLabel), with the page each one came from. Type / for a saved skill.")
+                 ? "Answers come from your own notes and books, with the page each one is from."
+                 : "Answers come from \(scopeLabel == "All subjects" ? "your library" : scopeLabel), with the page. Type / for a skill.")
                 .font(DS.Text.body)
-                .foregroundColor(DS.Colors.textSecondary)
+                .foregroundColor(DS.Colors.textTertiary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 420)
+                .frame(maxWidth: 400)
             if library.materials.isEmpty {
                 WindowButton(title: "Add materials", systemImage: "plus", prominence: .primary, action: onAdd)
-                    .padding(.top, 4)
+                    .padding(.top, 8)
             }
             Spacer()
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, DS.Layout.pageGutter)
+        .dsArrival()
     }
 
     /// A skill or the guided start puts its words in the question box.
@@ -179,12 +185,13 @@ struct AskPage: View {
                 .padding(.trailing, 8)
                 .padding(.bottom, 8)
             }
-            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.well))
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous).fill(DS.Colors.well))
             .overlay(
-                RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous)
-                    .strokeBorder(isComposerFocused ? DS.Colors.accent.opacity(0.7) : DS.Colors.borderStrong, lineWidth: isComposerFocused ? 1.5 : 1)
+                RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
+                    .strokeBorder(isComposerFocused ? DS.Colors.accent.opacity(0.6) : DS.Colors.borderStrong.opacity(0.7), lineWidth: isComposerFocused ? 1.5 : 1)
             )
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
+            .shadow(color: .black.opacity(isComposerFocused ? 0.08 : 0.04), radius: isComposerFocused ? 12 : 5, y: 2)
+            .animation(DS.Motion.choose(DS.Motion.settle, reduceMotion: reduceMotion), value: isComposerFocused)
 
             Text(modeLine)
                 .font(DS.Text.caption)
@@ -293,6 +300,7 @@ struct ChatMessageView: View {
     @State private var openSourceNumber: Int?
     @State private var pageSource: StudySource?
     @State private var didCopy = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         switch message.role {
@@ -305,7 +313,8 @@ struct ChatMessageView: View {
                     .textSelection(.enabled)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 9)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(DS.Colors.surface2))
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(DS.Colors.surface1))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
             }
         case .thambi:
             HStack(alignment: .top, spacing: 12) {
@@ -313,9 +322,7 @@ struct ChatMessageView: View {
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 12) {
                     if message.text.isEmpty && message.isStreaming {
-                        Text(message.sources.isEmpty ? "Looking through your materials" : "Reading \(message.sources.count) passages")
-                            .font(DS.font(13))
-                            .foregroundColor(DS.Colors.cool)
+                        BreathingText(text: message.sources.isEmpty ? "Looking through your materials" : "Reading \(message.sources.count) passages")
                     } else {
                         AnswerTextView(text: message.text)
                     }
@@ -352,7 +359,9 @@ struct ChatMessageView: View {
                     ForEach(Array(citedSources.enumerated()), id: \.element.id) { index, source in
                         if index > 0 { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1) }
                         SourceRow(source: source, isOpen: openSourceNumber == source.number, library: library, onOpenPage: { pageSource = source }) {
-                            openSourceNumber = openSourceNumber == source.number ? nil : source.number
+                            withAnimation(DS.Motion.choose(DS.Motion.settle, reduceMotion: reduceMotion)) {
+                                openSourceNumber = openSourceNumber == source.number ? nil : source.number
+                            }
                         }
                     }
                 }
@@ -437,11 +446,12 @@ struct SourceRow: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 34)
-                .background(isHovered || isOpen ? DS.Colors.surface2 : DS.Colors.surface1)
+                .background(isHovered || isOpen ? DS.Colors.surface1 : DS.Colors.background)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .onHover { isHovered = $0 }
+            .animation(.easeOut(duration: DS.Animation.fast), value: isHovered)
             .pointerCursor()
             .accessibilityLabel("Source \(source.number), \(source.placeLabel)")
 
@@ -467,6 +477,7 @@ struct SourceRow: View {
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(DS.Colors.well)
+                .transition(.opacity)
             }
         }
     }
@@ -540,5 +551,23 @@ struct AnswerTextView: View {
             }
         }
         .textSelection(.enabled)
+    }
+}
+
+/// The line shown while Thambi looks for an answer: Thambi's blue, gently fading in and out so it
+/// reads as working. Still under Reduce Motion.
+struct BreathingText: View {
+    let text: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || DS.Motion.picturesAreStill)) { context in
+            let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
+            let opacity = reduceMotion || DS.Motion.picturesAreStill ? 1 : 0.55 + 0.45 * (0.5 + 0.5 * cos(phase * 2 * .pi))
+            Text(text)
+                .font(DS.font(13))
+                .foregroundColor(DS.Colors.cool)
+                .opacity(opacity)
+        }
     }
 }

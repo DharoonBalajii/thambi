@@ -36,45 +36,66 @@ struct TodayPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PageHeader(title: "Today", subtitle: subtitle) { EmptyView() }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    if showsGuide { guide }
-                    if hasAnythingToDo {
-                    HStack(alignment: .top, spacing: 32) {
-                        VStack(alignment: .leading, spacing: 28) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 36) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(greeting)
+                        .font(DS.Text.display)
+                        .foregroundColor(DS.Colors.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(subtitle)
+                        .font(DS.font(13))
+                        .foregroundColor(DS.Colors.textTertiary)
+                }
+                .dsArrival(order: 0)
+
+                TodayAskBox(chat: chat, page: $page, hasMaterials: hasMaterials)
+                    .dsArrival(order: 1)
+
+                if showsGuide { guide.dsArrival(order: 2) }
+                if hasAnythingToDo {
+                    HStack(alignment: .top, spacing: 40) {
+                        VStack(alignment: .leading, spacing: 32) {
                             if hasMaterials || due > 0 { nextSteps }
                             if !tasks.isEmpty { todaysPlan }
                             if !examsAhead.isEmpty { exams }
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                        VStack(alignment: .leading, spacing: 22) {
+                        VStack(alignment: .leading, spacing: 24) {
                             week
-                            if !studyingFriends.isEmpty {
-                                Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
-                                friends
-                            }
-                            Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
+                            if !studyingFriends.isEmpty { friends }
                             reminderRow
                         }
-                        .frame(width: 272, alignment: .topLeading)
-                        .dsCard(padding: 18)
+                        .frame(width: 248, alignment: .topLeading)
                     }
-                    } else if !showsGuide {
-                        DSEmptyState(systemImage: "sun.max", title: "Nothing waiting today",
-                                     message: "Add notes, slides or a textbook and Thambi will suggest what to review, quiz and explain each day.") {
-                            WindowButton(title: "Add something you study", systemImage: "plus", prominence: .primary, action: onAdd)
-                        }
+                    .dsArrival(order: 3)
+                } else if !showsGuide {
+                    DSEmptyState(systemImage: "sun.max", title: "Nothing waiting today",
+                                 message: "Add notes, slides or a textbook and Thambi will suggest what to review each day.") {
+                        WindowButton(title: "Add something you study", systemImage: "plus", prominence: .primary, action: onAdd)
                     }
+                    .dsArrival(order: 2)
                 }
-                .pageContent()
             }
+            .frame(maxWidth: 880, alignment: .topLeading)
+            .padding(.horizontal, 48)
+            .padding(.top, 56)
+            .padding(.bottom, 48)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
         .onAppear {
             planner.loadIfNeeded()
             insights.loadIfNeeded()
             practice.loadIfNeeded()
+        }
+    }
+
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 4..<12: return "Good morning"
+        case 12..<17: return "Good afternoon"
+        default: return "Good evening"
         }
     }
 
@@ -89,10 +110,9 @@ struct TodayPage: View {
     private var guide: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 12) {
-                ThambiMascot(mood: .idle, size: 28)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Three steps to your first answer").font(DS.font(16, .semibold)).foregroundColor(DS.Colors.textPrimary)
-                    Text("About two minutes. Use your own file, or try the sample and delete it after.").font(DS.Text.body).foregroundColor(DS.Colors.textSecondary)
+                    Text("Get started").font(DS.font(15, .semibold)).foregroundColor(DS.Colors.textPrimary)
+                    Text("About two minutes. Use your own file or the sample.").font(DS.Text.callout).foregroundColor(DS.Colors.textTertiary)
                 }
                 Spacer()
                 WindowButton(title: "Skip", prominence: .plain) { StudyGuide.isHidden = true; guideIsHidden = true }
@@ -123,7 +143,6 @@ struct TodayPage: View {
                 .padding(.leading, 40)
             }
         }
-        .dsCard(padding: 20)
     }
 
     private func guideStep<Actions: View>(_ number: Int, _ title: String, isDone: Bool, isNext: Bool, @ViewBuilder actions: () -> Actions) -> some View {
@@ -150,15 +169,14 @@ struct TodayPage: View {
 
     private var nextSteps: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Do next").dsSectionTitle()
+            Text("Do next").font(DS.font(13, .semibold)).foregroundColor(DS.Colors.textPrimary).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 ForEach(Array(suggestions.enumerated()), id: \.offset) { index, suggestion in
+                    Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
                     suggestionRow(suggestion, isFirst: index == 0 && !showsGuide)
-                    if index < suggestions.count - 1 { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1) }
                 }
+                Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
             }
-            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface1))
-            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
         }
     }
 
@@ -172,8 +190,7 @@ struct TodayPage: View {
             Spacer(minLength: 8)
             WindowButton(title: row.button, prominence: isFirst ? .primary : .secondary, isEnabled: !practice.isWorking, action: row.action)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
+        .padding(.vertical, 14)
     }
 
     private func content(of suggestion: StudyInsights.Suggestion) -> (title: String, detail: String, button: String, action: () -> Void) {
@@ -204,7 +221,7 @@ struct TodayPage: View {
 
     private var todaysPlan: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Today's plan").dsSectionTitle()
+            Text("Today's plan").font(DS.font(13, .semibold)).foregroundColor(DS.Colors.textPrimary).accessibilityAddTraits(.isHeader)
             ForEach(Array(tasks.enumerated()), id: \.offset) { _, entry in
                 PlanTaskToggle(title: entry.task.title, detail: entry.plan.subject, isDone: entry.isDone) {
                     planner.setDone(entry.task, on: StudyDay.key(for: Date()), planID: entry.plan.id, $0)
@@ -217,14 +234,14 @@ struct TodayPage: View {
 
     private var exams: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Exams").dsSectionTitle()
+            Text("Exams").font(DS.font(13, .semibold)).foregroundColor(DS.Colors.textPrimary).accessibilityAddTraits(.isHeader)
             ForEach(examsAhead.prefix(5)) { plan in
                 let days = StudyDay.daysBetween(Date(), plan.examDate)
                 HStack {
                     Text(plan.subject).font(DS.font(13)).foregroundColor(DS.Colors.textPrimary)
                     Spacer()
                     Text(days == 0 ? "today" : (days == 1 ? "tomorrow" : "\(days) days"))
-                        .font(DS.mono(12)).foregroundColor(days <= 3 ? DS.Colors.warningText : DS.Colors.textSecondary)
+                        .font(DS.font(12)).monospacedDigit().foregroundColor(days <= 3 ? DS.Colors.warningText : DS.Colors.textSecondary)
                 }
             }
         }
@@ -298,5 +315,65 @@ struct TodayPage: View {
                 .font(DS.font(12)).foregroundColor(reminder.wasRefused ? DS.Colors.warningText : DS.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// The question box on Today. Return asks and moves to the Ask page, where the answer arrives.
+struct TodayAskBox: View {
+    @ObservedObject var chat: StudyChatModel
+    @Binding var page: MainWindowPage
+    let hasMaterials: Bool
+
+    @State private var question = ""
+    @FocusState private var isFocused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var canAsk: Bool { !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !chat.isAnswering }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: DS.CornerRadius.extraLarge, style: .continuous)
+        HStack(alignment: .center, spacing: 10) {
+            ThambiMascot(mood: isFocused ? .listening : .idle, size: 20)
+            TextField(hasMaterials ? "Ask about your materials" : "Ask a question", text: $question)
+                .textFieldStyle(.plain)
+                .font(DS.font(15))
+                .foregroundColor(DS.Colors.textPrimary)
+                .focused($isFocused)
+                .onSubmit(send)
+                .accessibilityLabel("Question")
+            Text(chat.subjectScope ?? "All subjects")
+                .font(DS.font(12))
+                .foregroundColor(DS.Colors.textTertiary)
+                .lineLimit(1)
+            Button(action: send) {
+                Image(systemName: "arrow.up")
+                    .font(DS.font(13, .semibold))
+                    .foregroundColor(canAsk ? DS.Colors.textOnInk : DS.Colors.textTertiary)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(canAsk ? DS.Colors.ink : DS.Colors.surface2))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canAsk)
+            .pointerCursor(isEnabled: canAsk)
+            .accessibilityLabel("Ask")
+            .animation(DS.Motion.choose(DS.Motion.snappy, reduceMotion: reduceMotion), value: canAsk)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 8)
+        .frame(height: 52)
+        .background(shape.fill(DS.Colors.well))
+        .overlay(shape.strokeBorder(isFocused ? DS.Colors.accent.opacity(0.6) : DS.Colors.borderStrong.opacity(0.7), lineWidth: isFocused ? 1.5 : 1))
+        .shadow(color: .black.opacity(isFocused ? 0.08 : 0.04), radius: isFocused ? 10 : 4, y: 2)
+        .animation(DS.Motion.choose(DS.Motion.settle, reduceMotion: reduceMotion), value: isFocused)
+    }
+
+    private func send() {
+        guard canAsk else { return }
+        let text = question
+        question = ""
+        // A skill ("/quiz osmosis") is finished in the Ask box, which knows the skills.
+        if text.hasPrefix("/") { chat.suggestedQuestion = text } else { chat.ask(text) }
+        page = .ask
     }
 }

@@ -45,7 +45,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         newWindow.titleVisibility = .hidden
         newWindow.isReleasedWhenClosed = false
         newWindow.minSize = NSSize(width: 820, height: 560)
-        newWindow.backgroundColor = NSColor(DS.Colors.background)
+        newWindow.backgroundColor = NSColor(DS.Colors.chrome)
         newWindow.contentView = NSHostingView(rootView: MainWindowView(library: library, chat: chat, page: Self.initialPage))
         newWindow.setFrameAutosaveName("ThambiMainWindow")
         if newWindow.frame.origin == .zero { newWindow.center() }
@@ -101,7 +101,7 @@ enum MainWindowPage: Hashable {
         case .plan: return "Plan"
         case .skills: return "Skills"
         case .friends: return "Friends"
-        case .admin: return "Admin"
+        case .admin: return "Usage"
         }
     }
 
@@ -143,7 +143,9 @@ struct MainWindowView: View {
         HStack(spacing: 0) {
             MainSidebar(library: library, chat: chat, practice: practice, social: social, progress: progress, focusTimer: focusTimer, page: $page, onSearch: openPalette, onAdd: chooseFilesToAdd)
                 .frame(width: DS.Layout.sidebarWidth)
-            Rectangle().fill(DS.Colors.borderSubtle).frame(width: 1)
+            // The page is a sheet inset from the window, so the sidebar and chrome read as one frame
+            // around it.
+            let sheet = RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous)
             ZStack {
                 pageView
                     .id(page)
@@ -152,9 +154,13 @@ struct MainWindowView: View {
             .animation(DS.Motion.choose(DS.Motion.page, reduceMotion: reduceMotion), value: page)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(DS.Colors.background)
-            .clipped()
+            .clipShape(sheet)
+            .overlay(sheet.strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+            .padding([.top, .trailing, .bottom], DS.Layout.sheetInset)
         }
-        .background(DS.Colors.background)
+        .background(DSMaterial(material: .sidebar))
+        .background(DS.Colors.chrome)
         .background(pageShortcuts)
         .overlay(alignment: .top) {
             if showsPalette {

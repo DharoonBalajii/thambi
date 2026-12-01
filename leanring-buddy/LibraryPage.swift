@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
 
 struct LibraryPage: View {
     @ObservedObject var library: StudyLibraryStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var chat: StudyChatModel
     let onAdd: () -> Void
     let onReceive: ([URL]) -> Void
@@ -171,7 +172,10 @@ struct LibraryPage: View {
                         }
                         Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
                     }
+                    .transition(.opacity)
                 }
+                // A new material fades in where it lands; one removed fades out.
+                .animation(reduceMotion ? DS.Motion.fade : DS.Motion.reveal, value: shownMaterials.count)
             }
         }
         .padding(.horizontal, DS.Layout.pageGutter)

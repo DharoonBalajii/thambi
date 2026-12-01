@@ -4,9 +4,10 @@
 //
 //  The one source of colour, type, spacing, radii and motion for every Thambi surface.
 //
-//  Graphite: neutral grey surfaces in light and dark, so the content and the two meaningful
-//  colours carry the page. Amber means the person: the one primary button, the current choice,
-//  the step waiting for approval. Cool blue means Thambi: the mascot and what it is doing.
+//  Graphite: neutral grey chrome around a white (or near-black) sheet, so the content and the
+//  two meaningful colours carry the page. The one primary button is ink, not a colour. Amber
+//  means the person: a focused field, a count that wants them, the step waiting for approval.
+//  Cool blue means Thambi: the mascot and what it is doing.
 //  Green and red are for status only. Words use SF Pro, measured values use SF Mono.
 //  Every colour has an Increase Contrast value; every animation has a Reduce Motion fallback.
 //
@@ -22,8 +23,10 @@ enum DS {
 
         // Surfaces, from the window up. Each step is a little further from the background.
 
-        /// The window and page fill.
-        static let background = Color(light: "#FBFBFB", dark: "#19191B")
+        /// The page fill: the sheet the content sits on, inset from the window chrome.
+        static let background = Color(light: "#FFFFFF", dark: "#1B1B1E")
+        /// The window chrome around the sheet, under the sidebar when it is opaque.
+        static let chrome = Color(light: "#F2F2F3", dark: "#121214", lightContrast: "#E9E9EC", darkContrast: "#0C0C0E")
         /// Grouped areas: a list, a card, the sidebar when it is not translucent.
         static let surface1 = Color(light: "#F4F4F5", dark: "#1F1F22", lightContrast: "#EFEFF1", darkContrast: "#232327")
         /// Controls at rest and rows on hover.
@@ -50,7 +53,14 @@ enum DS {
         /// The raised thumb of a segmented control: lighter than its track in both modes.
         static let controlThumb = Color(light: "#FFFFFF", dark: "#55555C", lightContrast: "#FFFFFF", darkContrast: "#66666E")
 
-        // Amber: the person.
+        // Ink: the one primary button on a page. Graphite, so amber stays a signal and not a fill.
+
+        static let ink = Color(light: "#1C1C1E", dark: "#F1F1F3", lightContrast: "#000000", darkContrast: "#FFFFFF")
+        static let inkHover = Color(light: "#3A3A3F", dark: "#D6D6DA", lightContrast: "#26262A", darkContrast: "#E6E6EA")
+        /// Text on the ink fill.
+        static let textOnInk = Color(light: "#FFFFFF", dark: "#141416")
+
+        // Amber: the person. The current choice, a focused field, a count that wants attention.
 
         static let accent = Color(light: "#B45309", dark: "#F5A524", lightContrast: "#8A3F06", darkContrast: "#FFC266")
         static let accentHover = Color(light: "#9A4507", dark: "#F7B547", lightContrast: "#713305", darkContrast: "#FFD08A")
@@ -106,8 +116,10 @@ enum DS {
 
     /// The type scale. Pages use these names rather than sizes.
     enum Text {
-        /// The page title in the window header.
-        static let pageTitle = DS.font(24, .bold)
+        /// The page title in the toolbar at the top of the sheet.
+        static let pageTitle = DS.font(15, .semibold)
+        /// The one large line a page may open with (Today's greeting, an empty page).
+        static let display = DS.font(26, .semibold)
         /// A heading inside a page ("Do next", "Sources").
         static let section = DS.font(15, .semibold)
         /// The title of a row or card.
@@ -138,6 +150,10 @@ enum DS {
         /// Text and lists stop growing here, so lines stay readable on a wide window.
         static let readableWidth: CGFloat = 820
         static let sidebarWidth: CGFloat = 224
+        /// The gap between the window edge and the content sheet.
+        static let sheetInset: CGFloat = 8
+        /// The toolbar at the top of every page.
+        static let toolbarHeight: CGFloat = 52
         /// Height of a standard control (buttons, fields, segmented pickers).
         static let controlHeight: CGFloat = 28
         static let rowHeight: CGFloat = 28
@@ -204,8 +220,9 @@ enum DS {
 // MARK: - Shared surfaces
 
 extension View {
-    /// A grouped area: one fill, one hairline, one radius. Never put one inside another.
-    func dsCard(padding: CGFloat = 16, fill: Color = DS.Colors.surface1) -> some View {
+    /// A grouped area: a hairline and a radius on the page, no fill by default. Never put one
+    /// inside another, and prefer plain rows with hairlines between them where a list will do.
+    func dsCard(padding: CGFloat = 16, fill: Color = Color.clear) -> some View {
         self
             .padding(padding)
             .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(fill))
