@@ -8,7 +8,7 @@
 //  ("E S P", "I K E") it says the letters, which was confirmed by running the generated audio
 //  back through a speech recogniser ("IKE" was heard as "a key"; "I K E" as "i k e").
 //
-//  Rule: any run of 2+ capital letters is an abbreviation and is spelled out. Clicky's answers are
+//  Rule: any run of 2+ capital letters is an abbreviation and is spelled out. Thambi's answers are
 //  otherwise all lowercase, and the prompt asks the model to write every abbreviation in capitals.
 //  Ordinary words that are sometimes shouted or used as logic operators (AND, OR, NOT, OK, ...)
 //  are left alone so they are still said as words.

@@ -118,7 +118,7 @@ extension CompanionManager {
             // Optional: a PDF to read as "the open document".
             let debugPDFPath = UserDefaults.standard.string(forKey: "ThambiDebugPDF")
             Task { @MainActor in
-                claudeAPI.model = ClickyModelRouter.haikuModelID
+                claudeAPI.model = ThambiModelRouter.haikuModelID
                 var debugDocumentText: String?
                 if let debugPDFPath, let document = await OpenDocumentReader.readPDF(at: URL(fileURLWithPath: debugPDFPath)) {
                     debugDocumentText = OpenDocumentReader.promptSection(for: document)

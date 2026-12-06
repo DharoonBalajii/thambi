@@ -135,7 +135,7 @@ not only on a Windows machine.
 
 | Mac (Swift) | Windows (C#) |
 |---|---|
-| `ClickyModelRouter` | `Core/Routing/ModelRouter` |
+| `ThambiModelRouter` | `Core/Routing/ModelRouter` |
 | `SpeechSentenceSplitter`, `SpeechAcronymSpeller` | `Core/Speech/SentenceSplitter`, `AcronymSpeller` |
 | `SystemSpeechTTSClient.makeSpeechChunks` | `Core/Speech/SpeechChunker` |
 | `SpeechTimedTags` | `Core/Tags/TimedTags` |

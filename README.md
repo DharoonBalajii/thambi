@@ -124,7 +124,14 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 
 You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, a Thambi Cloud access token (it starts with `thb_`; ask whoever runs the Thambi server), and an [AssemblyAI](https://www.assemblyai.com) key (it comes with free credit). Paste the access token under **Answers** in the menu bar panel.
 
-**1. Give it your keys.** Make a file at `~/clicky/thambi-keys.env`:
+**1. Give it your keys.** Make a file called `thambi-keys.env` in Thambi's data folder:
+
+```bash
+mkdir -p ~/Library/Application\ Support/Thambi
+open -e ~/Library/Application\ Support/Thambi/thambi-keys.env
+```
+
+Put this line in it:
 
 ```
 ASSEMBLYAI_API_KEY=your-key-here
@@ -135,8 +142,8 @@ The first time Thambi opens, it moves them into the Keychain and **deletes this 
 **2. Set up the voice** (optional, but the robot voice is sad):
 
 ```bash
-mkdir -p ~/clicky/tts && cp voice-server/server.py voice-server/config.json ~/clicky/tts/
-cd ~/clicky/tts && python3 -m venv venv && venv/bin/pip install --only-binary=:all: -r /path/to/this/repo/voice-server/requirements.txt
+mkdir -p ~/Library/Application\ Support/Thambi\ Voice && cp voice-server/server.py voice-server/config.json ~/Library/Application\ Support/Thambi\ Voice/
+cd ~/Library/Application\ Support/Thambi\ Voice && python3 -m venv venv && venv/bin/pip install --only-binary=:all: -r /path/to/this/repo/voice-server/requirements.txt
 ```
 
 The voice model (~2 GB) downloads on first run, then everything works offline. Want a different voice or speed? Edit `config.json` (try `"voice": "serena"` or `"speed": 1.2`).
@@ -153,7 +160,7 @@ The voice model (~2 GB) downloads on first run, then everything works offline. W
 leanring-buddy/                Swift source
   CompanionManager.swift         the brain: hear → look → think → talk → point
   ClaudeAPI.swift                talks to Claude (model allowlist, prompt caching)
-  ClickyModelRouter.swift        decides Haiku vs Sonnet
+  ThambiModelRouter.swift        decides Haiku vs Sonnet
   SystemSpeechTTSClient.swift    plays the voice and fires each arrow on time
   SpeechAcronymSpeller.swift     the "E S P, not esp" department
   OverlayWindow.swift            the cursor buddy and the arrows
@@ -169,7 +176,7 @@ leanring-buddy/                Swift source
   StudyLibrary.swift             passages, search, sources, study modes (pure, unit-tested)
   StudyLibraryStore.swift        reading files, on-device text recognition and meaning, the library on disk
   StudyChat.swift                typed questions answered from your materials
-  ClickyShutdown.swift           the big red "go away now" button
+  ThambiShutdown.swift           the big red "go away now" button
   StudyPractice*.swift           flashcards and quizzes
   StudyPlan*.swift               exam plans from past papers
   StudySocial*.swift             studying with friends
@@ -188,8 +195,8 @@ checklist for that is in `windows/WINDOWS-CHECKLIST.md`.
 
 ## Credits
 
-Thambi grew out of an MIT-licensed open-source project. The original copyright notice lives in [LICENSE](LICENSE), as it should.
+Thambi grew out of an MIT-licensed open-source project. The parts that came from it keep that licence, and its notice lives in [THIRD-PARTY-NOTICES.md](leanring-buddy/Legal/THIRD-PARTY-NOTICES.md), as it should.
 
 ## License
 
-MIT. Do cool stuff with it.
+All rights reserved. The code is here to read, not to reuse; ask first. See [LICENSE](LICENSE).

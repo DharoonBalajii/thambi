@@ -46,7 +46,7 @@ extension CompanionManager {
         let speechSegments: [SpeechSegment]
     }
 
-    /// Maximum number of elements Clicky will point at for one answer.
+    /// Maximum number of elements Thambi will point at for one answer.
     /// Fifteen covers a full step-by-step walkthrough, one arrow per step.
     static let maximumPointTargetsPerAnswer = 15
 

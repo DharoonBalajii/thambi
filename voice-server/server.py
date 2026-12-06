@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Local neural voice server for Clicky (Qwen3-TTS 0.6B via mlx-audio, runs on the Apple GPU).
+Local neural voice server for Thambi (Qwen3-TTS 0.6B via mlx-audio, runs on the Apple GPU).
 
   POST /speak   {"text": "one sentence or phrase"}  ->  audio/wav (mono, 24 kHz)
   POST /warm    ->  loads the voice model in the background if it was unloaded

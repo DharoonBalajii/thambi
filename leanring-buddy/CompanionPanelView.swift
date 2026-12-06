@@ -164,7 +164,7 @@ struct CompanionPanelView: View {
             Spacer()
 
             Button(action: {
-                NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
+                NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
                 NotificationCenter.default.post(name: .thambiShowMainWindow, object: nil)
             }) {
                 Label("Study window", systemImage: "macwindow")
@@ -176,7 +176,7 @@ struct CompanionPanelView: View {
             .help("Open the Thambi window: ask from your materials, library and notes (⌘0)")
 
             Button(action: {
-                NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
+                NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
             }) {
                 Image(systemName: "xmark")
                     .font(DS.font(10, .semibold))
@@ -443,8 +443,8 @@ struct CompanionPanelView: View {
     private var answersSummary: String {
         let model: String
         switch companionManager.selectedModel {
-        case ClickyModelRouter.haikuModelID: model = "Haiku"
-        case ClickyModelRouter.sonnetModelID: model = ThambiCloud.strongModelName(isCloud: isCloudEnabled)
+        case ThambiModelRouter.haikuModelID: model = "Haiku"
+        case ThambiModelRouter.sonnetModelID: model = ThambiCloud.strongModelName(isCloud: isCloudEnabled)
         default: model = "Auto"
         }
         let source = model
@@ -457,8 +457,8 @@ struct CompanionPanelView: View {
             ? "On Thambi Cloud, DeepSeek takes the stronger model's place. It reads text only, so questions with a screenshot are answered by Haiku."
             : "Auto uses the cheaper model and steps up only when a question needs it") {
             segmentedChoice(
-                [("Auto", ClickyModelRouter.autoModeIdentifier), ("Haiku", ClickyModelRouter.haikuModelID),
-                 (ThambiCloud.strongModelName(isCloud: isCloudEnabled), ClickyModelRouter.sonnetModelID)],
+                [("Auto", ThambiModelRouter.autoModeIdentifier), ("Haiku", ThambiModelRouter.haikuModelID),
+                 (ThambiCloud.strongModelName(isCloud: isCloudEnabled), ThambiModelRouter.sonnetModelID)],
                 selection: companionManager.selectedModel,
                 onSelect: { companionManager.setSelectedModel($0) }
             )
@@ -993,7 +993,7 @@ struct CompanionPanelView: View {
         }
     }
 
-    /// Asks for confirmation, then stops Clicky's helpers, removes its permissions and quits.
+    /// Asks for confirmation, then stops Thambi's helpers, removes its permissions and quits.
     private func confirmAndShutDownCompletely() {
         let confirmation = NSAlert()
         confirmation.alertStyle = .warning

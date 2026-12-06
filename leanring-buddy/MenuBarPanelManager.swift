@@ -15,7 +15,7 @@ import AppKit
 import SwiftUI
 
 extension Notification.Name {
-    static let clickyDismissPanel = Notification.Name("clickyDismissPanel")
+    static let thambiDismissPanel = Notification.Name("thambiDismissPanel")
     /// Opens the panel so a question can be typed (Control + Option + T).
     static let thambiShowTypeQuestion = Notification.Name("thambiShowTypeQuestion")
 }
@@ -45,7 +45,7 @@ final class MenuBarPanelManager: NSObject {
         createStatusItem()
 
         dismissPanelObserver = NotificationCenter.default.addObserver(
-            forName: .clickyDismissPanel,
+            forName: .thambiDismissPanel,
             object: nil,
             queue: .main
         ) { [weak self] _ in

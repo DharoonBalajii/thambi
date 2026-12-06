@@ -52,7 +52,7 @@ extension CompanionManager {
     func decideNextControlAction(imageData: Data, imageLabel: String, prompt: String) async throws -> String {
         // Web pages are busy, so the stronger model reads them when the student allowed it.
         let usesStrongModel = areLongControlTasksOn && ComputerControl.isBrowser(NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
-        claudeAPI.model = usesStrongModel ? ClickyModelRouter.sonnetModelID : ClickyModelRouter.haikuModelID
+        claudeAPI.model = usesStrongModel ? ThambiModelRouter.sonnetModelID : ThambiModelRouter.haikuModelID
         let reply = try await claudeAPI.analyzeImageStreaming(
             images: [(data: imageData, label: imageLabel)],
             systemPrompt: ComputerControl.systemPrompt,
@@ -91,7 +91,7 @@ extension CompanionManager {
         }
 
         // The menu bar panel would sit on top of what Thambi needs to click.
-        NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
+        NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
         controlCardController.showsEveryStep = areControlStepsVisible
         controlCardController.show()
         computerControlAgent.onPointAtTarget = { [weak self] appKitPoint, displayFrame, label in

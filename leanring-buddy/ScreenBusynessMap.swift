@@ -3,7 +3,7 @@
 //  leanring-buddy
 //
 //  LOCAL ADDITION: a coarse "how busy is each part of the screen" grid, built from the screenshot
-//  Clicky already took. Busy = lots of edges (text, icons, box borders). Empty areas and flat
+//  Thambi already took. Busy = lots of edges (text, icons, box borders). Empty areas and flat
 //  colour fills score zero.
 //
 //  The arrow placement uses it to put the arrow, the cursor and the label where they cover the

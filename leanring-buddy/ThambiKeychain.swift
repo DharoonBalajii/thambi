@@ -6,7 +6,8 @@
 //  signature, only on this Mac, only while you are logged in) instead of a plain text file read by
 //  a local proxy server. Keys are never printed or logged.
 //
-//  To add or change a key: put a file at ~/clicky/thambi-keys.env with lines like
+//  To add or change a key: put a file at ~/Library/Application Support/Thambi/thambi-keys.env with
+//  lines like
 //      OPENROUTER_API_KEY=...
 //      ASSEMBLYAI_API_KEY=...
 //  and open Thambi. It copies the keys into the Keychain and then DELETES that file, so keys never
@@ -27,7 +28,7 @@ enum ThambiKeychain {
     }
 
     private static let serviceName = "com.dharoon.thambi.api-keys"
-    static let keyImportFilePath = NSHomeDirectory() + "/clicky/thambi-keys.env"
+    static let keyImportFilePath = NSHomeDirectory() + "/Library/Application Support/Thambi/thambi-keys.env"
 
     /// Test runs of a Debug build (started with -ThambiDebug… arguments) never touch the Keychain:
     /// the real keys belong to the installed app, and macOS would ask for a password each time.
@@ -80,7 +81,7 @@ enum ThambiKeychain {
         SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: serviceName, kSecAttrAccount as String: keyName.rawValue] as CFDictionary)
     }
 
-    /// Imports keys from ~/clicky/thambi-keys.env (if present) into the Keychain, replacing any stored
+    /// Imports keys from thambi-keys.env in Thambi's data folder (if present) into the Keychain, replacing any stored
     /// value, then deletes the file. Returns how many keys were imported.
     @discardableResult
     static func importFromKeyFileIfPresent() -> Int {

@@ -1,5 +1,5 @@
 //
-//  ClickyShutdown.swift
+//  ThambiShutdown.swift
 //  leanring-buddy
 //
 //  LOCAL ADDITION: the logic behind the "Shut down & remove permissions" button.
@@ -15,8 +15,8 @@
 
 import Foundation
 
-enum ClickyShutdown {
-    /// macOS privacy services Clicky uses. "All" is a final sweep for anything else granted to this app.
+enum ThambiShutdown {
+    /// macOS privacy services Thambi uses. "All" is a final sweep for anything else granted to this app.
     static let permissionServicesToRemove = ["ScreenCapture", "Accessibility", "Microphone", "ListenEvent", "All"]
 
     struct StepResult {
@@ -24,11 +24,12 @@ enum ClickyShutdown {
         let succeeded: Bool
     }
 
-    /// Command-line fragment that identifies Thambi's own voice server (started from ~/clicky/tts).
+    /// Command-line fragment that identifies Thambi's own voice server (started from
+    /// ~/Library/Application Support/Thambi Voice, the same path as VoiceServerLauncher.voiceFolderPath).
     /// Matching on this path means no other program on the Mac is touched.
     static func defaultHelperProcessPatterns() -> [String] {
-        let clickyFolder = NSHomeDirectory() + "/clicky"
-        return [clickyFolder + "/tts/venv"]
+        let voiceFolder = NSHomeDirectory() + "/Library/Application Support/Thambi Voice"
+        return [voiceFolder + "/venv"]
     }
 
     /// Asks every process whose command line contains one of the patterns to terminate.
@@ -43,7 +44,7 @@ enum ClickyShutdown {
         }
     }
 
-    /// Removes Clicky's permissions. Only this bundle identifier is affected.
+    /// Removes Thambi's permissions. Only this bundle identifier is affected.
     @discardableResult
     static func removePermissions(forBundleIdentifier bundleIdentifier: String) -> [StepResult] {
         permissionServicesToRemove.map { service in

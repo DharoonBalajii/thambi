@@ -6,7 +6,7 @@ By using Thambi you agree to these terms and to the Privacy Policy.
 
 ## 1. What Thambi is
 
-Thambi is a study tool for macOS, published by [name of person or company]. It answers questions from your own study materials, makes quizzes and flashcards, and lets you study with friends. It is offered free of charge. The source code is available under the MIT License; that licence governs the code, and these terms govern your use of the app.
+Thambi is a study tool for macOS, published by [name of person or company]. It answers questions from your own study materials, makes quizzes and flashcards, and lets you study with friends. It is offered free of charge. Thambi's source code is published to read but all rights are reserved; parts that came from an earlier open-source project stay under the MIT License (see THIRD-PARTY-NOTICES.md in the app). These terms govern your use of the app.
 
 ## 2. Services you bring
 

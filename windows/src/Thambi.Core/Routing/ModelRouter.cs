@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Thambi.Core.Routing;
 
 /// <summary>
-/// Port of ClickyModelRouter.swift: decides per question whether to use Haiku (cheap, default) or
+/// Port of ThambiModelRouter.swift: decides per question whether to use Haiku (cheap, default) or
 /// Sonnet (stronger on multi-step reasoning, roughly 20-40x the cost per question).
 ///
 /// Rules for "auto" (instant, no extra API call):

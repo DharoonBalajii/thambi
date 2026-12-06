@@ -4,7 +4,7 @@
 //
 //  LOCAL ADDITION: splits a spoken answer into sentences.
 //
-//  Why not Foundation's `.bySentences`? Clicky's answers are written entirely in lowercase
+//  Why not Foundation's `.bySentences`? Thambi's answers are written entirely in lowercase
 //  ("...the title. then the graph."), and Apple's splitter does not treat ". t" as a sentence
 //  break, so a whole answer came back as ONE sentence: the voice had to synthesize everything
 //  before the first word, and per-sentence pointing could not be matched to speech.

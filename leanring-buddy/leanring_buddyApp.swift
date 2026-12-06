@@ -64,7 +64,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         Task.detached(priority: .utility) { ThambiPrivacy.secureDataDirectory() }
         ThambiSettings.applyAppearance()
 
-        // LOCAL: API keys live in the Keychain. A ~/clicky/thambi-keys.env file, if present, is imported and deleted.
+        // LOCAL: API keys live in the Keychain. A thambi-keys.env file in Thambi's data folder, if present, is imported and deleted.
         let importedKeyCount = ThambiKeychain.importFromKeyFileIfPresent()
         if importedKeyCount > 0 { print("🔑 Imported \(importedKeyCount) API key(s) into the Keychain") }
 

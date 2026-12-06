@@ -166,7 +166,7 @@ extension CompanionManager {
                 }
 
                 // LOCAL: pick Haiku (cheap) or Sonnet (only when the question needs it) per question.
-                let modelDecision = ClickyModelRouter.chooseModel(forTranscript: transcript, selectedMode: selectedModel)
+                let modelDecision = ThambiModelRouter.chooseModel(forTranscript: transcript, selectedMode: selectedModel)
                 claudeAPI.model = modelDecision.modelID
                 print("🧭 Model routing: \(modelDecision.modelID) — \(modelDecision.reason)")
 
@@ -508,12 +508,12 @@ extension CompanionManager {
         return document
     }
 
-    /// If the cursor is in transient mode (user toggled "Show Clicky" off),
+    /// If the cursor is in transient mode (user toggled "Show Thambi" off),
     /// waits for TTS playback and any pointing animation to finish, then
     /// fades out the overlay after a 1-second pause. Cancelled automatically
     /// if the user starts another push-to-talk interaction.
     func scheduleTransientHideIfNeeded() {
-        guard !isClickyCursorEnabled && isOverlayVisible else { return }
+        guard !isThambiCursorEnabled && isOverlayVisible else { return }
 
         transientHideTask?.cancel()
         transientHideTask = Task {

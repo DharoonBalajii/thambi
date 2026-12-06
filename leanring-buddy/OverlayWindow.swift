@@ -950,7 +950,7 @@ class OverlayWindowManager {
 
 // MARK: - Target Highlight (LOCAL ADDITION)
 
-/// Draws a single arrow from the buddy to just short of the exact spot Clicky is pointing at.
+/// Draws a single arrow from the buddy to just short of the exact spot Thambi is pointing at.
 /// Arrow only (no circles), and the arrow stops short of the target and sits off to one side,
 /// so the thing being pointed at is never covered. The shaft draws on, the head pops in, then
 /// the whole arrow gently nudges toward the target to draw the eye. White under-strokes keep

@@ -4,9 +4,9 @@
 //
 //  LOCAL PATCH: replaces the ElevenLabs text-to-speech client. Speech now comes from a
 //  free, on-device neural voice (Qwen3-TTS via a local server on 127.0.0.1:8789, see
-//  ~/clicky/tts), played sentence by sentence with a short natural gap between them.
+//  ~/Library/Application Support/Thambi Voice), played sentence by sentence with a short natural gap between them.
 //  If that server isn't running or fails, it falls back to the built-in macOS voice, so
-//  Clicky never goes silent.
+//  Thambi never goes silent.
 //
 //  Voice/cursor sync: the answer is passed in as segments. Each segment can carry a callback
 //  that fires at the exact moment the voice starts saying that segment, which is how the

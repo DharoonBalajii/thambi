@@ -12,8 +12,8 @@ The Xcode project, target and source folder are still called `leanring-buddy` (h
 |---|---|---|
 | Hear | Push-to-talk (`GlobalPushToTalkShortcutMonitor`, listen-only CGEvent tap). Mic starts instantly; audio is buffered until the AssemblyAI websocket is ready (`MicrophoneAudioHandoff`). | AssemblyAI streaming (`u3-rt-pro`), or Apple on-device speech if `VoiceTranscriptionProvider=apple` or no AssemblyAI key |
 | See | `CompanionScreenCaptureUtility` (ScreenCaptureKit), only on the hotkey. `ScreenBusynessMap` is built from the same screenshot in the background. | On device |
-| Think | `ClaudeAPI` streams from OpenRouter's Anthropic-compatible `/api/v1/messages`. `ClickyModelRouter` picks Haiku 5.5 (default) or Sonnet 5.5 per question. | OpenRouter |
-| Speak | `SystemSpeechTTSClient` plays sentence-by-sentence audio from the local voice server; macOS voice fallback. `SpeechSentenceSplitter` + `SpeechAcronymSpeller` (ESP -> "E S P"). | `~/clicky/tts/server.py` (Qwen3-TTS via mlx-audio) on 127.0.0.1:8789 |
+| Think | `ClaudeAPI` streams from OpenRouter's Anthropic-compatible `/api/v1/messages`. `ThambiModelRouter` picks Haiku 5.5 (default) or Sonnet 5.5 per question. | OpenRouter |
+| Speak | `SystemSpeechTTSClient` plays sentence-by-sentence audio from the local voice server; macOS voice fallback. `SpeechSentenceSplitter` + `SpeechAcronymSpeller` (ESP -> "E S P"). | `~/Library/Application Support/Thambi Voice/server.py` (Qwen3-TTS via mlx-audio) on 127.0.0.1:8789 |
 | Point | Answers carry `[POINT:x,y:label]` tags right after the sentence naming the element; each fires when the voice reaches that sentence. `TargetArrowLayout` picks the arrow/label placement that hides the least content. | On device |
 
 ### Panel features (Phase 1 of ROADMAP.md)
@@ -111,12 +111,12 @@ The Windows version is a separate .NET solution in `windows/` that ports these r
 
 ### Security and privacy rules (keep these)
 
-- API keys live only in the macOS Keychain (`ThambiKeychain`, this-device-only, not synced). Never print, log, or write them to disk. `~/clicky/thambi-keys.env`, if present, is imported and then deleted.
+- API keys live only in the macOS Keychain (`ThambiKeychain`, this-device-only, not synced). Never print, log, or write them to disk. `thambi-keys.env` in `~/Library/Application Support/Thambi`, if present, is imported and then deleted. The voice server has its own folder beside it (`Thambi Voice`) because launch makes everything inside the data folder owner-only, file by file, and that must never walk a Python environment.
 - No analytics, no auto-updater, no login item, no local AI proxy. Only Thambi Cloud, AssemblyAI and the local voice server are contacted (plus Notion when connected). Every answer goes through Thambi Cloud (`ThambiCloud.swift`): there is no own-key route and no on-device answers in shipped builds (`ThambiFeatures.answersOnThisMac` is false). https only except 127.0.0.1/localhost, token in the Keychain as `THAMBI_CLOUD_TOKEN`, OpenRouter is never contacted directly (not even the TLS warm-up). `ThambiCloud.builtInServer` is empty until the server has its domain; until then the student enters the address too. The server is `~/VPS/thambi-proxy`; it offers Haiku 5.5 and DeepSeek V4 Flash 0731, and DeepSeek takes Sonnet's slot (`serverModel(for:)`).
 - Network sessions that carry tokens or audio are ephemeral with no URL cache.
 - The voice server binds 127.0.0.1 only, requires header `x-thambi-client: 1`, runs offline (`HF_HUB_OFFLINE=1`), logs lengths not text, and exits when Thambi's process is gone (`--parent-pid`). `VoiceServerLauncher` starts/stops it.
 - `ClaudeAPI.makeRequestBody` enforces the model allowlist, the 1500-token output cap, Haiku `thinking: disabled` (Sonnet rejects it), and prompt caching on the system prompt.
-- "Shut down & remove access" (`ClickyShutdown`) stops the voice server and runs `tccutil reset` for ScreenCapture, Accessibility, Microphone, ListenEvent and All, scoped to Thambi's bundle id. Never run it against the real bundle id in tests; `tccutil` only accepts apps registered in an indexed folder.
+- "Shut down & remove access" (`ThambiShutdown`) stops the voice server and runs `tccutil reset` for ScreenCapture, Accessibility, Microphone, ListenEvent and All, scoped to Thambi's bundle id. Never run it against the real bundle id in tests; `tccutil` only accepts apps registered in an indexed folder.
 - Admin page (`AdminPage.swift`): usage on this Mac only. `ClaudeAPI` records one `ThambiUsage.Event` per answer (kind from its `purpose`, token counts, cost, seconds, and a fixed error label from `ThambiUsage.errorLabel`, never error text) in `usage.jsonl` (mode 0600, 90 days, `ThambiUsageLog`). Nothing on the page is sent anywhere; it is listed in Legal/PRIVACY.md.
 - Notes links: `NotesMarkdown` keeps only http(s) and mailto links clickable (`isSafeLink`); file://, smb:// and app schemes are dropped.
 - Memory (`ThambiMemory`) is a plain text file, mode 0600, at `~/Library/Application Support/Thambi/memory.txt`. It is written only when the user's own transcript says "remember"/"from now on" (or "forget" to remove), never from screen content alone; `sanitizedEntry` refuses anything that looks like a key, password or long number. Its lines are appended to the system prompt after the cached block's text, so keep it short (30 lines max).
@@ -139,5 +139,5 @@ xcodebuild -project leanring-buddy.xcodeproj -scheme leanring-buddy -configurati
 
 - Clear, descriptive names over short ones; comments explain why.
 - SwiftUI for UI, AppKit only where needed (`NSPanel` windows). UI state on `@MainActor`, async/await throughout.
-- Pure logic lives in dependency-free files (`ClickyModelRouter`, `SpeechSentenceSplitter`, `SpeechAcronymSpeller`, `TargetArrowLayout`, `ScreenBusynessMap`, `ClickyShutdown`) so it can be unit-tested with `swiftc`.
+- Pure logic lives in dependency-free files (`ThambiModelRouter`, `SpeechSentenceSplitter`, `SpeechAcronymSpeller`, `TargetArrowLayout`, `ScreenBusynessMap`, `ThambiShutdown`) so it can be unit-tested with `swiftc`.
 - Don't add features or refactor beyond what was asked.

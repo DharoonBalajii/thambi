@@ -1,5 +1,5 @@
 //
-//  ClickyModelRouter.swift
+//  ThambiModelRouter.swift
 //  leanring-buddy
 //
 //  LOCAL ADDITION: decides per question whether to use Haiku (cheap, default) or
@@ -18,7 +18,7 @@
 
 import Foundation
 
-enum ClickyModelRouter {
+enum ThambiModelRouter {
     static let haikuModelID = "anthropic/claude-haiku-5.5"
     static let sonnetModelID = "anthropic/claude-sonnet-5.5"
     /// Stored in the "selected model" setting when the user wants automatic routing.

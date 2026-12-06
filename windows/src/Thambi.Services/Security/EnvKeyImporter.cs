@@ -6,7 +6,7 @@ namespace Thambi.Services.Security;
 /// The one way keys arrive without being typed into a window: a git-ignored .env file
 /// (OPENROUTER_API_KEY=..., ASSEMBLYAI_API_KEY=...) dropped next to Thambi.exe or in
 /// %LOCALAPPDATA%\Thambi\thambi-keys.env. Its keys move into the secret store (Credential
-/// Manager) and the file is deleted, as the Mac does with ~/clicky/thambi-keys.env. Values are
+/// Manager) and the file is deleted, as the Mac does with thambi-keys.env in its data folder. Values are
 /// never logged or returned; only which kinds were imported.
 /// </summary>
 public static class EnvKeyImporter

@@ -17,7 +17,7 @@ import Foundation
 /// One small AI request outside the chat: the study features each send one and read its text.
 @MainActor
 enum StudyAI {
-    private static let api = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ClickyModelRouter.haikuModelID, purpose: .practice)
+    private static let api = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ThambiModelRouter.haikuModelID, purpose: .practice)
 
     static func complete(system: String, document: String?, prompt: String, images: [(data: Data, label: String)] = [], maximumOutputTokens: Int = 1_200,
                          onText: @escaping @MainActor @Sendable (String) -> Void = { _ in }) async throws -> (text: String, rupees: Double) {
@@ -33,7 +33,7 @@ enum StudyAI {
             throw LocalAnswers.LocalError.failed("You're offline. Thambi needs the internet to answer.")
         case .cloud: break
         }
-        api.model = ClickyModelRouter.haikuModelID
+        api.model = ThambiModelRouter.haikuModelID
         let (text, _) = try await api.analyzeImageStreaming(
             images: images, systemPrompt: system, documentText: document, cachesDocumentText: false,
             maximumOutputTokens: maximumOutputTokens, userPrompt: prompt, onTextChunk: onText

@@ -2,7 +2,8 @@
 //  VoiceServerLauncher.swift
 //  leanring-buddy
 //
-//  LOCAL ADDITION: opening Thambi starts its local voice (the Qwen3-TTS server in ~/clicky/tts)
+//  LOCAL ADDITION: opening Thambi starts its local voice (the Qwen3-TTS server in
+//  ~/Library/Application Support/Thambi Voice)
 //  and quitting Thambi stops it, so no Terminal is ever needed.
 //
 //  • Runs a fixed program with fixed arguments (no shell, no user input).
@@ -16,7 +17,10 @@ import Foundation
 
 @MainActor
 final class VoiceServerLauncher {
-    static let voiceFolderPath = NSHomeDirectory() + "/clicky/tts"
+    /// Its own folder, beside Thambi's data folder rather than inside it: the data folder is made
+    /// owner-only file by file at launch, which a Python environment must not go through.
+    /// ThambiShutdown matches the same path.
+    static let voiceFolderPath = NSHomeDirectory() + "/Library/Application Support/Thambi Voice"
     private static let healthURL = URL(string: "http://127.0.0.1:8789/health")!
 
     private var voiceServerProcess: Process?

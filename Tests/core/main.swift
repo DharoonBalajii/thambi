@@ -97,8 +97,8 @@ check(ThambiSettings.clampedVoiceSpeed(9) == ThambiSettings.maximumVoiceSpeed &&
 check(ThambiSettings.voiceSpeedLabel(1.04) == "1.0x", "speed label")
 check(ThambiSettings.shortenedForHistory(String(repeating: "a", count: 900)).count < 650, "history shortened")
 check(ThambiSettings.preparedTypedQuestion("  ") == nil && ThambiSettings.preparedTypedQuestion(String(repeating: "q", count: 5000))?.count == 2000, "typed question capped")
-check(ClickyModelRouter.chooseModel(forTranscript: "what is this", selectedMode: ClickyModelRouter.autoModeIdentifier).modelID == ClickyModelRouter.haikuModelID, "simple question uses Haiku")
-check(ClickyModelRouter.chooseModel(forTranscript: "anything", selectedMode: ClickyModelRouter.sonnetModelID).modelID == ClickyModelRouter.sonnetModelID, "fixed Sonnet respected")
+check(ThambiModelRouter.chooseModel(forTranscript: "what is this", selectedMode: ThambiModelRouter.autoModeIdentifier).modelID == ThambiModelRouter.haikuModelID, "simple question uses Haiku")
+check(ThambiModelRouter.chooseModel(forTranscript: "anything", selectedMode: ThambiModelRouter.sonnetModelID).modelID == ThambiModelRouter.sonnetModelID, "fixed Sonnet respected")
 
 // MARK: Whole document
 let combined = OpenDocumentReader.combinedText(pageTexts: ["a  b", "", String(repeating: "x", count: 500)], maximumCharacters: 300)

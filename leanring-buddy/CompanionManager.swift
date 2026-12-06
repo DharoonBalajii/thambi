@@ -126,7 +126,7 @@ final class CompanionManager: ObservableObject {
     static let openRouterMessagesURL = "https://openrouter.ai/api/v1/messages"
 
     lazy var claudeAPI: ClaudeAPI = {
-        return ClaudeAPI(proxyURL: Self.openRouterMessagesURL, model: ClickyModelRouter.haikuModelID)
+        return ClaudeAPI(proxyURL: Self.openRouterMessagesURL, model: ThambiModelRouter.haikuModelID)
     }()
 
     lazy var systemSpeechTTSClient: SystemSpeechTTSClient = {
@@ -333,22 +333,22 @@ final class CompanionManager: ObservableObject {
     @Published var isOverlayVisible: Bool = false
 
     /// LOCAL: model mode for voice responses. "auto" (default) uses Haiku for everyday
-    /// questions and escalates to Sonnet only when needed (see ClickyModelRouter);
+    /// questions and escalates to Sonnet only when needed (see ThambiModelRouter);
     /// or the user pins Haiku / Sonnet in the panel. Persisted to UserDefaults
     /// (new key, so any old pinned choice from before auto mode is ignored).
-    @Published var selectedModel: String = UserDefaults.standard.string(forKey: "selectedModelMode") ?? ClickyModelRouter.autoModeIdentifier
+    @Published var selectedModel: String = UserDefaults.standard.string(forKey: "selectedModelMode") ?? ThambiModelRouter.autoModeIdentifier
 
     func setSelectedModel(_ model: String) {
         selectedModel = model
         UserDefaults.standard.set(model, forKey: "selectedModelMode")
     }
 
-    /// User preference for whether the Clicky cursor should be shown.
+    /// User preference for whether the Thambi cursor should be shown.
     /// When toggled off, the overlay is hidden and push-to-talk is disabled.
     /// Persisted to UserDefaults so the choice survives app restarts.
-    @Published var isClickyCursorEnabled: Bool = UserDefaults.standard.object(forKey: "isClickyCursorEnabled") == nil
+    @Published var isThambiCursorEnabled: Bool = UserDefaults.standard.object(forKey: "isThambiCursorEnabled") == nil
         ? true
-        : UserDefaults.standard.bool(forKey: "isClickyCursorEnabled")
+        : UserDefaults.standard.bool(forKey: "isThambiCursorEnabled")
 
     /// Whether the user has completed onboarding at least once. Persisted
     /// to UserDefaults so the Start button only appears on first launch.
@@ -380,7 +380,7 @@ final class CompanionManager: ObservableObject {
         // still granted, show the cursor overlay immediately. If permissions
         // were revoked (e.g. signing change), don't show the cursor — the
         // panel will show the permissions UI instead.
-        if hasCompletedOnboarding && allPermissionsGranted && isClickyCursorEnabled {
+        if hasCompletedOnboarding && allPermissionsGranted && isThambiCursorEnabled {
             overlayWindowManager.hasShownOverlayBefore = true
             overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
             isOverlayVisible = true
@@ -393,7 +393,7 @@ final class CompanionManager: ObservableObject {
     /// the overlay so the welcome animation plays.
     func triggerOnboarding() {
         // Post notification so the panel manager can dismiss the panel
-        NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
+        NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
 
         // Mark onboarding as completed so the Start button won't appear
         // again on future launches — the cursor will auto-show instead
@@ -511,7 +511,7 @@ final class CompanionManager: ObservableObject {
                     UserDefaults.standard.set(true, forKey: "hasScreenContentPermission")
 
                     // If onboarding was already completed, show the cursor overlay now
-                    if hasCompletedOnboarding && allPermissionsGranted && !isOverlayVisible && isClickyCursorEnabled {
+                    if hasCompletedOnboarding && allPermissionsGranted && !isOverlayVisible && isThambiCursorEnabled {
                         overlayWindowManager.hasShownOverlayBefore = true
                         overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
                         isOverlayVisible = true
@@ -664,13 +664,13 @@ final class CompanionManager: ObservableObject {
 
         transientHideTask?.cancel()
         transientHideTask = nil
-        if !isClickyCursorEnabled && !isOverlayVisible {
+        if !isThambiCursorEnabled && !isOverlayVisible {
             overlayWindowManager.hasShownOverlayBefore = true
             overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
             isOverlayVisible = true
         }
         // Close the panel so it isn't covering the screen while Thambi points.
-        NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
+        NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
 
         buddyDictationManager.cancelCurrentDictation(preserveDraftText: false)
         clearDetectedElementLocation()
@@ -700,14 +700,14 @@ final class CompanionManager: ObservableObject {
             transientHideTask = nil
 
             // If the cursor is hidden, bring it back transiently for this interaction
-            if !isClickyCursorEnabled && !isOverlayVisible {
+            if !isThambiCursorEnabled && !isOverlayVisible {
                 overlayWindowManager.hasShownOverlayBefore = true
                 overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
                 isOverlayVisible = true
             }
 
             // Dismiss the menu bar panel so it doesn't cover the screen
-            NotificationCenter.default.post(name: .clickyDismissPanel, object: nil)
+            NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
 
             // Cancel any in-progress response and TTS from a previous utterance
             currentResponseTask?.cancel()
@@ -766,7 +766,7 @@ final class CompanionManager: ObservableObject {
 
     /// The "Shut down & remove access" button: stops Thambi's voice server,
     /// removes Thambi's Screen Recording, Accessibility, Microphone and Input Monitoring permissions,
-    /// and quits. Afterwards nothing of Clicky is running or allowed to see or hear anything; the next
+    /// and quits. Afterwards nothing of Thambi is running or allowed to see or hear anything; the next
     /// launch asks for the permissions again.
     func shutDownCompletelyAndRemovePermissions() {
         notesPanelController.close()
@@ -774,8 +774,8 @@ final class CompanionManager: ObservableObject {
         currentResponseTask?.cancel()
         systemSpeechTTSClient.stopPlayback()
 
-        let helperResults = ClickyShutdown.stopHelperProcesses(matching: ClickyShutdown.defaultHelperProcessPatterns())
-        let permissionResults = ClickyShutdown.removePermissions(forBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.dharoon.thambi")
+        let helperResults = ThambiShutdown.stopHelperProcesses(matching: ThambiShutdown.defaultHelperProcessPatterns())
+        let permissionResults = ThambiShutdown.removePermissions(forBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.dharoon.thambi")
         for result in helperResults + permissionResults {
             print("🔒 Shutdown: \(result.description) — \(result.succeeded ? "ok" : "FAILED")")
         }

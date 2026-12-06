@@ -52,7 +52,7 @@ final class StudyChatModel: ObservableObject {
     private(set) var lastTokenSummary = ""
 
     private let library: StudyLibraryStore
-    private let claudeAPI = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ClickyModelRouter.haikuModelID, purpose: .typed)
+    private let claudeAPI = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ThambiModelRouter.haikuModelID, purpose: .typed)
     private let conversations = StudyConversationStore.shared
     /// The conversation on screen; a new one gets a new file.
     @Published private(set) var conversationID = UUID()
@@ -135,7 +135,7 @@ final class StudyChatModel: ObservableObject {
                 await self.answerOnThisMac(answerID, question: question, format: format, mode: modeForThisQuestion, found: found.sources, history: history)
                 return
             }
-            let modelDecision = ClickyModelRouter.chooseModel(forTranscript: question, selectedMode: UserDefaults.standard.string(forKey: "selectedModelMode") ?? ClickyModelRouter.autoModeIdentifier)
+            let modelDecision = ThambiModelRouter.chooseModel(forTranscript: question, selectedMode: UserDefaults.standard.string(forKey: "selectedModelMode") ?? ThambiModelRouter.autoModeIdentifier)
             claudeAPI.model = modelDecision.modelID
             let writeRule = modeForThisQuestion.mayWrite
                 ? ""

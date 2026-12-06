@@ -39,7 +39,7 @@ The load test plan for Thambi Cloud is kept with the server code, outside this p
 
 | # | Improvement | Why | Size |
 |---|---|---|---|
-| 20 | **README** | Still says Sonnet answers hard questions at ₹0.7 to 1.4. On Thambi Cloud, DeepSeek takes that place at about Haiku's price. The cost table and the file list (`ClickyModelRouter`) need updating. | S |
+| 20 | **README** | Still says Sonnet answers hard questions at ₹0.7 to 1.4. On Thambi Cloud, DeepSeek takes that place at about Haiku's price. The cost table and the file list (`ThambiModelRouter`) need updating. | S |
 | 21 | **ROADMAP.md** | Its rules still say "No accounts, no Thambi server", and "Haiku by default, Sonnet for hard questions". | S |
 | 22 | **PUBLIC-RELEASE.md** | Still recommends bring-your-own-key plus on-device answers, which the Mac app no longer offers. It says the policy is at version 2 (it is version 4) and describes a three-step first run (the welcome window has six). | S |
 

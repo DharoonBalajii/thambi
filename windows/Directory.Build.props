@@ -13,6 +13,6 @@
     <ThambiWindowsMinVersion>10.0.19041.0</ThambiWindowsMinVersion>
     <Company>Thambi</Company>
     <Product>Thambi</Product>
-    <Copyright>MIT licence; based on Clicky by Farza (MIT)</Copyright>
+    <Copyright>Copyright (c) 2026 Dharoon Balajii. All rights reserved. Includes MIT-licensed code, see THIRD-PARTY-NOTICES.md.</Copyright>
   </PropertyGroup>
 </Project>
