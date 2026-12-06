@@ -13,13 +13,25 @@ struct FriendsPage: View {
     @ObservedObject var library: StudyLibraryStore
     @ObservedObject var practice: StudyPracticeStore
 
+    @ObservedObject var online = OnlineChatStore.shared
+
     @State private var selectedFriendID: UUID?
     @State private var draftName = ""
+    /// "online": friends anywhere, through the Thambi server. "nearby": same Wi-Fi, no server.
+    @AppStorage("friendsPageMode") private var mode = "online"
 
     var body: some View {
         VStack(spacing: 0) {
-            PageHeader(title: "Friends", subtitle: subtitle) {
-                if social.isEnabled {
+            PageHeader(title: "Friends", subtitle: mode == "online" ? onlineSubtitle : subtitle) {
+                Picker("Where", selection: $mode) {
+                    Text("Online").tag("online")
+                    Text("Same Wi-Fi").tag("nearby")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("Online friends chat through the Thambi server, encrypted end to end. Same Wi-Fi works with no server.")
+                if mode == "nearby" && social.isEnabled {
                     Toggle("Study with friends", isOn: Binding(get: { social.isEnabled }, set: { social.setEnabled($0) }))
                         .labelsHidden()
                         .toggleStyle(.switch)
@@ -29,7 +41,9 @@ struct FriendsPage: View {
                 }
             }
             Color.clear.frame(height: 16)
-            if social.isEnabled {
+            if mode == "online" {
+                OnlineFriendsView(chat: online)
+            } else if social.isEnabled {
                 HStack(spacing: 0) {
                     peopleColumn.frame(width: 290)
                     Rectangle().fill(DS.Colors.borderSubtle).frame(width: 1)
@@ -55,6 +69,12 @@ struct FriendsPage: View {
         .onChange(of: social.friends.count) { _, _ in
             if social.friend(selectedFriendID ?? UUID()) == nil { selectedFriendID = social.sortedFriends.first?.id }
         }
+    }
+
+    private var onlineSubtitle: String {
+        guard online.isEnabled else { return "Off" }
+        let count = online.friends.filter(\.online).count
+        return count == 0 ? "No friends online right now" : "\(count) \(count == 1 ? "friend" : "friends") online"
     }
 
     private var subtitle: String {

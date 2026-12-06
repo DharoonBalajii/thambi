@@ -150,10 +150,20 @@ extension CompanionManager {
                 // Build image labels with the actual screenshot pixel dimensions
                 // so Claude's coordinate space matches the image it sees. We
                 // scale from screenshot pixels to display points ourselves.
+                // Draw while talking: the student's strokes are drawn into their screen's picture.
+                let sketches = studentSketches
                 let labeledImages = screenCaptures.map { capture in
                     let dimensionInfo = " (image dimensions: \(capture.screenshotWidthInPixels)x\(capture.screenshotHeightInPixels) pixels)"
-                    return (data: capture.imageData, label: capture.label + dimensionInfo)
+                    let marks = ScreenSketchRules.sketches(sketches, on: capture.displayFrame)
+                    let imageData = marks.isEmpty ? capture.imageData
+                        : ScreenSketchRules.drawing(marks, ontoJPEG: capture.imageData, displayFrame: capture.displayFrame) ?? capture.imageData
+                    return (data: imageData, label: capture.label + dimensionInfo)
                 }
+                let sketchNote = ScreenSketchRules.promptNote(
+                    sketches: sketches,
+                    screens: screenCaptures.map { (displayFrame: $0.displayFrame, pixelSize: CGSize(width: $0.screenshotWidthInPixels, height: $0.screenshotHeightInPixels)) }
+                )
+                if sketchNote != nil { print("✏️ Your marks go with the screenshot") }
                 // Today's pictures (Thambi Cloud): send as many screens as are left, the one with the
                 // pointer first. With none left the question goes on its own and the answer says so.
                 let picturesAllowed = ThambiCloud.picturesToSend(available: labeledImages.count, uploadsLeft: ThambiCloud.allowanceToday()?.uploadsLeft)
@@ -210,7 +220,7 @@ extension CompanionManager {
                         documentText: referenceSections.isEmpty ? nil : referenceSections.joined(separator: "\n\n"),
                         extraInstructions: extraInstructions.isEmpty ? nil : extraInstructions.joined(separator: "\n\n"),
                         conversationHistory: historyForAPI,
-                        userPrompt: transcript + (withoutScreen ? ThambiCloud.withoutScreenPromptNote : ""),
+                        userPrompt: transcript + (withoutScreen ? ThambiCloud.withoutScreenPromptNote : (sketchNote ?? "")),
                         onTextChunk: { _ in
                             // No streaming text display — spinner stays until TTS plays
                         }
@@ -377,6 +387,7 @@ extension CompanionManager {
                 let finishTimedEvents: @MainActor () -> Void = { [weak self] in
                     self?.drawingPanelController.revealAll()
                     self?.clearScreenMarksSoon()
+                    self?.clearStudentSketchesSoon()
                 }
                 let syncedTargetLabels = parseResult.speechSegments.compactMap { $0.target.map { "\"\($0.label ?? "element")\"" } }
                 pendingSpeechSyncedPointTargetCount = syncedTargetLabels.count
@@ -442,6 +453,7 @@ extension CompanionManager {
                 print("⚠️ Companion response error: \(error)")
                 if !Task.isCancelled {
                     speakErrorFallback(for: error)
+                    clearStudentSketches()
                     isAnswerInProgress = false
                 }
             }

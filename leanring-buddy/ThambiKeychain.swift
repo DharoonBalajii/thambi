@@ -25,6 +25,8 @@ enum ThambiKeychain {
         case notion = "NOTION_API_KEY"
         /// The student's personal Thambi Cloud access token (thb_...), when they use the server.
         case thambiCloud = "THAMBI_CLOUD_TOKEN"
+        /// This Mac's private key for online friends chat. Made on this Mac, never sent anywhere.
+        case chatIdentity = "THAMBI_CHAT_IDENTITY"
     }
 
     private static let serviceName = "com.dharoon.thambi.api-keys"
@@ -32,7 +34,7 @@ enum ThambiKeychain {
 
     /// Test runs of a Debug build (started with -ThambiDebug… arguments) never touch the Keychain:
     /// the real keys belong to the installed app, and macOS would ask for a password each time.
-    private static let isOffLimits: Bool = {
+    static let isOffLimits: Bool = {
         #if DEBUG
         if ThambiTestRun.isActive { return true }
         return CommandLine.arguments.contains { $0.hasPrefix("-ThambiDebug") } && !CommandLine.arguments.contains("-ThambiDebugUseKeys")
@@ -40,6 +42,31 @@ enum ThambiKeychain {
         return false
         #endif
     }()
+
+    /// What the Keychain said about one key: there, not there, or could not be asked (locked
+    /// after wake, access refused). Callers that would make a new key must only do so on `missing`.
+    enum Lookup: Equatable {
+        case found(String)
+        case missing
+        case unavailable(OSStatus)
+    }
+
+    static func lookup(_ keyName: KeyName) -> Lookup {
+        guard !isOffLimits else { return .missing }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: serviceName,
+            kSecAttrAccount as String: keyName.rawValue,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return .missing }
+        guard status == errSecSuccess else { return .unavailable(status) }
+        guard let data = result as? Data, let value = String(data: data, encoding: .utf8), !value.isEmpty else { return .missing }
+        return .found(value)
+    }
 
     /// Reads a key from the Keychain (nil if not stored).
     static func read(_ keyName: KeyName) -> String? {
@@ -62,12 +89,20 @@ enum ThambiKeychain {
     /// Stores (or replaces) a key. Items are this-device-only and never synced to iCloud.
     @discardableResult
     static func save(_ value: String, for keyName: KeyName) -> Bool {
+        guard !isOffLimits else { return false }
         let identity: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: keyName.rawValue
         ]
-        SecItemDelete(identity as CFDictionary)
+        // Update in place when it is there, so a failure never leaves no key at all.
+        let changes: [String: Any] = [
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let updated = SecItemUpdate(identity as CFDictionary, changes as CFDictionary)
+        if updated == errSecSuccess { return true }
+        guard updated == errSecItemNotFound else { return false }
         var item = identity
         item[kSecValueData as String] = Data(value.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly

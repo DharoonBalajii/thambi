@@ -307,6 +307,11 @@ struct BlueCursorView: View {
             })
             .allowsHitTesting(false)
 
+            // What the student circled or underlined while asking, in their amber.
+            StudentSketchLayer(strokes: companionManager.studentSketches.filter { $0.displayFrame == screenFrame }.map { sketch in
+                (id: sketch.id, points: sketch.points.map { CGPoint(x: $0.x - screenFrame.minX, y: screenFrame.maxY - $0.y) })
+            })
+
             // Drawn arrow from the buddy to just short of the exact spot being pointed at.
             if let highlightedTargetInSwiftUI {
                 TargetHighlightView(target: highlightedTargetInSwiftUI, buddyRestingPosition: highlightedBuddyRestingPosition)

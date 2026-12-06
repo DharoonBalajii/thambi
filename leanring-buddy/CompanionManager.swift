@@ -68,6 +68,28 @@ final class CompanionManager: ObservableObject {
         if !screenMarks.isEmpty { screenMarks = [] }
     }
 
+    /// Circles and lines the student drew while holding the talk keys (Draw while talking).
+    @Published var studentSketches: [StudentSketch] = []
+    let studentSketchController = StudentSketchController()
+    var studentSketchesClearTask: Task<Void, Never>?
+
+    func clearStudentSketches() {
+        studentSketchesClearTask?.cancel()
+        studentSketchesClearTask = nil
+        if !studentSketches.isEmpty { studentSketches = [] }
+    }
+
+    /// The student's marks stay a few seconds after the answer, like Thambi's own.
+    func clearStudentSketchesSoon() {
+        guard !studentSketches.isEmpty else { return }
+        studentSketchesClearTask?.cancel()
+        studentSketchesClearTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.studentSketches = []
+        }
+    }
+
     /// Marks stay a little while after the voice stops, long enough to look once more.
     func clearScreenMarksSoon() {
         guard !screenMarks.isEmpty else { return }
@@ -634,6 +656,7 @@ final class CompanionManager: ObservableObject {
         if errorSpeechSynthesizer.isSpeaking { errorSpeechSynthesizer.stopSpeaking() }
         clearDetectedElementLocation()
         clearScreenMarks()
+        clearStudentSketches()
         drawingPanelController.revealAll()
         pendingSpeechSyncedPointTargetCount = 0
         isAnswerInProgress = false
@@ -709,6 +732,15 @@ final class CompanionManager: ObservableObject {
             // Dismiss the menu bar panel so it doesn't cover the screen
             NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
 
+            // Draw while talking: while the keys are held, a drag marks part of the screen.
+            clearStudentSketches()
+            if ThambiSettings.drawWhileTalking {
+                studentSketchController.begin { [weak self] sketch in
+                    self?.studentSketches.append(sketch)
+                    print("✏️ You marked part of the screen (\(sketch.points.count) points)")
+                }
+            }
+
             // Cancel any in-progress response and TTS from a previous utterance
             currentResponseTask?.cancel()
             systemSpeechTTSClient.stopPlayback()
@@ -756,6 +788,7 @@ final class CompanionManager: ObservableObject {
             // leaves the waveform overlay stuck on screen indefinitely.
             pendingKeyboardShortcutStartTask?.cancel()
             pendingKeyboardShortcutStartTask = nil
+            studentSketchController.end()
             buddyDictationManager.stopPushToTalkFromKeyboardShortcut()
         case .none:
             break

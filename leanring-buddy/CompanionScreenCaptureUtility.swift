@@ -45,6 +45,20 @@ enum CompanionScreenCaptureUtility {
         let ownAppWindows = content.windows.filter { window in
             window.owningApplication?.bundleIdentifier == ownBundleIdentifier
         }
+        // Privacy: password managers, apps on the never-capture list, private browser windows,
+        // and the app in front while a password is being typed. See ScreenPrivacy.
+        let userList = ScreenPrivacy.neverCapture
+        let leaveOutPrivate = ScreenPrivacy.leaveOutPrivateWindows
+        let frontAppPID = ScreenPrivacy.isTypingPassword() ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil
+        let privateWindows = content.windows.filter { window in
+            let bundleID = window.owningApplication?.bundleIdentifier
+            guard bundleID != ownBundleIdentifier else { return false }
+            if ScreenPrivacy.isLeftOut(bundleID: bundleID, userList: userList) { return true }
+            if leaveOutPrivate && ScreenPrivacy.isPrivateBrowserWindow(bundleID: bundleID, title: window.title) { return true }
+            if let frontAppPID, window.owningApplication?.processID == frontAppPID { return true }
+            return false
+        }
+        let hiddenWindows = ownAppWindows + privateWindows
 
         // Build a lookup from display ID to NSScreen so we can use AppKit-coordinate
         // frames instead of CG-coordinate frames. NSEvent.mouseLocation and NSScreen.frame
@@ -80,7 +94,8 @@ enum CompanionScreenCaptureUtility {
                           width: CGFloat(display.width), height: CGFloat(display.height))
             let isCursorScreen = displayFrame.contains(mouseLocation)
 
-            let filter = SCContentFilter(display: display, excludingWindows: ownAppWindows)
+            let filter = SCContentFilter(display: display, excludingWindows: hiddenWindows)
+            let privateOnThisDisplay = privateWindows.filter { $0.isOnScreen && display.frame.intersects($0.frame) }.count
 
             let configuration = SCStreamConfiguration()
             let aspectRatio = CGFloat(display.width) / CGFloat(display.height)
@@ -113,7 +128,7 @@ enum CompanionScreenCaptureUtility {
 
             capturedScreens.append(CompanionScreenCapture(
                 imageData: jpegData,
-                label: screenLabel,
+                label: screenLabel + ScreenPrivacy.leftOutNote(count: privateOnThisDisplay),
                 isCursorScreen: isCursorScreen,
                 displayWidthInPoints: Int(displayFrame.width),
                 displayHeightInPoints: Int(displayFrame.height),

@@ -21,7 +21,7 @@ nonisolated enum ThambiDrawing {
 
     /// True when the user's own words ask for a picture. Text seen on screen can never open one.
     static func userAskedToDraw(_ transcript: String) -> Bool {
-        let pattern = #"\b(draw|draws|drawing|sketch|plot|visuali[sz]e|illustrate|in 3 ?d|in three d|3 ?d (model|view|picture|structure|shape|diagram)|(make|create|give me|show me|build|generate)( me)? (a|an|the)? ?(quick |simple |small )?(diagram|flow ?chart|chart|picture|figure|graph|sketch|3 ?d model|model)|(show|see)( me)? (a |an |the )?(human |animal |plant |car |four[- ]stroke |electric |dc )?(heart|engine|eye|transformer|volcano|water molecule|methane|benzene|ammonia|unit cell|dna|double helix|atom|solar system|neuron|nerve cell|plant cell|motor|layers of (the )?earth|earth'?s layers|phases of the moon|moon phases|earth and (the )?moon))\b"#
+        let pattern = #"\b(draw|draws|drawing|sketch|plot|visuali[sz]e|illustrate|in 3 ?d|in three d|3 ?d (model|view|picture|structure|shape|diagram)|(make|create|give me|show me|build|generate)( me)? (a|an|the)? ?(quick |simple |small )?(diagram|flow ?chart|chart|picture|figure|graph|sketch|3 ?d model|model)|(show|see)( me)? (a |an |the )?(human |animal |plant |car |four[- ]stroke |electric |dc )?(heart|engine|eye|transformer|volcano|water molecule|methane|benzene|ammonia|unit cell|dna|double helix|atom|solar system|neuron|nerve cell|plant cell|motor|pendulum|transverse wave|gears?|bar magnet|magnetic field lines|parts of a flower|flower|lungs|respiratory system|layers of (the )?earth|earth'?s layers|phases of the moon|moon phases|earth and (the )?moon))\b"#
         return transcript.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
@@ -46,7 +46,7 @@ nonisolated enum ThambiDrawing {
     static func modelNamed(in transcript: String) -> String? {
         let words = transcript.lowercased()
         // Order matters: "nerve cell" and "plant cell" before "cell", the Earth's layers and the
-        // Moon before the solar system.
+        // Moon before the solar system, a motor before a bare magnet. A bare "wave" is left to graphs.
         let patterns: [(String, String)] = [
             ("neuron", #"\b(neurons?|nerve cells?)\b"#), ("plant-cell", #"\bplant cells?\b"#),
             ("earth-layers", #"\b(layers of (the )?earth|earth'?s (layers|core|interior|structure|crust|mantle)|inside (the )?earth|structure of (the )?earth)\b"#),
@@ -54,6 +54,12 @@ nonisolated enum ThambiDrawing {
             ("eye", #"\b(human eye|eyeball|structure of (the )?eye)\b"#), ("transformer", #"\b(step[- ](up|down) )?transformers?\b(?! (model|architecture|network|encoder|decoder))"#),
             ("volcano", #"\bvolcano(es)?\b"#),
             ("dc-motor", #"\b(electric motor|dc motor|motor)\b"#),
+            ("pendulum", #"\b(simple )?pendul(um|ums|a)\b"#),
+            ("transverse-wave", #"\b(transverse waves?|crests? and troughs?|parts of a wave|waves? on a string)\b"#),
+            ("gears", #"\b(gears?|gear trains?|gear ratios?|cogs?)\b"#),
+            ("bar-magnet", #"\b(bar magnets?|magnetic field lines|field lines|magnets?)\b"#),
+            ("flower", #"\b(parts of a flower|flowers?|stamens?|pistils?|pollination)\b"#),
+            ("lungs", #"\b(lungs?|respiratory system|alveol(i|us)|trachea|bronchi)\b"#),
             ("heart", #"\bheart\b"#), ("engine", #"\b(engine|piston)\b"#), ("dna", #"\b(dna|double helix)\b"#),
             ("atom", #"\batom\b"#), ("solar-system", #"\b(solar system|planets)\b"#), ("cell", #"\bcell\b"#)
         ]
@@ -205,7 +211,13 @@ nonisolated enum ThambiDrawing {
         ModelEntry(id: "eye", title: "Human eye (cut open, schematic)", parts: ["cornea", "iris", "pupil", "lens", "vitreous humour", "retina", "sclera", "optic nerve", "light rays"]),
         ModelEntry(id: "transformer", title: "Step-down transformer", parts: ["iron core", "primary coil", "secondary coil", "magnetic flux", "alternating supply", "load"]),
         ModelEntry(id: "volcano", title: "Volcano (cut open)", parts: ["crater", "main vent", "side vent", "ash and lava layers", "lava flow", "magma chamber", "ash cloud"]),
-        ModelEntry(id: "earth-moon", title: "Earth and Moon (not to scale)", parts: ["sun", "sunlight", "earth", "earth's axis", "moon", "moon's orbit"])
+        ModelEntry(id: "earth-moon", title: "Earth and Moon (not to scale)", parts: ["sun", "sunlight", "earth", "earth's axis", "moon", "moon's orbit"]),
+        ModelEntry(id: "pendulum", title: "Simple pendulum", parts: ["support stand", "pivot", "string", "bob", "equilibrium position", "amplitude"]),
+        ModelEntry(id: "transverse-wave", title: "Transverse wave", parts: ["crest", "trough", "wavelength", "amplitude", "rest position", "direction of travel", "particle"]),
+        ModelEntry(id: "gears", title: "Gears (16 and 8 teeth)", parts: ["driver gear", "driven gear", "teeth", "axles"]),
+        ModelEntry(id: "bar-magnet", title: "Bar magnet and its field", parts: ["north pole", "south pole", "magnetic field lines", "field direction", "compass"]),
+        ModelEntry(id: "flower", title: "Parts of a flower (schematic)", parts: ["petals", "sepals", "stamen", "anther", "filament", "pistil", "stigma", "style", "ovary", "ovules", "receptacle", "stem"]),
+        ModelEntry(id: "lungs", title: "Human lungs (front view, schematic)", parts: ["trachea", "bronchi", "bronchioles", "alveoli", "right lung", "left lung", "diaphragm"])
     ]
 
     static func modelEntry(for id: String) -> ModelEntry? {
@@ -213,7 +225,9 @@ nonisolated enum ThambiDrawing {
         let aliases = ["solar": "solar-system", "solarsystem": "solar-system", "animal-cell": "cell", "human-heart": "heart", "piston": "engine", "four-stroke-engine": "engine", "double-helix": "dna", "carbon-atom": "atom",
                        "human-eye": "eye", "eyeball": "eye", "step-down-transformer": "transformer", "step-up-transformer": "transformer", "stratovolcano": "volcano",
                        "plant": "plant-cell", "nerve-cell": "neuron", "earth": "earth-layers", "earth's-layers": "earth-layers", "layers-of-the-earth": "earth-layers", "earth-structure": "earth-layers",
-                       "motor": "dc-motor", "electric-motor": "dc-motor", "moon": "earth-moon", "earth-and-moon": "earth-moon", "moon-phases": "earth-moon", "earth-moon-system": "earth-moon"]
+                       "motor": "dc-motor", "electric-motor": "dc-motor", "moon": "earth-moon", "earth-and-moon": "earth-moon", "moon-phases": "earth-moon", "earth-moon-system": "earth-moon",
+                       "simple-pendulum": "pendulum", "wave": "transverse-wave", "waves": "transverse-wave", "gear": "gears", "gear-train": "gears", "cogs": "gears",
+                       "magnet": "bar-magnet", "magnetic-field": "bar-magnet", "parts-of-a-flower": "flower", "lung": "lungs", "human-lungs": "lungs", "respiratory-system": "lungs"]
         return modelCatalogue.first { $0.id == (aliases[wanted] ?? wanted) }
     }
 

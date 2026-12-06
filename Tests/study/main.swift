@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 var failures = 0, passes = 0
 func check(_ ok: Bool, _ name: String) { if ok { passes += 1 } else { failures += 1; print("FAIL:", name) } }
 
@@ -450,6 +451,75 @@ check((((longNote[0]["paragraph"] as? [String: Any])?["rich_text"]) as? [[String
 check(NoteBlocks.notionRequests(NoteBlocks.notionJSON((0..<200).map { _ in .divider })).map(\.count) == [90, 90, 20], "requests of at most ninety")
 check(NoteBlocks.notionPageID(from: "https://www.notion.so/me/My-notes-0123456789abcdef0123456789abcdef?pvs=4") == "01234567-89ab-cdef-0123-456789abcdef", "page link")
 check(NoteBlocks.notionPageID(from: "https://evil.com/0123456789abcdef0123456789abcdef") == nil && NoteBlocks.notionPageID(from: "hello") == nil, "other links refused")
+
+// MARK: Online friends chat
+check(OnlineChat.normalizedCode("k7qm 2xpa") == "K7QM-2XPA" && OnlineChat.normalizedCode("K7QM2XPA") == "K7QM-2XPA", "codes normalised")
+check(OnlineChat.normalizedCode("K7QM-2XP0") == nil && OnlineChat.normalizedCode("short") == nil && OnlineChat.normalizedCode("K7QM-2XPAB") == nil, "bad codes refused")
+check(OnlineChat.avatarID(for: "AAAA-BBBB") == OnlineChat.avatarID(for: "AAAA-BBBB") && OnlineChat.avatarID(for: "AAAA-BBBB") != OnlineChat.avatarID(for: "AAAA-BBBC"), "avatar colour steady")
+do {
+    let asha = Curve25519.KeyAgreement.PrivateKey(), bala = Curve25519.KeyAgreement.PrivateKey(), eve = Curve25519.KeyAgreement.PrivateKey()
+    let at = Date(timeIntervalSince1970: 1_800_000_000)
+    let box = try OnlineChat.seal(text: "  meet at the library at 5?  ", id: "m1", at: at, from: asha, myCode: "AAAA-AAAA", to: bala.publicKey, friendCode: "BBBB-BBBB")
+    let opened = try OnlineChat.open(box: box, to: bala, myCode: "BBBB-BBBB", from: asha.publicKey, friendCode: "AAAA-AAAA")
+    check(opened.text == "meet at the library at 5?" && opened.id == "m1" && opened.at == at.timeIntervalSince1970, "sealed text opens for the friend")
+    check(!box.contains("library") && Data(base64Encoded: box) != nil, "box hides the text")
+    let again = try OnlineChat.seal(text: "  meet at the library at 5?  ", id: "m1", at: at, from: asha, myCode: "AAAA-AAAA", to: bala.publicKey, friendCode: "BBBB-BBBB")
+    check(again != box, "every box is different")
+    check((try? OnlineChat.open(box: box, to: eve, myCode: "BBBB-BBBB", from: asha.publicKey, friendCode: "AAAA-AAAA")) == nil, "someone else cannot open it")
+    check((try? OnlineChat.open(box: box, to: bala, myCode: "BBBB-BBBB", from: eve.publicKey, friendCode: "AAAA-AAAA")) == nil, "a box claiming the wrong sender fails")
+    check((try? OnlineChat.open(box: box, to: bala, myCode: "BBBB-BBBB", from: asha.publicKey, friendCode: "CCCC-CCCC")) == nil, "codes are bound to the box")
+    var bytes = [UInt8](Data(base64Encoded: box)!)
+    bytes[bytes.count - 3] ^= 1
+    check((try? OnlineChat.open(box: Data(bytes).base64EncodedString(), to: bala, myCode: "BBBB-BBBB", from: asha.publicKey, friendCode: "AAAA-AAAA")) == nil, "a changed box fails")
+    let short = try OnlineChat.seal(text: "hi", id: "a", at: at, from: asha, myCode: "AAAA-AAAA", to: bala.publicKey, friendCode: "BBBB-BBBB")
+    let longer = try OnlineChat.seal(text: String(repeating: "x", count: 40), id: "a", at: at, from: asha, myCode: "AAAA-AAAA", to: bala.publicKey, friendCode: "BBBB-BBBB")
+    check(short.count == longer.count, "padding hides short lengths")
+    check((try? OnlineChat.seal(text: "   ", id: "a", at: at, from: asha, myCode: "A", to: bala.publicKey, friendCode: "B")) == nil, "empty refused")
+    check((try? OnlineChat.seal(text: String(repeating: "y", count: 2001), id: "a", at: at, from: asha, myCode: "A", to: bala.publicKey, friendCode: "B")) == nil, "too long refused")
+    let longest = try OnlineChat.seal(text: String(repeating: "é", count: 2000), id: UUID().uuidString, at: at, from: asha, myCode: "AAAA-AAAA", to: bala.publicKey, friendCode: "BBBB-BBBB")
+    check(longest.count < 12_000, "the longest message fits the server's limit")
+    // Something that is not text, sealed properly, is still refused.
+    func sealRaw(_ json: String) throws -> String {
+        let oneTime = Curve25519.KeyAgreement.PrivateKey()
+        let s1 = try oneTime.sharedSecretFromKeyAgreement(with: bala.publicKey).withUnsafeBytes { Data($0) }
+        let s2 = try asha.sharedSecretFromKeyAgreement(with: bala.publicKey).withUnsafeBytes { Data($0) }
+        let key = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: s1 + s2), salt: oneTime.publicKey.rawRepresentation + asha.publicKey.rawRepresentation + bala.publicKey.rawRepresentation, info: Data("thambi-chat-v1".utf8), outputByteCount: 32)
+        let sealed = try ChaChaPoly.seal(Data(json.utf8), using: key, authenticating: Data("AAAA-AAAA>BBBB-BBBB".utf8))
+        return (Data([1]) + oneTime.publicKey.rawRepresentation + sealed.combined).base64EncodedString()
+    }
+    let image = try sealRaw(#"{"v":1,"type":"image","id":"x","text":"iVBORw0KGgo","at":0}"#)
+    check((try? OnlineChat.open(box: image, to: bala, myCode: "BBBB-BBBB", from: asha.publicKey, friendCode: "AAAA-AAAA")) == nil, "pictures and voice are refused")
+    let ok = try sealRaw(#"{"v":1,"type":"text","id":"x","text":"made by hand","at":0}"#)
+    check((try? OnlineChat.open(box: ok, to: bala, myCode: "BBBB-BBBB", from: asha.publicKey, friendCode: "AAAA-AAAA"))?.text == "made by hand", "the format is what the test thinks")
+    let a = OnlineChat.keyString(asha.publicKey), b = OnlineChat.keyString(bala.publicKey)
+    let code = OnlineChat.safetyCode(a, b)
+    check(code == OnlineChat.safetyCode(b, a) && code.count == 14 && code.filter(\.isNumber).count == 12, "safety code same on both Macs")
+    check(code != OnlineChat.safetyCode(a, OnlineChat.keyString(eve.publicKey)), "a different key changes the safety code")
+    do {
+        let server = Date(timeIntervalSince1970: 1_800_000_000)
+        check(OnlineChat.shownTime(sealed: server.timeIntervalSince1970 - 120, server: server) == server.addingTimeInterval(-120), "sealed time shows when it is just before the server's")
+        check(OnlineChat.shownTime(sealed: server.timeIntervalSince1970 + 30, server: server) == server, "a sealed time a little ahead is held to the server's")
+        check(OnlineChat.shownTime(sealed: server.timeIntervalSince1970 + 86_400, server: server) == server, "a sealed time in the future is not believed")
+        check(OnlineChat.shownTime(sealed: server.timeIntervalSince1970 - 30 * 86_400, server: server) == server, "a sealed time a month old is not believed")
+        check(OnlineChat.shownTime(sealed: .nan, server: server) == server, "a broken sealed time falls back to the server's")
+    }
+    check(OnlineChat.publicKey(a)?.rawRepresentation == asha.publicKey.rawRepresentation && OnlineChat.publicKey("nope") == nil, "keys read back")
+} catch { check(false, "chat crypto threw \(error)") }
+var reader = OnlineChat.EventReader()
+let lines = ["retry: 3000", "", "event: hello", #"data: {"me":{"code":"AAAA-AAAA","name":"Asha","show_online":true},"people":[{"code":"BBBB-BBBB","name":"Bala","state":"friend","public_key":"x","online":true,"last_seen":null}]}"#,
+             ": still here", "event: presence\r", #"data: {"code":"BBBB-BBBB","online":false,"last_seen":"2026-12-06T10:00:00.000Z"}"#,
+             "event: message", #"data: {"id":"1","from":"BBBB-BBBB","box":"abc","sent_at":"2026-12-06T10:00:00.000Z"}"#, "event: friends", "data: {}", "data: {\"stray\":1}", "event: unknown", "data: {}"]
+let events = lines.compactMap { reader.read(line: $0) }
+check(events.count == 4, "four events read")
+if case .hello(let list)? = events.first { check(list.me.code == "AAAA-AAAA" && list.people.first?.online == true, "hello read") } else { check(false, "hello read") }
+if events.count > 1, case .presence(let p) = events[1] { check(p.online == false && OnlineChat.serverDate(p.last_seen) != nil, "presence read") } else { check(false, "presence read") }
+check(events.count > 3 && events[3] == .friendsChanged, "friends change read")
+check(OnlineChat.url(server: "https://thambi.example", path: "events")?.absoluteString == "https://thambi.example/v1/chat/events", "chat address")
+check(OnlineChat.url(server: "http://127.0.0.1:8790/v1/messages", path: "send")?.absoluteString == "http://127.0.0.1:8790/v1/chat/send", "chat address from a pasted endpoint")
+check(OnlineChat.url(server: "http://example.com", path: "send") == nil, "no plain http to other machines")
+let seen = OnlineChat.Person(code: "B", name: "B", state: "friend", public_key: nil, online: false, last_seen: "2026-12-06T10:00:00.000Z")
+check(OnlineChat.statusLine(seen, now: OnlineChat.serverDate("2026-12-06T10:05:00.000Z")!) == "Seen 5 min ago", "last seen")
+check(OnlineChat.statusLine(OnlineChat.Person(code: "B", name: "B", state: "friend", public_key: nil, online: true, last_seen: nil)) == "Online", "online")
 
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

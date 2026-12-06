@@ -6,6 +6,8 @@ Each item says why it matters and roughly how big it is (S small, M medium, L la
 
 The load test plan for Thambi Cloud is kept with the server code, outside this public repository, because it names the server.
 
+**Done on 6 December 2026:** #1 (per-token limits in the nginx file, ready for when a domain is enabled), #11 (nightly database copy, kept 14 days), #13 (invite codes: `thambi-admin invite`, sign-up in the panel), #19 (SECURITY.md), #20 to #22 (docs), #23 to #25 (password fields and private windows, never-capture list, erase everything), #29 for online friends (safety code), and online friends chat with online status through the server. The SSH tunnel to the server now starts at login on the developer's Mac. Still open in those areas: Safari private windows, encrypting saved conversations beyond FileVault, and HTTPS on a domain (#3).
+
 ## 1. Before more students get tokens (Thambi Cloud)
 
 | # | Improvement | Why | Size |
@@ -82,6 +84,52 @@ The load test plan for Thambi Cloud is kept with the server code, outside this p
 ## 8. Features still open on the roadmap
 
 - Google Workspace (needs a Google OAuth client from the publisher).
-- Anatomically accurate 3D models from openly licensed sources.
+- Anatomically accurate 3D models from openly licensed sources (candidates in section 9; nothing downloaded yet).
 - Friends between a Mac and a PC.
 - Built but not shipped (see `futureimplementations.md`): Do it for me, answers on this Mac.
+
+## 9. Brainstorm, 6 December 2026: faster, cheaper, more useful
+
+Added since section 8: **Draw while talking** (hold the talk keys and drag to circle or underline; the mark goes into the screenshot and the prompt) and six more code-built models (pendulum, transverse wave, gears, bar magnet, flower, lungs).
+
+### Faster answers
+
+| # | Idea | Why | Size |
+|---|---|---|---|
+| 38 | **Start speaking the first sentence while the rest streams in** | Today the voice waits for the whole answer. The answer already streams and speech is already split by sentence, so the first sound could come 1 to 3 seconds sooner. Tags such as [POINT] and [DRAW] must be complete before the sentence that uses them is spoken. | M |
+| 39 | **Take the screenshot when the keys go down, not when they come up** | The screen is captured after you stop talking, then sent. Capturing at the start overlaps it with speaking. Student marks are drawn on afterwards, so they still show. | S |
+| 40 | **Only capture the screens that matter** | Every screen is captured and sent. The cursor's screen plus any screen with a student mark is enough in most questions. Saves capture time and image tokens on two-screen setups. | S |
+| 41 | **Crop to the student's mark** | When there is a loop, send the loop's area at full detail and the rest of the screen small. Small text inside the mark gets read better, and the image costs less. | M |
+| 42 | **Warm the voice and the connection at key down** | The TLS warm-up and neural voice warm-up exist; firing them on key down as well as at launch avoids a cold start after a long idle. | S |
+| 43 | **Speak short answers from Apple's on-device model when offline or when asked** | The local answer path exists. A quick classifier (keywords first) could send "what's 12 times 8" or "define osmosis" there for free and in under a second. | M |
+| 44 | **Cache retrieval for repeated questions** | Students ask the same thing a few times while revising. Keep the last 50 question embeddings and their passages for a session. | S |
+
+### Cheaper
+
+| # | Idea | Why | Size |
+|---|---|---|---|
+| 45 | **No screenshot when the words don't point at the screen** (same as 30) | "What is a mitochondrion" needs no image. A keyword test (this, here, that, on screen, slide, error) plus "a mark was drawn" decides. | M |
+| 46 | **Grey-scale, lower-quality JPEG for text-heavy screens** | Slides and PDFs read fine at quality 0.5. Measure token and accuracy change first. | S |
+| 47 | **Count today's questions in the panel** | The server already sends questions and pictures left; showing "38 left today" stops surprise at the cap. | S |
+
+### More useful
+
+| # | Idea | Why | Size |
+|---|---|---|---|
+| 48 | **Arrows and boxes, not just free lines** | Hold Shift while dragging to draw a straight arrow ("from here to here") or a box. The rules already know a loop from an underline. | S |
+| 49 | **Number the marks** | "Compare 1 and 2": each stroke gets a small number on the overlay and in the prompt. | S |
+| 50 | **Undo the last mark** | Press Escape (or Z) while holding the keys to drop the last stroke. | S |
+| 51 | **Marks on a 3D model** | Circle a part of a ready-made model in the drawing box and ask "what does this do?"; the nearest part's name is added to the prompt. | M |
+| 52 | **Step-through for models** | "Next" and "back" keys that reveal parts one at a time, so a model can be used as a quick revision quiz ("name this part"). | M |
+| 53 | **More code-built models** | Candidates that need no download: the ear, a kidney (nephron), a leaf in section, a convex lens with rays, an electric circuit, the water cycle, a chloroplast, a bacterium, a pulley, a lever, a block on an incline, a projectile path. | M each |
+
+### Openly licensed 3D models (download only after a yes)
+
+The app already opens `.usdz`, `.obj`, `.stl` and `.ply` files up to 80 MB. Sources worth checking, each to be read for its licence before anything is bundled:
+
+| Source | Licence | Good for | Note |
+|---|---|---|---|
+| NASA 3D Resources (github.com/nasa/NASA-3D-Resources) | Free use; NASA asks not to imply endorsement | Planets, the Moon, spacecraft | Files are large; pick a few and shrink them |
+| Smithsonian 3D Digitization (3d.si.edu), items marked CC0 | CC0 | Fossils, skulls, historic objects | Only the CC0 items, checked one by one |
+| PubChem 3D conformers | Public domain (US government work) | Any molecule by name | Could be fetched on request instead of bundled; sends only the molecule name |
+| BodyParts3D | CC BY-SA 2.1 Japan | Real anatomy (organs, bones) | Share-alike: the models and changes to them must stay under the same licence and be credited. Fine for an open repo, but needs a credit line in Legal |

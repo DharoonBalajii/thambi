@@ -70,6 +70,26 @@ nonisolated enum ThambiCloud {
         return components.url
     }
 
+    /// The sign-up endpoint (invite codes) for a server address.
+    static func signupURL(server: String) -> URL? {
+        guard let messages = messagesURL(server: server) else { return nil }
+        return URL(string: String(messages.absoluteString.dropLast("/v1/messages".count)) + "/v1/signup")
+    }
+
+    /// "inv abcd efgh jklm" and "INV-ABCD-EFGH-JKLM" both become the latter. Nil when it can't be one.
+    static func normalizedInvite(_ raw: String) -> String? {
+        var plain = raw.uppercased().filter { !$0.isWhitespace && $0 != "-" }
+        if plain.hasPrefix("INV") { plain.removeFirst(3) }
+        let allowed = Set("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        guard plain.count == 12, plain.allSatisfy({ allowed.contains($0) }) else { return nil }
+        let chars = Array(plain)
+        return "INV-" + String(chars[0..<4]) + "-" + String(chars[4..<8]) + "-" + String(chars[8..<12])
+    }
+
+    static func isPlausibleUsername(_ name: String) -> Bool {
+        name.range(of: #"^[a-z0-9._-]{2,30}$"#, options: .regularExpression) != nil
+    }
+
     /// Why an address is refused, in words for the settings row; nil when it is fine.
     static func addressProblem(_ server: String) -> String? {
         let text = server.trimmingCharacters(in: .whitespacesAndNewlines)

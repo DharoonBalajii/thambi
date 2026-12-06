@@ -204,10 +204,61 @@ check(ThambiCloud.spokenErrorText(for: NSError(domain: "ClaudeAPI", code: 401)).
 check(ThambiCloud.spokenErrorText(for: URLError(.notConnectedToInternet)).hasPrefix("Sorry"), "other failures keep the apology")
 check(!ThambiCloud.withoutScreenSpokenNote.contains("—") && !ThambiCloud.withoutScreenPromptNote.contains("—"), "no em dashes in what is said")
 
+// Draw while talking: the student's circles and lines go with the screenshot.
+import CoreGraphics
+import ImageIO
+let straightLine = (0...100).map { CGPoint(x: CGFloat($0), y: 50) }
+check(ScreenSketchRules.simplified(straightLine).count == 2, "a straight line keeps only its ends")
+let ring = (0...72).map { step -> CGPoint in let angle = Double(step) / 72 * 2 * .pi; return CGPoint(x: 500 + 80 * cos(angle), y: 400 + 60 * sin(angle)) }
+check(ScreenSketchRules.isLoop(ring) && ScreenSketchRules.isMark(ring), "a drawn circle is a loop")
+check(!ScreenSketchRules.isLoop(straightLine) && ScreenSketchRules.isMark(straightLine), "an underline is a line, not a loop")
+check(!ScreenSketchRules.isMark([CGPoint(x: 1, y: 1), CGPoint(x: 2, y: 2), CGPoint(x: 3, y: 2)]), "a click is not a mark")
+check(ScreenSketchRules.simplified(ring, tolerance: 0.01).count <= ScreenSketchRules.mostPoints, "points are capped")
+let laptop = CGRect(x: 0, y: 0, width: 1440, height: 900)
+let topLeft = ScreenSketchRules.pixelPoint(CGPoint(x: 0, y: 900), displayFrame: laptop, pixelSize: CGSize(width: 1152, height: 720))
+let middle = ScreenSketchRules.pixelPoint(CGPoint(x: 720, y: 450), displayFrame: laptop, pixelSize: CGSize(width: 1152, height: 720))
+check(topLeft == .zero && middle == CGPoint(x: 576, y: 360), "screen points map to screenshot pixels from the top left")
+let secondScreen = CGRect(x: 1440, y: 0, width: 1920, height: 1080)
+let circled = StudentSketch(points: ring.map { CGPoint(x: $0.x + 1440, y: $0.y) }, displayFrame: secondScreen)
+let note = ScreenSketchRules.promptNote(sketches: [circled], screens: [(laptop, CGSize(width: 1152, height: 720)), (secondScreen, CGSize(width: 1152, height: 648))]) ?? ""
+check(note.contains("screen 2: a loop around the area") && note.contains("amber") && !note.contains("screen 1:"), "the note names the right screen and shape")
+check(ScreenSketchRules.promptNote(sketches: [StudentSketch(points: ring, displayFrame: laptop, drawnAt: Date(timeIntervalSinceNow: -600))], screens: [(laptop, CGSize(width: 1152, height: 720))]) == nil, "old marks are not sent")
+check(!note.contains("—"), "no em dashes in the sketch note")
+// Draw a line into a plain white JPEG and look at the pixel under it.
+let white = CGContext(data: nil, width: 200, height: 100, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+white.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1)); white.fill(CGRect(x: 0, y: 0, width: 200, height: 100))
+let whiteJPEG = NSMutableData(); let jpegOut = CGImageDestinationCreateWithData(whiteJPEG, "public.jpeg" as CFString, 1, nil)!
+CGImageDestinationAddImage(jpegOut, white.makeImage()!, nil); _ = CGImageDestinationFinalize(jpegOut)
+let smallScreen = CGRect(x: 0, y: 0, width: 200, height: 100)
+let underline = StudentSketch(points: [CGPoint(x: 20, y: 70), CGPoint(x: 100, y: 70), CGPoint(x: 180, y: 70)], displayFrame: smallScreen)
+if let markedData = ScreenSketchRules.drawing([underline], ontoJPEG: whiteJPEG as Data, displayFrame: smallScreen),
+   let markedImage = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithData(markedData as CFData, nil)!, 0, nil) {
+    var pixel = [UInt8](repeating: 0, count: 4)
+    let probe = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    // Screen y 70 from the bottom is pixel row 30 from the top; Core Graphics draws from the bottom.
+    probe.draw(markedImage, in: CGRect(x: -100, y: -70, width: 200, height: 100))
+    check(pixel[0] > 200 && pixel[1] > 120 && pixel[1] < 210 && pixel[2] < 90, "the stroke is drawn in amber where it was made")
+    check(markedImage.width == 200 && markedImage.height == 100, "the picture keeps its size")
+} else { check(false, "a marked JPEG is made") }
+
 // Shipped builds: Thambi Cloud is the only route, "Do it for me" is not shipped.
 check(ThambiCloud.isEnabled, "Thambi Cloud always on")
 check(ThambiCloud.serverAddress == ThambiCloud.builtInServer || !ThambiCloud.serverAddress.isEmpty, "server falls back to the built-in one")
 check(!ThambiFeatures.computerControl && !ThambiSettings.computerControlEnabled, "Do it for me not shipped, even if an old setting said on")
+
+// Invite sign-up
+check(ThambiCloud.signupURL(server: "https://thambi.example")?.absoluteString == "https://thambi.example/v1/signup", "sign-up address")
+check(ThambiCloud.signupURL(server: "http://example.com") == nil, "no sign-up over plain http to other machines")
+check(ThambiCloud.normalizedInvite("inv abcd efgh jkmn") == "INV-ABCD-EFGH-JKMN" && ThambiCloud.normalizedInvite("ABCDEFGHJKMN") == "INV-ABCD-EFGH-JKMN", "invite codes normalised")
+check(ThambiCloud.normalizedInvite("INV-ABCD-EFGH-JKL0") == nil && ThambiCloud.normalizedInvite("hello") == nil, "bad invite codes refused")
+check(ThambiCloud.isPlausibleUsername("asha.k") && !ThambiCloud.isPlausibleUsername("A") && !ThambiCloud.isPlausibleUsername("has space"), "usernames")
+
+// Screen privacy
+check(ScreenPrivacy.isLeftOut(bundleID: "com.1password.1password", userList: []) && ScreenPrivacy.isLeftOut(bundleID: "com.apple.Passwords", userList: []), "password apps always left out")
+check(ScreenPrivacy.isLeftOut(bundleID: "com.hdfc.bank", userList: ["com.hdfc.bank"]) && !ScreenPrivacy.isLeftOut(bundleID: "com.apple.Safari", userList: ["com.hdfc.bank"]) && !ScreenPrivacy.isLeftOut(bundleID: nil, userList: []), "the student's list")
+check(ScreenPrivacy.isPrivateBrowserWindow(bundleID: "org.mozilla.firefox", title: "Gmail — Mozilla Firefox Private Browsing") && ScreenPrivacy.isPrivateBrowserWindow(bundleID: "com.microsoft.edgemac", title: "New tab - [InPrivate]"), "private browser windows")
+check(!ScreenPrivacy.isPrivateBrowserWindow(bundleID: "com.apple.TextEdit", title: "Private notes") && !ScreenPrivacy.isPrivateBrowserWindow(bundleID: "org.mozilla.firefox", title: "Lecture 4 slides"), "ordinary windows kept")
+check(ScreenPrivacy.leftOutNote(count: 0).isEmpty && ScreenPrivacy.leftOutNote(count: 2).contains("2 private windows were left out") && !ScreenPrivacy.leftOutNote(count: 1).contains("—"), "left-out note")
 
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

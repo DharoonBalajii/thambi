@@ -26,6 +26,9 @@ struct CompanionPanelView: View {
     @AppStorage("panelSectionAnswersExpanded") private var isAnswersSectionExpanded = true
     @AppStorage("panelSectionVoiceExpanded") private var isVoiceSectionExpanded = false
     @AppStorage("panelSectionControlExpanded") private var isControlSectionExpanded = false
+    @AppStorage("panelSectionPrivacyExpanded") private var isPrivacySectionExpanded = false
+    @State private var neverCaptureApps = ScreenPrivacy.neverCapture
+    @State private var leaveOutPrivateWindows = ScreenPrivacy.leaveOutPrivateWindows
     @State private var dictationLocaleIdentifiers: [String] = []
     @State private var appearance = ThambiSettings.appearance
     @State private var studyMode: StudyMode = ThambiSettings.studyMode
@@ -37,7 +40,12 @@ struct CompanionPanelView: View {
     @State private var cloudTokenText = ""
     @State private var hasCloudToken = ThambiKeychain.read(.thambiCloud) != nil
     @State private var cloudProblem: String?
+    @State private var isInviteMode = false
+    @State private var inviteText = ""
+    @State private var usernameText = ""
+    @State private var isSigningUp = false
     @State private var cloudAllowance = ThambiCloud.allowanceToday()
+    @State private var drawWhileTalking = ThambiSettings.drawWhileTalking
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isReadyForEverydayUse: Bool {
@@ -64,6 +72,7 @@ struct CompanionPanelView: View {
                     appearanceRow
                     voiceSpeedRow
                     captionsRow
+                    drawWhileTalkingRow
                     bargeInRow
                     memoryRow
                 }
@@ -75,6 +84,11 @@ struct CompanionPanelView: View {
                     dictationCleanupRow
                     microphoneRow
                     dictionaryRow
+                }
+                PanelSection(title: "Privacy", summary: privacySummary, isExpanded: $isPrivacySectionExpanded) {
+                    privateWindowsRow
+                    neverCaptureRows
+                    eraseRow
                 }
                 if ThambiFeatures.computerControl {
                     PanelSection(
@@ -504,11 +518,26 @@ struct CompanionPanelView: View {
             if ThambiCloud.builtInServer.isEmpty {
                 panelField { TextField("Server, for example api.yoursite.com", text: $cloudServerText).accessibilityLabel("Thambi Cloud server") }
             }
-            panelField {
-                SecureField(hasCloudToken ? "Access token (saved, paste to replace)" : "Access token, starts with thb_", text: $cloudTokenText)
-                    .accessibilityLabel("Thambi Cloud access token")
+            if isInviteMode {
+                panelField { TextField("Invite code, INV-...", text: $inviteText).accessibilityLabel("Invite code") }
+                panelField { TextField("Pick a username", text: $usernameText).accessibilityLabel("Username") }
+            } else {
+                panelField {
+                    SecureField(hasCloudToken ? "Access token (saved, paste to replace)" : "Access token, starts with thb_", text: $cloudTokenText)
+                        .accessibilityLabel("Thambi Cloud access token")
+                }
             }
-            noteText("The token is kept in this Mac's Keychain. Questions, screenshots and passages go to the Thambi server, which keeps only counts and cost.")
+            Button(isInviteMode ? "I have an access token" : "I have an invite code") {
+                isInviteMode.toggle()
+                cloudProblem = nil
+            }
+            .buttonStyle(.plain)
+            .font(DS.font(11, .medium))
+            .foregroundColor(DS.Colors.accentText)
+            .pointerCursor()
+            noteText(isInviteMode
+                     ? "The invite makes your own access token, kept in this Mac's Keychain. You never need to see it."
+                     : "The token is kept in this Mac's Keychain. Questions, screenshots and passages go to the Thambi server, which keeps only counts and cost.")
             if let cloudProblem {
                 Text(cloudProblem).font(DS.font(11)).foregroundColor(DS.Colors.destructiveText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -531,7 +560,12 @@ struct CompanionPanelView: View {
                         isCloudSetupOpen = false
                     }
                 }
-                outlinedButton("Save", help: "Save the access token in the Keychain") { saveCloudSetup() }
+                if isInviteMode {
+                    outlinedButton(isSigningUp ? "Signing up" : "Sign up", help: "Use the invite code to get your own access token") { signUpWithInvite() }
+                        .disabled(isSigningUp)
+                } else {
+                    outlinedButton("Save", help: "Save the access token in the Keychain") { saveCloudSetup() }
+                }
             }
         }
         .padding(.bottom, 6)
@@ -539,6 +573,23 @@ struct CompanionPanelView: View {
 
     private var cloudHostName: String {
         ThambiCloud.messagesURL(server: ThambiCloud.serverAddress)?.host ?? "the Thambi server"
+    }
+
+    private func signUpWithInvite() {
+        isSigningUp = true
+        Task {
+            if let problem = await ThambiCloud.signUp(server: cloudServerText, invite: inviteText, username: usernameText) {
+                cloudProblem = problem
+            } else {
+                hasCloudToken = ThambiKeychain.read(.thambiCloud) != nil
+                inviteText = ""
+                usernameText = ""
+                cloudProblem = nil
+                isInviteMode = false
+                isCloudSetupOpen = false
+            }
+            isSigningUp = false
+        }
     }
 
     private func saveCloudSetup() {
@@ -616,6 +667,15 @@ struct CompanionPanelView: View {
         }
     }
 
+    private var drawWhileTalkingRow: some View {
+        settingRow("Draw while talking", help: "While you hold the talk keys, drag the mouse to circle or underline what you mean. Your marks go with the screenshot, and nothing is clicked underneath.") {
+            smallToggle(Binding(
+                get: { drawWhileTalking },
+                set: { drawWhileTalking = $0; ThambiSettings.drawWhileTalking = $0 }
+            ), label: "Draw while talking")
+        }
+    }
+
     private var bargeInRow: some View {
         settingRow("Interrupt by talking", help: "Thambi stops speaking when you start. The microphone opens only while it speaks, and the sound is measured on this Mac and thrown away.") {
             smallToggle(Binding(
@@ -632,6 +692,78 @@ struct CompanionPanelView: View {
                 companionManager.openMemoryFile()
             }
         }
+    }
+
+    // MARK: - Privacy
+
+    private var privacySummary: String {
+        neverCaptureApps.isEmpty ? "Password apps hidden" : "\(neverCaptureApps.count + 1) kinds hidden"
+    }
+
+    private var privateWindowsRow: some View {
+        settingRow("Hide private windows", help: "Leave private and incognito browser windows out of screenshots (Firefox, Chrome, Edge, Brave; Safari can't be told apart). Password apps, and the app in front while you type a password, are always left out.") {
+            smallToggle(Binding(
+                get: { leaveOutPrivateWindows },
+                set: { leaveOutPrivateWindows = $0; ScreenPrivacy.leaveOutPrivateWindows = $0 }
+            ), label: "Hide private windows")
+        }
+    }
+
+    @ViewBuilder private var neverCaptureRows: some View {
+        settingRow("Never capture", help: "Apps whose windows are never in a screenshot, for example a banking app or your messages") {
+            outlinedButton("Add app", help: "Choose an app to leave out of every screenshot") { addNeverCaptureApp() }
+        }
+        ForEach(neverCaptureApps, id: \.self) { bundleID in
+            HStack(spacing: 8) {
+                Text(Self.appName(for: bundleID))
+                    .font(DS.font(12))
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .lineLimit(1)
+                Spacer()
+                Button {
+                    neverCaptureApps.removeAll { $0 == bundleID }
+                    ScreenPrivacy.neverCapture = neverCaptureApps
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(DS.Colors.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .pointerCursor()
+                .accessibilityLabel("Stop hiding \(Self.appName(for: bundleID))")
+            }
+            .padding(.leading, 12)
+            .frame(height: 22)
+        }
+    }
+
+    private var eraseRow: some View {
+        settingRow("Erase everything", help: "Delete everything Thambi keeps on this Mac and leave online friends. Your own files are not touched.") {
+            Button(action: { ThambiErase.confirmAndErase() }) {
+                Text("Erase")
+                    .font(DS.font(12, .medium))
+                    .foregroundColor(DS.Colors.destructiveText)
+            }
+            .buttonStyle(WindowButtonStyle(prominence: .secondary, height: 24))
+            .pointerCursor()
+        }
+    }
+
+    private func addNeverCaptureApp() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose an app to leave out of screenshots"
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK else { return }
+        let added = panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier }
+        neverCaptureApps = Array(Set(neverCaptureApps + added)).sorted()
+        ScreenPrivacy.neverCapture = neverCaptureApps
+    }
+
+    private static func appName(for bundleID: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
     }
 
     // MARK: - Voice

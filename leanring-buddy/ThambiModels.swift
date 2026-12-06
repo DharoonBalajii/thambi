@@ -4,7 +4,7 @@
 //
 //  The ready-made 3D models: heart, animal and plant cells, engine cylinder, DNA, atom, solar
 //  system, neuron, the Earth's layers, an electric motor, the Earth and Moon, the eye, a
-//  transformer and a volcano.
+//  transformer and a volcano. More are in ThambiModelsMore.swift.
 //
 //  Every one is built here, in code, from spheres, tubes and rings. There are no model files in
 //  the app, so nothing is borrowed, nothing needs a licence, and nothing is downloaded. They are
@@ -80,27 +80,28 @@ enum ThambiModels {
         case "transformer": return transformer(isMoving: isMoving)
         case "volcano": return volcano(isMoving: isMoving)
         case "earth-moon": return earthAndMoon(isMoving: isMoving)
+        case "pendulum", "transverse-wave", "gears", "bar-magnet", "flower", "lungs": return moreModel(id, isMoving: isMoving)
         default: return nil
         }
     }
 
     // MARK: - Building blocks
 
-    private static let red = DrawingSceneBuilder.color(.red)
-    private static let blue = DrawingSceneBuilder.color(.blue)
-    private static let deepBlue = NSColor(DS.Colors.coolDeep)
-    private static let amber = DrawingSceneBuilder.color(.amber)
-    private static let green = DrawingSceneBuilder.color(.green)
-    private static let grey = DrawingSceneBuilder.color(.grey)
-    private static let white = DrawingSceneBuilder.color(.white)
-    private static let teal = DrawingSceneBuilder.color(.teal)
+    static let red = DrawingSceneBuilder.color(.red)
+    static let blue = DrawingSceneBuilder.color(.blue)
+    static let deepBlue = NSColor(DS.Colors.coolDeep)
+    static let amber = DrawingSceneBuilder.color(.amber)
+    static let green = DrawingSceneBuilder.color(.green)
+    static let grey = DrawingSceneBuilder.color(.grey)
+    static let white = DrawingSceneBuilder.color(.white)
+    static let teal = DrawingSceneBuilder.color(.teal)
 
-    private static func point(_ x: Double, _ y: Double, _ z: Double) -> SCNVector3 {
+    static func point(_ x: Double, _ y: Double, _ z: Double) -> SCNVector3 {
         SCNVector3(CGFloat(x), CGFloat(y), CGFloat(z))
     }
 
     /// A ball stretched to the given half-sizes.
-    private static func ellipsoid(at center: SCNVector3, radii: SCNVector3, color: NSColor, opacity: CGFloat = 1) -> SCNNode {
+    static func ellipsoid(at center: SCNVector3, radii: SCNVector3, color: NSColor, opacity: CGFloat = 1) -> SCNNode {
         let sphere = SCNSphere(radius: 1)
         sphere.segmentCount = 40
         let material = DrawingSceneBuilder.material(color)
@@ -117,7 +118,7 @@ enum ThambiModels {
         return node
     }
 
-    private static func ball(at center: SCNVector3, radius: Double, color: NSColor) -> SCNNode {
+    static func ball(at center: SCNVector3, radius: Double, color: NSColor) -> SCNNode {
         let sphere = SCNSphere(radius: CGFloat(radius))
         sphere.segmentCount = 24
         sphere.materials = [DrawingSceneBuilder.material(color)]
@@ -127,7 +128,7 @@ enum ThambiModels {
     }
 
     /// A bendy pipe through the given points.
-    private static func tube(through points: [SCNVector3], radius: Double, color: NSColor) -> SCNNode {
+    static func tube(through points: [SCNVector3], radius: Double, color: NSColor) -> SCNNode {
         let group = SCNNode()
         for index in points.indices {
             group.addChildNode(ball(at: points[index], radius: radius, color: color))
@@ -139,7 +140,7 @@ enum ThambiModels {
     }
 
     /// A see-through or solid box with rounded edges.
-    private static func roundedBox(at center: SCNVector3, size: SCNVector3, chamfer: Double, color: NSColor, opacity: CGFloat = 1) -> SCNNode {
+    static func roundedBox(at center: SCNVector3, size: SCNVector3, chamfer: Double, color: NSColor, opacity: CGFloat = 1) -> SCNNode {
         let box = SCNBox(width: size.x, height: size.y, length: size.z, chamferRadius: CGFloat(chamfer))
         box.chamferSegmentCount = 6
         let material = DrawingSceneBuilder.material(color)
@@ -154,7 +155,7 @@ enum ThambiModels {
         return node
     }
 
-    private static func capsule(at center: SCNVector3, radius: Double, length: Double, angles: SCNVector3, color: NSColor) -> SCNNode {
+    static func capsule(at center: SCNVector3, radius: Double, length: Double, angles: SCNVector3, color: NSColor) -> SCNNode {
         let shape = SCNCapsule(capRadius: CGFloat(radius), height: CGFloat(length))
         shape.materials = [DrawingSceneBuilder.material(color)]
         let node = SCNNode(geometry: shape)
@@ -163,7 +164,7 @@ enum ThambiModels {
         return node
     }
 
-    private static func ring(radius: Double, thickness: Double, color: NSColor) -> SCNNode {
+    static func ring(radius: Double, thickness: Double, color: NSColor) -> SCNNode {
         let torus = SCNTorus(ringRadius: CGFloat(radius), pipeRadius: CGFloat(thickness))
         torus.ringSegmentCount = 96
         torus.materials = [DrawingSceneBuilder.material(color, isFlat: true)]

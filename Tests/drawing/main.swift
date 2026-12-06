@@ -28,6 +28,16 @@ if case .model(let m)? = TD.parse("type: model\nmodel: earth-moon\nshow: earth's
     check("apostrophe parts", m.shownParts.map(\.name) == ["earth's axis", "moon's orbit"])
 } else { check("apostrophe parts", false) }
 
+// Six more models: pendulum, wave, gears, magnet, flower, lungs.
+check("more models gated", TD.userAskedToDraw("show me a pendulum") && TD.userAskedToDraw("show me the lungs") && TD.userAskedToDraw("show me a bar magnet") && TD.userAskedToDraw("show me the parts of a flower"))
+check("more models named", TD.modelNamed(in: "draw a simple pendulum") == "pendulum" && TD.modelNamed(in: "draw a transverse wave") == "transverse-wave" && TD.modelNamed(in: "draw two gears") == "gears" && TD.modelNamed(in: "draw the field lines of a bar magnet") == "bar-magnet" && TD.modelNamed(in: "label the parts of a flower") == "flower" && TD.modelNamed(in: "draw the human lungs") == "lungs")
+check("sine wave stays a graph", TD.modelNamed(in: "draw a sine wave") == nil && TD.modelNamed(in: "plot y = sin x") == nil)
+check("motor before magnet", TD.modelNamed(in: "draw a dc motor with its magnets") == "dc-motor")
+check("more aliases", TD.modelEntry(for: "magnet")?.id == "bar-magnet" && TD.modelEntry(for: "lung")?.id == "lungs" && TD.modelEntry(for: "wave")?.id == "transverse-wave" && TD.modelEntry(for: "gear train")?.id == "gears")
+if case .model(let m)? = TD.parse("type: model\nmodel: flower\nshow: the stamen, anthers, Ovary")?.content {
+    check("flower parts matched", m.shownParts.map(\.name) == ["stamen", "anther", "ovary"])
+} else { check("flower parts matched", false) }
+
 // 3D motions: worked out into numbers here, never run as anything.
 let spinning = TD.parse("""
 type: scene3d

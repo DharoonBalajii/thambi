@@ -77,6 +77,17 @@ enum ThambiSettings {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: appearanceKey) }
     }
 
+    // MARK: - Draw while talking
+
+    private static let drawWhileTalkingKey = "drawWhileTalkingEnabled"
+
+    /// While the talk keys are held, dragging the mouse marks part of the screen instead of
+    /// clicking in the app underneath. On by default.
+    static var drawWhileTalking: Bool {
+        get { UserDefaults.standard.object(forKey: drawWhileTalkingKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: drawWhileTalkingKey) }
+    }
+
     // MARK: - Captions
 
     private static let captionsKey = "captionsEnabled"

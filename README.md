@@ -48,6 +48,7 @@ Click the menu bar icon and it's all in one small panel.
 | Cut it off mid-sentence | Turn on **Interrupt by talking** and just start speaking (experimental) |
 | Reply to an email | Say *"draft a reply to this"*. The draft opens in the notes box |
 | Ask about a whole PDF | Open the PDF and say *"summarise this PDF"*. It reads the text of every page, not just what's on screen |
+| Point at what you mean | Hold the talk keys and drag the mouse to circle or underline it, then ask *"what is this?"*. Nothing underneath is clicked (**Draw while talking**) |
 | See it as a picture | Say *"draw..."*, *"plot..."* or *"show me ... in 3D"*. A drawing box opens: flow charts, trees, message sequences, graphs of functions, and 3D shapes you can turn with the mouse. **Copy** or **Save** it as an image |
 
 ## Your study library
@@ -57,6 +58,7 @@ Thambi is a full Mac app now: a study window with a Dock icon, plus the buddy in
 - **Library.** Add PDFs, Word files, PowerPoint slides, photos of your notes and text files, sorted by subject. Drop a folder and its name becomes the subject. Scanned pages and photos are read with the Mac's own text recognition. Originals are never moved or uploaded; Thambi keeps their text in `~/Library/Application Support/Thambi/Library`.
 - **Ask.** Type a question and the answer comes from your materials, with numbered sources. Open a source to read the exact passage and jump to the file. Pick a subject to search only that one. Voice questions use your library too when it clearly has the answer.
 - **Notes.** Your own Markdown notes, plus answers you save. Notes are searched like any other material.
+- **Friends.** Two ways, chosen at the top of the Friends page. **Online**: add friends anywhere by their friend code, see who is online right now, and chat. Messages are text only and encrypted end to end on your Mac (X25519 and ChaCha20-Poly1305 with Apple CryptoKit), so the Thambi server passes them on but can't read them; compare the 12-digit safety code with a friend to be sure nobody is in the middle, and hide your online status if you like. **Same Wi-Fi**: no server at all, with study status, focus sessions together and sharing notes, flashcards and 3D models.
 - **Keep a subject in memory.** Switch it on in the subject's Library page (or right-click the subject). Every question about that subject then carries the whole subject, up to about 15,000 tokens, in a block cached for an hour, so answers know all of it, not just the matching passages.
 
 Finding passages is free and stays on your Mac: words are matched with a standard keyword score and meaning with Apple's on-device sentence model. Only the few passages that answer your question are sent with it.
@@ -75,7 +77,9 @@ Pick one at the bottom of the window. It applies to the window, the panel and vo
 
 Ask for a picture and Thambi draws one: "draw a flowchart of binary search", "draw the TCP handshake", "plot sin x and cos x and mark where they cross", "show me a water molecule in 3D", "draw the surface x squared minus y squared".
 
-Longer drawings build up part by part as Thambi explains them. Ask for a heart, a cell, an engine, DNA, an atom or the solar system and you get a ready-made 3D model with its parts labelled (the engine runs). These models are simple teaching sketches drawn in code, not anatomical scans. Say *"highlight..."*, *"circle..."* or *"underline..."* and Thambi draws the mark on your own screen.
+Longer drawings build up part by part as Thambi explains them. Ask for a heart, a cell, an engine, DNA, an atom, the solar system, a pendulum, a wave, gears, a bar magnet, a flower or the lungs and you get a ready-made 3D model with its parts labelled (the engine runs, the pendulum swings, the lungs breathe). These models are simple teaching sketches drawn in code, not anatomical scans. Say *"highlight..."*, *"circle..."* or *"underline..."* and Thambi draws the mark on your own screen.
+
+You can mark the screen too. While you hold the talk keys, drag the mouse to circle or underline what you mean, then say *"what is this?"*. Your mark goes with the screenshot, and nothing underneath is clicked. Turn it off in the menu bar panel with **Draw while talking**.
 
 The AI never makes an image. It writes a few short lines describing the picture and your Mac draws it, which is why a drawing adds about one paisa (₹0.005 to ₹0.015) to a question. Where curves cross, where they hit zero and where they peak are calculated on your Mac, not guessed by the AI.
 
@@ -109,9 +113,12 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 ## Privacy, because it can see your screen
 
 - No analytics. No tracking. No auto-updater. Doesn't sneak into your login items.
-- Your voice goes to AssemblyAI, and your screenshot plus question go through Thambi Cloud (the Thambi server) to the AI. The server keeps only counts and cost, never your questions or screenshots. If you connect Notion, a note you send goes to Notion. That's the whole list.
+- Your voice goes to AssemblyAI, and your screenshot plus question go through Thambi Cloud (the Thambi server) to the AI. The server keeps only counts and cost, never your questions or screenshots. If you turn on online friends, your sealed messages and online status go through the same server. If you connect Notion, a note you send goes to Notion. That's the whole list.
 - API keys live in the **macOS Keychain**: encrypted, this Mac only, never synced, readable only by Thambi.
 - Screenshots, audio and answers are never saved to disk.
+- Screenshots leave out password managers, private and incognito browser windows (Firefox, Chrome, Edge, Brave), any app you add under **Privacy > Never capture**, and the whole app in front while you're typing a password.
+- **Privacy > Erase everything** deletes all of Thambi's data on this Mac (library, notes, conversations, friends, settings, Keychain items) and removes your online friends profile from the server, in one go.
+- Online friends messages are encrypted end to end. The server keeps your chosen name, friend code, public key and who your friends are, and holds a sealed message only until your friend's Mac collects it (at most 7 days).
 - Your **study library** stays on your Mac. Adding a file reads it locally (text recognition and meaning search use Apple's on-device models). Only the passages that answer a question are sent with it; for a subject you keep in memory, that subject's text is sent with questions about it. Remove a material and its text is deleted; the original file is never touched.
 - Questions typed in the study window send no screenshot.
 - Typing by voice and "interrupt by talking" run on your Mac. The microphone sound for those never leaves it. If you pick AI tidying for dictation, the words (not the sound) go through Thambi Cloud.
@@ -124,7 +131,7 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 
 ## Setting it up
 
-You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, a Thambi Cloud access token (it starts with `thb_`; ask whoever runs the Thambi server), and an [AssemblyAI](https://www.assemblyai.com) key (it comes with free credit). Paste the access token under **Answers** in the menu bar panel.
+You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, a Thambi Cloud access token (it starts with `thb_`; ask whoever runs the Thambi server), and an [AssemblyAI](https://www.assemblyai.com) key (it comes with free credit). Paste the access token under **Answers** in the menu bar panel, or choose **I have an invite code** and pick a username: the server makes your token and it goes straight into the Keychain.
 
 **1. Give it your keys.** Make a file called `thambi-keys.env` in Thambi's data folder:
 

@@ -233,6 +233,7 @@ nonisolated enum StudySocial {
         ("heart", "Human heart"), ("cell", "Animal cell"), ("engine", "Four-stroke engine"),
         ("dna", "DNA double helix"), ("atom", "Atom"), ("solar-system", "Solar system"),
         ("eye", "Human eye"), ("transformer", "Transformer"), ("volcano", "Volcano"),
+        ("pendulum", "Simple pendulum"), ("flower", "Parts of a flower"), ("lungs", "Human lungs"),
     ]
 
     /// "just now", "5 min ago", "2 h ago", "3 d ago".

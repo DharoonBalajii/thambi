@@ -5,7 +5,7 @@ Thambi's goal: a study buddy that is **cheap, private and fast** enough for a co
 Every feature below is judged against three rules:
 
 1. **Cost.** A normal question should stay around ₹0.02–0.04. Anything that bills per minute or runs in the background needs a clear reason.
-2. **Privacy.** Nothing leaves the Mac except what a feature needs to answer (the question, its passages, the screenshot and, optionally, the audio), each listed in Legal/PRIVACY.md. No accounts, no Thambi server.
+2. **Privacy.** Nothing leaves the Mac except what a feature needs (the question, its passages, the screenshot and, optionally, the audio), each listed in Legal/PRIVACY.md. Answers go through Thambi Cloud, which keeps counts and cost only. Friends' messages are encrypted end to end. No passwords, no analytics.
 3. **Safety.** Thambi reads the screen. It does not act on it unless the user turns that on and approves each action.
 
 ## Already in Thambi
@@ -24,6 +24,11 @@ Every feature below is judged against three rules:
 - [x] Study library: PDFs, Word, slides, photos of notes, text; searched on the Mac by words and meaning; answers cite their sources
 - [x] Study modes: Read, Write, Restricted (answers only from your materials, no finished work)
 - [x] Keep a subject in memory: whole subject in an hour-long cached block
+- [x] Thambi Cloud: answers through the Thambi server with a daily allowance (50 questions, 25 pictures); invite codes to sign up
+- [x] Draw while talking: circle or underline on screen while holding the talk keys
+- [x] Online friends: text chat and who is online, through the server, encrypted end to end, with safety codes
+- [x] Screenshot privacy: password apps, private windows, a never-capture list, and the app in front while a password is typed are left out
+- [x] Erase everything, on this Mac and the online friends profile on the server
 
 ## Phase 1: everyday basics (free to run, small changes)
 
@@ -61,7 +66,8 @@ Each of these is off by default and needs the user's explicit OK.
 - [x] Drawings: flow charts, trees, sequences, plots and turnable 3D shapes, described by the AI in a few lines and drawn on the Mac (about ₹0.01 each)
 - [x] Drawings that build up in step with the voice; marks drawn over your own screen; six code-drawn 3D models (heart, cell, engine, DNA, atom, solar system)
 - [x] More 3D models: eye, transformer and volcano, plus molecules and crystal lattices worked out on the Mac
-- [ ] Anatomically accurate 3D models from openly licensed sources
+- [x] Six more code-drawn models: pendulum, transverse wave, gears, bar magnet, flower, lungs
+- [ ] Anatomically accurate 3D models from openly licensed sources (candidates and licences in docs/IMPROVEMENTS-NOW.md, section 9)
 - [x] Computer control in web browsers and long tasks (needs a stronger model per step, so it costs more; built, not shipped)
 - [x] Long-running jobs, done in parts with the cost shown first and a limit
 
@@ -70,7 +76,7 @@ Each of these is off by default and needs the user's explicit OK.
 - [x] A separate .NET 10 / WinUI 3 app in `windows/` with the same rules, reading the Mac's library, cards and plans files
 - [x] Drawings and 3D, do it for me, typing by voice, captions, flashcards, exam plans, friends (between PCs)
 - [ ] Run and check it on a real Windows PC (`windows/WINDOWS-CHECKLIST.md`)
-- [ ] Friends between a Mac and a PC (needs a shared transport; the Mac uses MultipeerConnectivity)
+- [ ] Friends between a Mac and a PC: the Windows app can join online friends by speaking the same server protocol (`/v1/chat`, see the Mac's OnlineChat.swift)
 
 ## Not planned
 
@@ -78,6 +84,6 @@ Each of these is off by default and needs the user's explicit OK.
 |---|---|
 | Realtime voice | Billed per minute; many times the cost of the current setup |
 | Named agents, multi-agent, "always approve" | High cost and risk for little study value |
-| Accounts, multiple accounts, account deletion | Thambi has no server and no accounts, by design |
+| Passwords and email sign-in | Thambi Cloud uses access tokens and invite codes; nothing to leak or reset |
 | Chrome extension, Spotify | Outside the study-buddy goal |
 | Notch UI | Cosmetic; revisit after Phase 2 |

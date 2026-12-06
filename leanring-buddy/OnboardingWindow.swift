@@ -184,6 +184,34 @@ extension ThambiCloud {
         return nil
     }
 
+    /// Signs up with an invite code: the server makes an access token, which goes straight to the
+    /// Keychain and is never shown. Returns what is wrong, or nil once set up.
+    @MainActor static func signUp(server: String, invite: String, username: String) async -> String? {
+        if builtInServer.isEmpty, let problem = addressProblem(server) { return problem }
+        guard let url = signupURL(server: builtInServer.isEmpty ? server : builtInServer) else { return "That server address can't be used." }
+        guard let invite = normalizedInvite(invite) else { return "An invite code looks like INV-ABCD-EFGH-JKLM." }
+        let name = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard isPlausibleUsername(name) else { return "Pick a username of 2 to 30 letters, numbers, dots, dashes or underscores." }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["invite": invite, "name": name])
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard status == 200, let token = json?["token"] as? String, isPlausibleToken(token) else {
+                return serverMessage(in: String(decoding: data, as: UTF8.self)) ?? "The server said no (\(status))."
+            }
+            return saveSetup(server: server, token: token, hasSavedToken: false)
+        } catch {
+            return "Can't reach the server. Check the address and your internet."
+        }
+    }
+
     @MainActor static var isReady: Bool {
         ThambiKeychain.read(.thambiCloud) != nil && messagesURL(server: serverAddress) != nil
     }
