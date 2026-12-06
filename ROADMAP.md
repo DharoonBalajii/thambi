@@ -29,6 +29,8 @@ Every feature below is judged against three rules:
 - [x] Online friends: text chat and who is online, through the server, encrypted end to end, with safety codes
 - [x] Screenshot privacy: password apps, private windows, a never-capture list, and the app in front while a password is typed are left out
 - [x] Erase everything, on this Mac and the online friends profile on the server
+- [x] Thambi Cloud reachable from anywhere through a Cloudflare quick tunnel (address changes on restart; chat polls through it)
+- [ ] A fixed address for Thambi Cloud: a domain with HTTPS, or a named Cloudflare tunnel
 
 ## Phase 1: everyday basics (free to run, small changes)
 

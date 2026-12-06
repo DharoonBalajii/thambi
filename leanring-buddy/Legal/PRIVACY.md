@@ -1,6 +1,6 @@
 # Thambi Privacy Policy
 
-Version 5, 6 December 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
+Version 6, 7 December 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
 
 ## The short version
 
@@ -45,6 +45,8 @@ Original files are never moved, copied elsewhere or uploaded. The folder and its
 
 These go to the Thambi server over an encrypted connection, with your access token (plain http is allowed only to your own Mac, for testing). The server checks your token and daily allowance, passes the request to OpenRouter with the operator's key, asking for providers that do not keep or train on prompts, and streams the answer back. OpenRouter passes it to the model provider: DeepSeek V4 Flash may answer text-only questions, and Anthropic's Claude Haiku answers anything with a picture or PDF. Their handling of it is covered by their own privacy policies. For each answer the server stores your tester name, the time, the model, token counts, cost and whether it worked; it does not store your questions, screenshots, passages or answers. Thambi sends no email address or device identifier with a request. "Forget token" in the menu bar panel deletes the token from your Mac.
 
+**How the connection reaches the server.** While the Thambi server has no address of its own, it is reached through Cloudflare (a server address ending in `trycloudflare.com`). The encrypted connection from your Mac ends at Cloudflare, which passes everything on to the Thambi server over a second encrypted connection. So Cloudflare's machines handle your requests in readable form on the way: your questions, pictures, passages, answers and access token, and the sealed online-friends messages (which stay sealed: only your friend's Mac can open them). Cloudflare also sees your internet address. Its handling is covered by its own privacy policy. When the server has its own address, the connection will go straight to it, and this paragraph will change.
+
 Other things that go to the same AI service, each only when you ask for it:
 
 - **Reading pages with AI**: a picture of each page you chose (scans, handwriting, diagrams), so the text can be kept in your library.
@@ -66,7 +68,7 @@ A status never includes your screen, your materials, your questions or Thambi's 
 **3b. Online friends, through the Thambi server.** Only if you turn on Online in Friends:
 
 - the server keeps the name you chose, a friend code made for you, the public half of a key made on your Mac, who your friends and requests are, whether you are online (unless you hide it) and when you were last seen;
-- messages are text only (no pictures, files or voice), at most 2,000 characters, and are sealed on your Mac so that only your friend's Mac can open them. The server passes the sealed message on and keeps it only until your friend's Mac collects it, at most 7 days. It cannot read it. Your Mac says "still here" to the server every 30 seconds while online friends is on;
+- messages are text only (no pictures, files or voice), at most 2,000 characters, and are sealed on your Mac so that only your friend's Mac can open them. The server passes the sealed message on and keeps it only until your friend's Mac collects it, at most 7 days. It cannot read it. Your Mac says "still here" to the server every 30 seconds while online friends is on (through Cloudflare, it asks for news instead, about every 25 seconds);
 - the safety code on each conversation lets you and your friend check, in person or on a call, that nobody (the server included) is in the middle;
 - turning it off stops the connection; "Erase everything" also removes your profile, friendships and waiting messages from the server.
 

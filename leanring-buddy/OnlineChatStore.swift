@@ -51,6 +51,8 @@ final class OnlineChatStore: ObservableObject {
     private var identity: Curve25519.KeyAgreement.PrivateKey?
     private var runTask: Task<Void, Never>?
     private var profileTask: Task<Void, Never>?
+    /// Names this run of the app to the server when polling, so two Macs on one account each get news.
+    private let pollClientID = UUID().uuidString.replacingOccurrences(of: "-", with: "")
     /// Every message already shown, as "code|id", kept apart from the history so a message the
     /// server sends again (after the history was trimmed, or a friend removed and added) is not
     /// shown twice. The newest 20,000.
@@ -424,44 +426,32 @@ final class OnlineChatStore: ObservableObject {
             connection = .connecting
             do {
                 try await putProfile()
-                var request = URLRequest(url: eventsURL)
-                request.setValue("Bearer \(route.token)", forHTTPHeaderField: "Authorization")
-                request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-                // The server sends something every 25 s; silence for 70 s means the line is dead.
-                request.timeoutInterval = 70
-                let (bytes, response) = try await session.bytes(for: request)
-                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                    throw NSError(domain: "OnlineChat", code: (response as? HTTPURLResponse)?.statusCode ?? 0)
-                }
-                connection = .live
-                wait = 2
-                startPulse(route)
-                var reader = OnlineChat.EventReader()
-                var toAcknowledge: [String] = []
-                for try await line in bytes.lines {
-                    guard let event = reader.read(line: line) else { continue }
-                    switch event {
-                    case .hello(let list): apply(list)
-                    case .friendsChanged: await refreshFriends()
-                    case .presence(let presence):
-                        if let index = people.firstIndex(where: { $0.code == presence.code }) {
-                            people[index].online = presence.online
-                            people[index].last_seen = presence.last_seen
-                        }
-                    case .message(let incoming):
-                        if await receive(incoming) { toAcknowledge.append(incoming.id) }
-                        // The server deletes what was acknowledged; anything not acknowledged
-                        // comes again on the next connection.
-                        guard !toAcknowledge.isEmpty else { continue }
-                        let batch = toAcknowledge
-                        toAcknowledge = []
-                        _ = try? await self.request("ack", method: "POST", body: ["ids": batch])
+                if OnlineChat.usesPolling(server: route.server) {
+                    try await pollLoop()
+                } else {
+                    var request = URLRequest(url: eventsURL)
+                    request.setValue("Bearer \(route.token)", forHTTPHeaderField: "Authorization")
+                    request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+                    // The server sends something every 25 s; silence for 70 s means the line is dead.
+                    request.timeoutInterval = 70
+                    let (bytes, response) = try await session.bytes(for: request)
+                    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                        throw NSError(domain: "OnlineChat", code: (response as? HTTPURLResponse)?.statusCode ?? 0)
+                    }
+                    connection = .live
+                    wait = 2
+                    startPulse(route)
+                    var reader = OnlineChat.EventReader()
+                    for try await line in bytes.lines {
+                        guard let event = reader.read(line: line) else { continue }
+                        await process([event])
                     }
                 }
             } catch is CancellationError {
                 return
             } catch {
                 if Task.isCancelled { return }
+                if case .live = connection { wait = 2 }
                 connection = .problem(Self.words(for: error))
             }
             pulseTask?.cancel()
@@ -470,6 +460,41 @@ final class OnlineChatStore: ObservableObject {
             try? await Task.sleep(for: .seconds(wait + Double.random(in: 0...1)))
             wait = min(60, wait * 2)
         }
+    }
+
+    /// For links that hold a stream back until it ends (a Cloudflare quick tunnel): ask the server
+    /// for news again and again. Each ask waits up to 25 s and comes back as soon as there is news,
+    /// so messages and online status still arrive within a moment.
+    private func pollLoop() async throws {
+        var hello = true
+        while !Task.isCancelled && isEnabled {
+            let data = try await request("poll?client=\(pollClientID)" + (hello ? "&hello=1" : ""), method: "GET", timeout: 50)
+            guard let events = OnlineChat.pollEvents(data) else { throw ServerError(status: 0, message: "The server sent something Thambi can't read.") }
+            if hello { connection = .live }
+            hello = false
+            await process(events)
+        }
+    }
+
+    /// Handles news from the server, then acknowledges the messages it has dealt with (the server
+    /// deletes those; anything not acknowledged comes again).
+    private func process(_ events: [OnlineChat.Event]) async {
+        var toAcknowledge: [String] = []
+        for event in events {
+            switch event {
+            case .hello(let list): apply(list)
+            case .friendsChanged: await refreshFriends()
+            case .presence(let presence):
+                if let index = people.firstIndex(where: { $0.code == presence.code }) {
+                    people[index].online = presence.online
+                    people[index].last_seen = presence.last_seen
+                }
+            case .message(let incoming):
+                if await receive(incoming) { toAcknowledge.append(incoming.id) }
+            }
+        }
+        guard !toAcknowledge.isEmpty else { return }
+        _ = try? await request("ack", method: "POST", body: ["ids": toAcknowledge])
     }
 
     private func startPulse(_ route: Route) {
@@ -509,11 +534,11 @@ final class OnlineChatStore: ObservableObject {
     private struct ServerError: Error { let status: Int; let message: String? }
 
     @discardableResult
-    private func request(_ path: String, method: String, body: [String: Any]? = nil) async throws -> Data {
+    private func request(_ path: String, method: String, body: [String: Any]? = nil, timeout: TimeInterval = 20) async throws -> Data {
         guard let route = route(), let url = OnlineChat.url(server: route.server, path: path) else { throw ServerError(status: 0, message: "Set up Thambi Cloud first.") }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 20
+        request.timeoutInterval = timeout
         request.setValue("Bearer \(route.token)", forHTTPHeaderField: "Authorization")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

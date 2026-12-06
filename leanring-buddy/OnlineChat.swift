@@ -220,6 +220,31 @@ nonisolated enum OnlineChat {
         }
     }
 
+    /// One answer to a poll: the same events the live stream sends, as a list.
+    static func pollEvents(_ data: Data) -> [Event]? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = object["events"] as? [[String: Any]] else { return nil }
+        let decoder = JSONDecoder()
+        return list.compactMap { item in
+            guard let name = item["event"] as? String, let body = item["data"],
+                  let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+            switch name {
+            case "hello": return (try? decoder.decode(FriendList.self, from: data)).map(Event.hello)
+            case "friends": return .friendsChanged
+            case "presence": return (try? decoder.decode(Presence.self, from: data)).map(Event.presence)
+            case "message": return (try? decoder.decode(Incoming.self, from: data)).map(Event.message)
+            default: return nil
+            }
+        }
+    }
+
+    /// Cloudflare quick tunnels (and some proxies) hold a stream back until it ends, so through
+    /// them the app polls instead of keeping a live stream open.
+    static func usesPolling(server: String) -> Bool {
+        guard let host = ThambiCloud.messagesURL(server: server)?.host?.lowercased() else { return false }
+        return host == "trycloudflare.com" || host.hasSuffix(".trycloudflare.com")
+    }
+
     // MARK: - Addresses and words
 
     /// "https://server/v1/chat/<path>" from the same server address the answers use.

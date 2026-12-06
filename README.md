@@ -113,7 +113,7 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 ## Privacy, because it can see your screen
 
 - No analytics. No tracking. No auto-updater. Doesn't sneak into your login items.
-- Your voice goes to AssemblyAI, and your screenshot plus question go through Thambi Cloud (the Thambi server) to the AI. The server keeps only counts and cost, never your questions or screenshots. If you turn on online friends, your sealed messages and online status go through the same server. If you connect Notion, a note you send goes to Notion. That's the whole list.
+- Your voice goes to AssemblyAI, and your screenshot plus question go through Thambi Cloud (the Thambi server) to the AI. The server keeps only counts and cost, never your questions or screenshots. If you turn on online friends, your sealed messages and online status go through the same server. While the server has no address of its own it is reached through a Cloudflare quick tunnel, so Cloudflare carries that traffic in readable form on the way (online-friends messages stay sealed); see the privacy policy. If you connect Notion, a note you send goes to Notion. That's the whole list.
 - API keys live in the **macOS Keychain**: encrypted, this Mac only, never synced, readable only by Thambi.
 - Screenshots, audio and answers are never saved to disk.
 - Screenshots leave out password managers, private and incognito browser windows (Firefox, Chrome, Edge, Brave), any app you add under **Privacy > Never capture**, and the whole app in front while you're typing a password.
@@ -131,7 +131,7 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 
 ## Setting it up
 
-You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, a Thambi Cloud access token (it starts with `thb_`; ask whoever runs the Thambi server), and an [AssemblyAI](https://www.assemblyai.com) key (it comes with free credit). Paste the access token under **Answers** in the menu bar panel, or choose **I have an invite code** and pick a username: the server makes your token and it goes straight into the Keychain.
+You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, a Thambi Cloud access token (it starts with `thb_`; ask whoever runs the Thambi server), and an [AssemblyAI](https://www.assemblyai.com) key (it comes with free credit). The server address is given to you with the token. For now it ends in `trycloudflare.com` and changes when the server restarts, so ask again if Thambi says it can't reach the server. Through that address, answers appear all at once rather than word by word, and online friends checks for news about every 25 seconds instead of keeping a live connection. Paste the access token under **Answers** in the menu bar panel, or choose **I have an invite code** and pick a username: the server makes your token and it goes straight into the Keychain.
 
 **1. Give it your keys.** Make a file called `thambi-keys.env` in Thambi's data folder:
 

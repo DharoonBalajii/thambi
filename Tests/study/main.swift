@@ -503,6 +503,26 @@ do {
         check(OnlineChat.shownTime(sealed: server.timeIntervalSince1970 - 30 * 86_400, server: server) == server, "a sealed time a month old is not believed")
         check(OnlineChat.shownTime(sealed: .nan, server: server) == server, "a broken sealed time falls back to the server's")
     }
+    do {
+        check(OnlineChat.usesPolling(server: "https://quiet-river-1234.trycloudflare.com"), "quick tunnel addresses poll")
+        check(OnlineChat.usesPolling(server: "quiet-river-1234.trycloudflare.com/v1/messages"), "a pasted quick tunnel endpoint polls")
+        check(!OnlineChat.usesPolling(server: "https://api.example.com"), "other servers keep the live stream")
+        check(!OnlineChat.usesPolling(server: "https://trycloudflare.com.evil.example"), "a look-alike host is not a quick tunnel")
+        let answer = Data("""
+        {"events":[{"event":"hello","data":{"me":{"code":"K7QM-2XPA","name":"Asha","show_online":true},"people":[]}},
+         {"event":"presence","data":{"code":"AAAA-BBBB","online":true,"last_seen":null}},
+         {"event":"friends","data":{}},
+         {"event":"message","data":{"id":"m1","from":"AAAA-BBBB","box":"abc","sent_at":"2026-12-07T10:00:00.000Z"}},
+         {"event":"image","data":{"url":"x"}}]}
+        """.utf8)
+        let events = OnlineChat.pollEvents(answer) ?? []
+        check(events.count == 4, "poll answer gives the four known events and drops anything else")
+        if case .hello(let list)? = events.first { check(list.me.code == "K7QM-2XPA", "poll hello read") } else { check(false, "poll hello read") }
+        check(events.contains(.friendsChanged), "poll friends change read")
+        check(events.contains(.message(OnlineChat.Incoming(id: "m1", from: "AAAA-BBBB", box: "abc", sent_at: "2026-12-07T10:00:00.000Z"))), "poll message read")
+        check(OnlineChat.pollEvents(Data("{\"events\":[]}".utf8)) == [], "an empty poll is fine")
+        check(OnlineChat.pollEvents(Data("<html>".utf8)) == nil, "a page that is not an answer is refused")
+    }
     check(OnlineChat.publicKey(a)?.rawRepresentation == asha.publicKey.rawRepresentation && OnlineChat.publicKey("nope") == nil, "keys read back")
 } catch { check(false, "chat crypto threw \(error)") }
 var reader = OnlineChat.EventReader()
