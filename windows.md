@@ -1,0 +1,276 @@
+# Thambi on Windows: full check
+
+Instructions for Claude Code on the owner's Windows laptop. The owner will say something like
+"follow windows.md". Read this whole file first, then work through it in order.
+
+## Your job
+
+Thambi's Windows app (the `windows/` folder) was written and unit-tested on a Mac. **It has never
+been built or run on Windows.** Your job is to:
+
+1. build it and run every automated test,
+2. fix whatever stops it from building or starting,
+3. check every feature by hand together with the owner,
+4. write down what works, what doesn't and why, in `windows/WINDOWS-REPORT.md`.
+
+Background you should read before starting: `windows/README.md` (what the app does, how to
+build), `windows/WINDOWS-CHECKLIST.md` (the detailed checks, by section) and, when you need to
+understand a part, `windows/ARCHITECTURE.md`.
+
+## Rules
+
+**Keys and secrets**
+- Never ask for, read, print or type an API key. The owner types keys into Thambi's Settings page
+  themselves. Don't open `.env` files, don't read Windows Credential Manager values, and don't
+  paste anything that looks like a key into chat, files or commits.
+- If you see a key by accident (in a log, a file, an error), don't repeat it. Tell the owner which
+  file it is in so they can remove it.
+
+**Money**
+- Every live question costs real money on the owner's OpenRouter key, which has a small spending
+  cap. AssemblyAI (speech) also has limited free credit.
+- Before the first step that asks Thambi a real question, tell the owner, and keep a running count
+  of live questions. Aim for about 40 in the whole check. Stop and ask before going past 50.
+- Never write a script or loop that sends questions on its own.
+
+**Git**
+- Work on a branch called `windows-check`, made from `study-next`.
+- Commit each fix on its own, with a short plain message that says what was wrong and what changed.
+- Don't put "Claude", "Co-Authored-By" or any AI attribution in commits.
+- Never push, never force anything, never rewrite history.
+
+**What you may change**
+- Only files inside `windows/`, plus the report.
+- Never touch the Mac app: `leanring-buddy*`, `voice-server/`, `Tests/`, the top-level `scripts/`,
+  `docs/`, `LICENSE`, `README.md`.
+- Fix bugs, don't redesign. Keep behaviour, wording, privacy rules and costs as they are unless a
+  fix needs a change, and then say so in the report.
+- Don't add network calls, analytics or new packages. Don't switch on features that are switched
+  off on purpose: `ThambiFeatures.ComputerControl` stays `false`.
+
+**The owner's PC**
+- Don't install anything, change system settings, add certificates or use an administrator shell
+  without asking first and saying exactly what and why.
+- Thambi keeps its data in `%LOCALAPPDATA%\Thambi`. Don't delete anything there without asking.
+- Screenshots: ask once whether you may take them to check how things look. If yes, save them in
+  a temporary folder, look at them, and delete them at the end. Never send them anywhere.
+
+**Checks the owner has to do**
+
+You can't hold keys, speak or hear. For those checks:
+- Give the owner at most three small steps at a time, saying exactly what to do and what should
+  happen.
+- Wait for their answer: pass, fail, or what they saw.
+- Record each result.
+
+If something fails:
+- Read `%LOCALAPPDATA%\Thambi\thambi.log` and the relevant code, and find the cause.
+- If the fix is small and clear, make it, rebuild, ask the owner to try again, and commit it.
+- If the fix isn't small and clear, record it with steps to reproduce.
+
+## 0. Get the code
+
+The newest code is on the `study-next` branch. Use whichever way the owner has.
+
+**A. From a bundle file** (the owner copied `thambi.bundle` from the Mac):
+
+```powershell
+git clone C:\path\to\thambi.bundle thambi -b study-next
+cd thambi
+git switch -c windows-check
+```
+
+**B. From GitHub**, if the owner has pushed `study-next`:
+
+```powershell
+git clone https://github.com/DharoonBalajii/thambi.git
+cd thambi
+git switch study-next
+git switch -c windows-check
+```
+
+Check that `windows\` exists and that `git log -1 --oneline` matches the commit the owner expects.
+GitHub's `main` branch is older and has no `windows\` folder.
+
+## 1. Check the machine
+
+Run these and note the results for the report:
+- Windows version and build (`winver`, or `[Environment]::OSVersion`). Build 19041 or later is
+  needed.
+- Processor: x64 or Arm (`$env:PROCESSOR_ARCHITECTURE`). Use `-p:Platform=x64` or
+  `-p:Platform=ARM64` in every build command below to match.
+- `dotnet --list-sdks`: needs a 10.0 SDK (10.0.100 or later). If it is missing, ask the owner
+  before installing it (for example `winget install Microsoft.DotNet.SDK.10`).
+- `git --version`.
+- Displays: how many, and the scale of each (Settings, System, Display). Note them; some checks
+  need two monitors at different scales.
+
+Visual Studio is only needed for the MSIX package (section 9). Everything else uses the .NET SDK.
+
+## 2. Automated checks
+
+You do these alone, from `windows\`:
+
+1. Run `./scripts/test.ps1`.
+   - It builds the portable layers and runs the unit tests: 272 Core tests and 82 Services tests,
+     354 in all, every one passing.
+   - Then it builds the WinUI app.
+2. **The WinUI build is the first time the XAML compiler has ever seen this app**, so expect
+   errors in `src/Thambi.App`. Fix them with the smallest change that is clearly right, and commit.
+3. Build once more and read the warnings:
+   - `windows/WINDOWS-CHECKLIST.md` §1 says to set `TreatWarningsAsErrors` back to `true` in
+     `src/Thambi.App/Thambi.App.csproj` once the build is clean.
+   - Fix the warnings that are real problems, then set it back.
+4. Pictures from the tests:
+   - Set `$env:THAMBI_RENDER_DIR` to a new empty folder and run the Services tests again
+     (`dotnet test tests/Thambi.Services.Tests`).
+   - Look at every PNG: the overlay frames, captions and drawings.
+   - Check that text isn't cut off, and that Hindi, Tamil and Urdu letters join correctly (Windows
+     shapes text differently from the Mac).
+   - Note anything that looks wrong.
+
+## 3. First launch
+
+Start the app in the background so you can keep working:
+
+```powershell
+dotnet run --project src/Thambi.App -p:Platform=x64 -p:ThambiUnpackaged=true
+```
+
+Check:
+- The study window opens and the mascot appears in the notification area (near the clock).
+- Starting it a second time only brings the existing window forward.
+- `%LOCALAPPDATA%\Thambi\` now exists, with `settings.json` and `thambi.log`.
+- The log has no errors or exceptions.
+
+If it crashes on start, the cause is usually in `App.xaml.cs` or `ThambiHost`; the log and the
+console output say where.
+
+## 4. Look and feel (no cost)
+
+With the owner (or screenshots, if allowed), visit every page of the study window: Ask, Library,
+Notes, Practice, Plan, Friends and Settings. On each one, check:
+- Nothing overlaps or is cut off, at the window's smallest size and when maximized.
+- Empty pages say what to do next.
+- The Tab key moves through every control, and the focused one is clearly marked.
+- It looks right in both light and dark mode (Settings, Personalization, Colors).
+- It looks right at 100 % and 150 % display scale.
+- It is readable with a Windows contrast theme switched on (Settings, Accessibility, Contrast
+  themes). Switch it off again afterwards.
+
+The tray menu and the Settings page should work without any key entered.
+
+## 5. Keys
+
+Ask the owner to open Settings in Thambi and paste their OpenRouter key and, if they have one,
+their AssemblyAI key. Remember: you never see or type them. Then check WINDOWS-CHECKLIST §2:
+- Settings shows "saved".
+- Credential Manager, Windows Credentials, Generic credentials has a `Thambi/...` entry (only
+  check that the entry exists).
+- Remove deletes it. The owner adds the key back afterwards.
+- `thambi.log` contains no key, transcript or answer text. Search it for `sk-`, for the first words
+  of a question the owner asked, and for words from an answer.
+
+## 6. Feature checks
+
+Go through `windows/WINDOWS-CHECKLIST.md` sections 3 to 13 in order, with the owner. Live
+questions start here, so tell the owner and start counting. Notes for each section:
+
+- **§3 Push-to-talk:**
+  - Do the Notepad, File Explorer and browser check (releasing the keys must not open a menu bar)
+    carefully. It is the riskiest part of the Windows design.
+  - Test AltGr only if the owner can add a German or French keyboard layout, and only with their
+    OK. Remove the layout afterwards.
+  - Skip the one-hour hook check unless the owner keeps using the app. Ask them at the end whether
+    push-to-talk still worked.
+- **§4 Screen reading:**
+  - The overlay and the study window must never appear in what is sent. Ask Thambi "what do you
+    see?" while the study window is open; the answer must not describe the study window.
+  - Do the BitBlt fallback check only by a temporary code change. Revert it afterwards and don't
+    commit it.
+- **§5 Overlay and pointing:**
+  - Use a simple page, like a Notepad window with a few words, or a website with clear buttons.
+  - On a 150 % display, check the arrow lands on the thing, not beside it.
+  - Watch idle CPU in Task Manager for a minute with the buddy resting.
+- **§6 Your notes:**
+  - Ask the owner for a few real course files: a .pptx with speaker notes, a PDF with text, a
+    scanned PDF and a .docx.
+  - Don't download files from the internet for this.
+  - Copying a library from the Mac is optional.
+- **§7 Voice:**
+  - The Thambi voice server runs only on Apple Silicon Macs, so on Windows check the Windows voice
+    only, and mark the voice-server checks as not applicable.
+  - The voice must not show up as a media session in the volume flyout.
+- **§8 Packaging:** do this after §13. It needs Visual Studio and a test signing certificate.
+  Installing a certificate changes the PC, so ask first, and skip it if the owner says no.
+- **§9 Drawings and 3D:**
+  - Check that parts appear in step with the voice.
+  - Check that the 3D model turns with the mouse.
+  - Check that the window can be moved, resized and closed.
+- **§10 Do it for me:** it is switched off on purpose (`ThambiFeatures.ComputerControl` is
+  `false`). Check only that:
+  - there is no setting for it;
+  - "open Notepad and type hello" gets an answer but nothing is clicked or typed;
+  - nothing in the app offers it.
+  Don't switch it on.
+- **§11 Type by voice and captions:** never test typing into a real password field that holds a
+  real password. Make a test login page or skip that line.
+- **§12 Practice and exam plan:**
+  - A quiz costs a few live questions; one quiz is enough.
+  - Calendar export: check that the .ics file opens. Don't save events to the owner's real
+    calendar without asking.
+- **§13 Friends:**
+  - It needs a second Windows PC on the same Wi-Fi. If there isn't one, check only that it is off
+    by default and that turning it on asks for private networks only. Mark the rest as not tested.
+  - Turn it off again at the end.
+
+## 7. Things the checklist doesn't cover
+
+- **Sleep and wake:** put the laptop to sleep, wake it, then check that push-to-talk, the overlay
+  and the tray icon still work.
+- **Monitors:** plug in or unplug an external monitor while Thambi runs (if the owner has one),
+  then check pointing on each display.
+- **Errors:**
+  - Turn Wi-Fi off and ask a question: Thambi should say plainly that it can't reach the service,
+    not hang or crash. Turn Wi-Fi back on.
+  - With the key removed in Settings, a question should say a key is needed.
+- **Quitting:**
+  - Quit from the tray. No Thambi process should be left in Task Manager.
+  - Start it again: settings, notes and cards are still there.
+- **Speed:** time how long the app takes to start, and from releasing the keys to the first word
+  of the answer.
+
+## 8. The report
+
+Write `windows/WINDOWS-REPORT.md` with:
+- **The machine:** Windows version and build, processor, displays and scales, .NET SDK version,
+  and the commit you started from.
+- **Results:** one line per checklist item, marked pass, fail, not tested or not applicable, with a
+  short note. Use the checklist's section numbers.
+- **Fixes made:** each with its commit hash and one sentence on what was wrong.
+- **Open problems:** most serious first, each with steps to reproduce, what happened, what should
+  happen and the relevant log lines (never keys or the owner's text).
+- **Cost:** live questions used, and the approximate cost if Thambi showed it.
+- **Not tested:** anything not checked and why (no second PC, no certificate, and so on).
+
+Write it in short plain sentences. Commit it on `windows-check`.
+
+## 9. Finish
+
+1. Leave the PC as you found it:
+   - Friends off.
+   - Extra keyboard layouts and contrast themes removed.
+   - Temporary screenshot and render folders deleted.
+   - No Thambi process left running, unless the owner wants to keep using it.
+2. Tell the owner, in a few lines:
+   - how many checks passed and failed;
+   - the three most important problems;
+   - what you fixed.
+3. Give the owner the command that carries your work back to the Mac, from the repo folder:
+
+   ```powershell
+   git bundle create windows-check.bundle study-next..windows-check
+   ```
+
+   On the Mac, `git fetch /path/to/windows-check.bundle windows-check:windows-check` brings the
+   branch in. Push only if the owner asks.
