@@ -20,6 +20,7 @@
 
 import AppKit
 import AVFoundation
+import ClerkKit
 import SwiftUI
 
 // MARK: - Window
@@ -235,6 +236,17 @@ struct OnboardingView: View {
     @State private var hasCloudToken = ThambiKeychain.read(.thambiCloud) != nil
     @State private var cloudProblem: String?
 
+    // Thambi account (Clerk): sign in, an invite code once per account, then today's limits.
+    @State private var accountEmail: String?
+    @State private var accountName = ThambiAccount.username
+    @State private var showsAccountSheet = false
+    @State private var needsInvite = false
+    @State private var inviteText = ""
+    @State private var usernameText = ""
+    @State private var isConnecting = false
+    @State private var dailyLimits: ThambiCloud.DailyLimits?
+    @State private var showsTokenField = false
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// `showsPrivacy` overrides whether the privacy step is in the list (for pictures).
@@ -264,8 +276,23 @@ struct OnboardingView: View {
         .sheet(item: $openDocument) { document in
             LegalDocumentSheet(document: document) { openDocument = nil }
         }
+        .sheet(isPresented: $showsAccountSheet) {
+            ThambiAccountSheet(onSignedIn: {
+                showsAccountSheet = false
+                accountEmail = ThambiAccount.email
+                Task { await connectAccount() }
+            }, onCancel: { showsAccountSheet = false })
+        }
         .onReceive(NotificationCenter.default.publisher(for: ThambiCloud.changedNotification)) { _ in
             hasCloudToken = ThambiKeychain.read(.thambiCloud) != nil
+        }
+        .task {
+            // Only a student who signed in before: show who is signed in, and their limits.
+            ThambiAccount.startIfUsedBefore()
+            guard ThambiAccount.isStarted else { return }
+            for _ in 0..<40 where !Clerk.shared.isLoaded { try? await Task.sleep(for: .milliseconds(250)) }
+            accountEmail = ThambiAccount.email
+            if hasCloudToken, accountName != nil { dailyLimits = await ThambiAccount.dailyLimits(server: cloudServerText) }
         }
     }
 
@@ -373,7 +400,7 @@ struct OnboardingView: View {
             }
         case .cloud:
             VStack(alignment: .leading, spacing: 0) {
-                stepText("Connect to Thambi Cloud.", "Answers come through the Thambi server. Paste the access token you were given.")
+                stepText("Sign in to Thambi.", "Your account carries your daily questions and pictures to any Mac. Your notes stay on this one.")
                 cloudFields
                     .padding(.top, 24)
             }
@@ -386,7 +413,7 @@ struct OnboardingView: View {
                 .padding(.top, 24)
                 .dsArrival(order: 1)
                 if !(hasCloudToken && ThambiCloud.messagesURL(server: ThambiCloud.serverAddress) != nil) {
-                    Label("Thambi Cloud isn't set up yet. Add the token from the menu bar.", systemImage: "info.circle")
+                    Label("You're not signed in yet. Open setup again from the menu bar to sign in.", systemImage: "info.circle")
                         .font(DS.Text.callout)
                         .foregroundColor(DS.Colors.textSecondary)
                         .padding(.top, 20)
@@ -473,38 +500,165 @@ struct OnboardingView: View {
 
     // MARK: Thambi Cloud
 
+    private var isAccountConnected: Bool { hasCloudToken && accountName != nil && accountEmail != nil }
+
     private var cloudFields: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             if ThambiCloud.builtInServer.isEmpty {
                 onboardingField("Server") {
                     TextField("", text: $cloudServerText, prompt: Text("For example api.yoursite.com").foregroundColor(DS.Colors.textTertiary))
                         .accessibilityLabel("Thambi Cloud server")
                 }
             }
-            onboardingField("Access token") {
-                SecureField("", text: $cloudTokenText, prompt: Text(hasCloudToken ? "Saved. Paste to replace." : "Starts with thb_").foregroundColor(DS.Colors.textTertiary))
-                    .accessibilityLabel("Thambi Cloud access token")
+
+            accountRow
+
+            if needsInvite {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("First time with this account: enter your invite code once.")
+                        .font(DS.Text.callout)
+                        .foregroundColor(DS.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        onboardingField("Invite code") {
+                            TextField("", text: $inviteText, prompt: Text("INV-ABCD-EFGH-JKLM").foregroundColor(DS.Colors.textTertiary))
+                                .accessibilityLabel("Invite code")
+                        }
+                        onboardingField("Username") {
+                            TextField("", text: $usernameText, prompt: Text("e.g. asha.k").foregroundColor(DS.Colors.textTertiary))
+                                .accessibilityLabel("Username")
+                        }
+                    }
+                    WindowButton(title: isConnecting ? "Turning on…" : "Turn on Thambi Cloud", prominence: .secondary,
+                                 isEnabled: !isConnecting && !inviteText.isEmpty && !usernameText.isEmpty) {
+                        Task { await connectAccount() }
+                    }
+                }
+                .transition(.opacity)
             }
+
+            if showsTokenField {
+                onboardingField("Access token") {
+                    SecureField("", text: $cloudTokenText, prompt: Text(hasCloudToken ? "Saved. Paste to replace." : "Starts with thb_").foregroundColor(DS.Colors.textTertiary))
+                        .accessibilityLabel("Thambi Cloud access token")
+                }
+                .transition(.opacity)
+            }
+
             if let cloudProblem {
                 Label(cloudProblem, systemImage: "exclamationmark.circle")
                     .font(DS.Text.callout)
                     .foregroundColor(DS.Colors.destructiveText)
+                    .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
-            } else if hasCloudToken {
-                Label("Token saved in the Keychain", systemImage: "checkmark.circle.fill")
+            } else if isAccountConnected, let dailyLimits {
+                Label(ThambiCloud.dailyLimitsText(dailyLimits), systemImage: "gauge.with.dots.needle.33percent")
+                    .font(DS.Text.callout)
+                    .foregroundColor(DS.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .transition(.opacity)
+            } else if hasCloudToken && !isAccountConnected {
+                Label("Access token saved in the Keychain", systemImage: "checkmark.circle.fill")
                     .font(DS.Text.callout)
                     .foregroundColor(DS.Colors.success)
                     .transition(.opacity)
-            } else {
-                Text("The token stays in the Keychain on this Mac. Nothing is sent until you ask a question.")
+            } else if !isAccountConnected {
+                Text("Sign-in is handled by Clerk. Thambi's server keeps only your account number and how many questions you asked, never your email or what you ask.")
                     .font(DS.Text.caption)
                     .foregroundColor(DS.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            if !showsTokenField && !isAccountConnected {
+                Button("Use an access token instead") { showsTokenField = true }
+                    .buttonStyle(.plain)
+                    .font(DS.font(12, .medium))
+                    .foregroundColor(DS.Colors.accentText)
+                    .pointerCursor()
+            }
         }
         .animation(DS.Motion.choose(DS.Motion.snappy, reduceMotion: reduceMotion), value: cloudProblem)
         .animation(DS.Motion.choose(DS.Motion.snappy, reduceMotion: reduceMotion), value: hasCloudToken)
+        .animation(DS.Motion.choose(DS.Motion.snappy, reduceMotion: reduceMotion), value: needsInvite)
+        .animation(DS.Motion.choose(DS.Motion.snappy, reduceMotion: reduceMotion), value: showsTokenField)
+        .animation(DS.Motion.choose(DS.Motion.snappy, reduceMotion: reduceMotion), value: dailyLimits)
         .dsArrival(order: 2)
+    }
+
+    /// "Sign in or create an account", or who is signed in.
+    @ViewBuilder
+    private var accountRow: some View {
+        if let accountEmail {
+            HStack(spacing: 10) {
+                Image(systemName: isAccountConnected ? "checkmark.circle.fill" : "person.crop.circle")
+                    .foregroundColor(isAccountConnected ? DS.Colors.success : DS.Colors.cool)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(isAccountConnected ? "Signed in as \(accountName ?? "")" : "Signed in")
+                        .font(DS.Text.headline)
+                        .foregroundColor(DS.Colors.textPrimary)
+                    Text(accountEmail)
+                        .font(DS.Text.caption)
+                        .foregroundColor(DS.Colors.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                Spacer()
+                if isConnecting { ProgressView().controlSize(.small) }
+                Button("Sign out") { Task { await signOutAccount() } }
+                    .buttonStyle(.plain)
+                    .font(DS.font(12, .medium))
+                    .foregroundColor(DS.Colors.accentText)
+                    .pointerCursor()
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).fill(DS.Colors.surface1))
+            .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+            .accessibilityElement(children: .combine)
+        } else {
+            WindowButton(title: "Sign in or create an account", systemImage: "person.crop.circle", prominence: .secondary, isEnabled: !isConnecting) {
+                if ThambiCloud.builtInServer.isEmpty, let problem = ThambiCloud.addressProblem(cloudServerText) {
+                    cloudProblem = problem
+                    return
+                }
+                cloudProblem = nil
+                showsAccountSheet = true
+            }
+        }
+    }
+
+    private func connectAccount() async {
+        isConnecting = true
+        defer { isConnecting = false }
+        cloudProblem = nil
+        let result = await ThambiAccount.connect(server: cloudServerText,
+                                                 invite: needsInvite ? inviteText : nil,
+                                                 username: needsInvite ? usernameText : nil)
+        switch result {
+        case let .connected(name):
+            needsInvite = false
+            inviteText = ""
+            accountName = name
+            hasCloudToken = true
+            if ThambiCloud.builtInServer.isEmpty { cloudServerText = ThambiCloud.serverAddress }
+            dailyLimits = await ThambiAccount.dailyLimits(server: cloudServerText)
+        case .needsInvite:
+            needsInvite = true
+        case .signInAgain:
+            accountEmail = nil
+            cloudProblem = "Your sign-in ended. Sign in again."
+        case let .problem(message):
+            cloudProblem = message
+        }
+    }
+
+    private func signOutAccount() async {
+        await ThambiAccount.signOut()
+        accountEmail = nil
+        accountName = nil
+        dailyLimits = nil
+        needsInvite = false
+        hasCloudToken = ThambiKeychain.read(.thambiCloud) != nil
     }
 
     private func onboardingField<Field: View>(_ label: String, @ViewBuilder field: () -> Field) -> some View {
@@ -581,7 +735,7 @@ struct OnboardingView: View {
             primary("Continue", isEnabled: companionManager.allPermissionsGranted) { goForward() }
         case .cloud:
             let hasTyped = !cloudTokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            primary(hasTyped ? "Save and continue" : "Continue", isEnabled: hasTyped || hasCloudToken) { continueFromCloud() }
+            primary(hasTyped ? "Save and continue" : "Continue", isEnabled: !isConnecting && (hasTyped || hasCloudToken)) { continueFromCloud() }
         case .ready:
             primary("Start Thambi", isDefault: false) {
                 // Opened again from the menu: the buddy is already running.

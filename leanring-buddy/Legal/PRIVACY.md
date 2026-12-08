@@ -1,12 +1,13 @@
 # Thambi Privacy Policy
 
-Version 7, 7 December 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
+Version 8, 8 December 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
 
 ## The short version
 
 - Thambi has no analytics and no advertising. Answers come through Thambi Cloud, the Thambi server, which passes each request to the AI service and keeps only counts and cost, never your questions, screenshots or materials.
 - Your study materials, notes, flashcards, messages and settings are stored only on your Mac.
-- To answer a question, Thambi sends that question and the few passages it needs through Thambi Cloud to the AI service, using the access token you were given. To understand your voice, it sends the audio of your question to the speech service, unless you choose on-device speech.
+- You sign in with a Thambi account. Clerk, our sign-in service, keeps your email address (and your name, if you sign in with Google). The Thambi server keeps only your account number and username, so your daily allowance follows you to any Mac.
+- To answer a question, Thambi sends that question and the few passages it needs through Thambi Cloud to the AI service, using your access token. To understand your voice, it sends the audio of your question to the speech service, unless you choose on-device speech.
 - Friends is off until you turn it on. On the same Wi-Fi it works directly between Macs. Online friends goes through the Thambi server, encrypted end to end, so the server cannot read your messages.
 - Screenshots leave out password apps, private browser windows, apps you choose, and the app you are typing a password into.
 
@@ -30,6 +31,7 @@ Thambi is published by [name of person or company], [address]. Contact: [contact
 | Photos and scans sent from your iPhone with Continuity Camera | `Library/From iPhone` | Remove the material, or delete the folder |
 | What you asked Thambi to remember about how you like answers | `memory.txt` in the same folder | Edit it from the menu bar panel |
 | Usage counts for the Admin page: when each answer came, its token counts and cost, and the kind of error if it failed (never a question, an answer or a file name) | `usage.jsonl` in the same folder, kept 90 days | "Clear usage counts" on the Admin page, or delete the file |
+| Your Thambi account sign-in (kept by Clerk's software under `com.dharoon.thambi.account`) | The macOS Keychain | "Sign out" in setup, or "Erase everything" |
 | Your Thambi Cloud access token and your online friends key (made on this Mac, never sent) | The macOS Keychain, readable only on this Mac while it is unlocked | "Erase everything" in the panel's Privacy section, or Keychain Access |
 
 Original files are never moved, copied elsewhere or uploaded. The folder and its files are readable only by your macOS user account. Thambi does not encrypt them itself; turn on FileVault in macOS so that everything on your disk is encrypted.
@@ -43,9 +45,9 @@ Original files are never moved, copied elsewhere or uploaded. The folder and its
 - for a spoken question, one picture of your screen, because the question is about what you are looking at, with any marks you drew on it while talking. Typed questions in the study window send no picture. The picture never includes password managers (1Password, Bitwarden, Passwords and others), apps you add to "Never capture", private or incognito windows of Firefox, Chrome, Edge and Brave (Safari's can't be told apart), or the app in front while a password field is in use;
 - the lines in your memory file.
 
-These go to the Thambi server over an encrypted connection, with your access token (plain http is allowed only to your own Mac, for testing). The server checks your token and daily allowance, passes the request to OpenRouter with the operator's key, asking for providers that do not keep or train on prompts, and streams the answer back. OpenRouter passes it to the model provider: DeepSeek V4 Flash may answer text-only questions, and Anthropic's Claude Haiku answers anything with a picture or PDF. Their handling of it is covered by their own privacy policies. For each answer the server stores your tester name, the time, the model, token counts, cost and whether it worked; it does not store your questions, screenshots, passages or answers. Thambi sends no email address or device identifier with a request. "Forget token" in the menu bar panel deletes the token from your Mac.
+These go to the Thambi server over an encrypted connection, with your access token (plain http is allowed only to your own Mac, for testing). The server checks your token and daily allowance, passes the request to OpenRouter with the operator's key, asking for providers that do not keep or train on prompts, and streams the answer back. OpenRouter passes it to the model provider. The Thambi operator chooses the model on the server (at the moment Anthropic's Claude Haiku for everything); the app cannot choose one. Their handling of it is covered by their own privacy policies. For each answer the server stores your username, the time, the model, token counts, cost and whether it worked; it does not store your questions, screenshots, passages or answers. Thambi sends no email address or device identifier with a request. "Forget token" in the menu bar panel deletes the token from your Mac.
 
-**How the connection reaches the server.** The Thambi server is reached through Tailscale Funnel (a server address ending in `ts.net`). Tailscale's relays pass the encrypted connection on to the Thambi server without opening it: the encryption ends on the Thambi server itself, so Tailscale cannot read your questions, pictures, answers or access token. Tailscale does see your internet address and how much data goes back and forth. Its handling is covered by its own privacy policy.
+**How the connection reaches the server.** The Thambi server's address is `api.dhelix.site`, built into the app, and it is reached through Cloudflare. The encrypted connection from your Mac ends at Cloudflare, which passes everything on to the Thambi server over a second encrypted connection. So Cloudflare's machines handle your requests in readable form on the way: your questions, pictures, passages, answers and access token, and the sealed online-friends messages (which stay sealed: only your friend's Mac can open them). Cloudflare also sees your internet address. Its handling is covered by its own privacy policy. If the server ever takes connections directly, this paragraph will change.
 
 Other things that go to the same AI service, each only when you ask for it:
 
@@ -72,7 +74,14 @@ A status never includes your screen, your materials, your questions or Thambi's 
 - the safety code on each conversation lets you and your friend check, in person or on a call, that nobody (the server included) is in the middle;
 - turning it off stops the connection; "Erase everything" also removes your profile, friendships and waiting messages from the server.
 
-**3c. Signing up with an invite code.** If you use an invite code instead of a token, the code and the username you pick go to the Thambi server, which makes your access token and keeps the username.
+**3c. Your Thambi account, to Clerk and the Thambi server.** Only when you choose "Sign in or create an account" in setup (or, if you signed in before, whenever setup opens, to show who is signed in):
+
+- the sign-in screens come from Clerk (`clerk.com`, Clerk, Inc.), which runs Thambi's accounts. Clerk receives and keeps your email address, your password (stored as a hash) or the one-time codes it emails you, and, if you choose Google, the name, email and picture Google shares. It also sees your internet address and device type, as any website does. Its handling is covered by Clerk's privacy policy. Thambi turns off Clerk's usage telemetry;
+- after you sign in, your Mac sends a short-lived sign-in pass to the Thambi server once. The server checks it with Clerk's public keys and keeps only your account number (`user_...`) next to your username, never your email or name. It then gives your Mac an access token, kept in the Keychain, which every question uses;
+- the first time, the server gives your account an automatic username (like `s-7kq2xm`), not your name or email. Signing in on another Mac gives that Mac a new token and the old one stops working; your daily allowance (questions and pictures) is counted per account;
+- the operator can see, per username and account number, how many questions and pictures you used, when, with which model and at what cost, never what you asked. The operator chooses which AI model answers; the app can't. "Sign out" removes the sign-in and the token from this Mac. To delete your account, write to [contact email].
+
+**3d. Signing up with an invite code.** If you use an invite code instead of a token, the code and the username you pick go to the Thambi server, which makes your access token and keeps the username.
 
 **4. Thambi's voice, downloaded once.** The first time Thambi opens, it downloads its voice model (98 MB) from the sherpa-onnx project's releases on GitHub and checks it against a fixed fingerprint. GitHub sees your internet address, as with any download. Nothing about you or your questions is sent. After that the voice is made on your Mac, and the words it says are never sent anywhere.
 

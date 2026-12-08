@@ -29,6 +29,10 @@ enum ThambiModelRouter {
         let reason: String
     }
 
+    /// Thambi Cloud: the app never chooses a model. Every question asks for the same placeholder and
+    /// the server's owner decides which model answers (`thambi-admin model`).
+    static let serverChosen = Decision(modelID: haikuModelID, reason: "chosen by the Thambi server")
+
     private static let correctionOrRetryPhrases = [
         "that's wrong", "that is wrong", "you're wrong", "you are wrong", "not right",
         "incorrect", "are you sure", "try again", "doesn't make sense", "does not make sense",
