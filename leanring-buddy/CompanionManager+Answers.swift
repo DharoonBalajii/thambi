@@ -175,8 +175,8 @@ extension CompanionManager {
                     (userPlaceholder: entry.userTranscript, assistantResponse: ThambiSettings.shortenedForHistory(entry.assistantResponse))
                 }
 
-                // LOCAL: pick Haiku (cheap) or Sonnet (only when the question needs it) per question.
-                let modelDecision = ThambiModelRouter.chooseModel(forTranscript: transcript, selectedMode: selectedModel)
+                // The Thambi server's owner chooses the model; the app sends a placeholder.
+                let modelDecision = ThambiModelRouter.serverChosen
                 claudeAPI.model = modelDecision.modelID
                 print("🧭 Model routing: \(modelDecision.modelID) — \(modelDecision.reason)")
 

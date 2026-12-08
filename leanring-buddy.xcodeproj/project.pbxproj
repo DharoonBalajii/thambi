@@ -6,6 +6,11 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		XXEBE2F8EC52DDA80F385DXX /* ClerkKitUI in Frameworks */ = {isa = PBXBuildFile; productRef = XX411D55E6E538E740BD5AXX /* ClerkKitUI */; };
+		XXF831529C7053966EA3B5XX /* ClerkKit in Frameworks */ = {isa = PBXBuildFile; productRef = XX5B5BBE1C39B69C987378XX /* ClerkKit */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		28F22CCD2F56440300A0FC59 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -53,6 +58,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				XXF831529C7053966EA3B5XX /* ClerkKit in Frameworks */,
+				XXEBE2F8EC52DDA80F385DXX /* ClerkKitUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -113,6 +120,10 @@
 				28F22CC12F56440300A0FC59 /* leanring-buddy */,
 			);
 			name = "leanring-buddy";
+			packageProductDependencies = (
+				XX5B5BBE1C39B69C987378XX /* ClerkKit */,
+				XX411D55E6E538E740BD5AXX /* ClerkKitUI */,
+			);
 			productName = "leanring-buddy";
 			productReference = 28F22CBF2F56440300A0FC59 /* Thambi.app */;
 			productType = "com.apple.product-type.application";
@@ -191,6 +202,9 @@
 			);
 			mainGroup = 28F22CB62F56440300A0FC59;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				XX1716AC0702CE7EC46721XX /* XCRemoteSwiftPackageReference "clerk-ios.git" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 28F22CC02F56440300A0FC59 /* Products */;
 			projectDirPath = "";
@@ -581,6 +595,30 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		XX1716AC0702CE7EC46721XX /* XCRemoteSwiftPackageReference "clerk-ios.git" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/clerk/clerk-ios.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.5.8;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		XX411D55E6E538E740BD5AXX /* ClerkKitUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = XX1716AC0702CE7EC46721XX /* XCRemoteSwiftPackageReference "clerk-ios.git" */;
+			productName = ClerkKitUI;
+		};
+		XX5B5BBE1C39B69C987378XX /* ClerkKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = XX1716AC0702CE7EC46721XX /* XCRemoteSwiftPackageReference "clerk-ios.git" */;
+			productName = ClerkKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 28F22CB72F56440300A0FC59 /* Project object */;
 }

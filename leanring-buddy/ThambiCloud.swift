@@ -31,9 +31,9 @@ nonisolated enum ThambiCloud {
     /// Thambi Cloud is the only route for answers. Kept as a name so callers read clearly.
     static let isEnabled = true
 
-    /// The Thambi server's address, built into the app. Empty until the server has its domain and
-    /// HTTPS; until then the student enters the address they were given.
-    static let builtInServer = ""
+    /// The Thambi server's address, built into the app, so students never type one. To move the
+    /// server to another domain, change this one line and ship a new build.
+    static let builtInServer = "https://api.dhelix.site"
 
     static var serverAddress: String {
         get {
@@ -71,9 +71,73 @@ nonisolated enum ThambiCloud {
     }
 
     /// The sign-up endpoint (invite codes) for a server address.
-    static func signupURL(server: String) -> URL? {
+    static func signupURL(server: String) -> URL? { endpointURL(server: server, path: "/v1/signup") }
+
+    /// Signing in with a Thambi account: the app trades its account sign-in for an access token.
+    static func accountTokenURL(server: String) -> URL? { endpointURL(server: server, path: "/v1/account/token") }
+
+    /// The student's own limits and what is left today (no AI call, nothing counted).
+    static func meURL(server: String) -> URL? { endpointURL(server: server, path: "/v1/me") }
+
+    /// Another endpoint on the same server, with the same address rules as `messagesURL`.
+    static func endpointURL(server: String, path: String) -> URL? {
         guard let messages = messagesURL(server: server) else { return nil }
-        return URL(string: String(messages.absoluteString.dropLast("/v1/messages".count)) + "/v1/signup")
+        return URL(string: String(messages.absoluteString.dropLast("/v1/messages".count)) + path)
+    }
+
+    // MARK: - Thambi accounts
+
+    /// What the server said to an account sign-in.
+    enum AccountReply: Equatable {
+        /// Connected: the access token goes to the Keychain, the username is shown.
+        case connected(name: String, token: String, isNewAccount: Bool)
+        /// First time for this account: it needs an invite code (and a username) once.
+        case needsInvite
+        /// The account sign-in has ended; sign in again.
+        case signInAgain
+        /// Anything else, in words for the student.
+        case problem(String)
+    }
+
+    static func accountReply(status: Int, body: Data) -> AccountReply {
+        let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any]
+        if status == 200 {
+            guard let name = json?["name"] as? String, isPlausibleUsername(name),
+                  let token = json?["token"] as? String, isPlausibleToken(token) else {
+                return .problem("The server sent an answer Thambi can't read.")
+            }
+            return .connected(name: name, token: token, isNewAccount: json?["new_account"] as? Bool ?? false)
+        }
+        let error = json?["error"] as? [String: Any]
+        let type = error?["type"] as? String
+        if status == 403, type == "invite_required" { return .needsInvite }
+        if status == 401 { return .signInAgain }
+        if let message = error?["message"] as? String, !message.isEmpty { return .problem(String(message.prefix(160))) }
+        return .problem("The server said no (\(status)).")
+    }
+
+    /// A student's daily limits, from `GET /v1/me`.
+    struct DailyLimits: Equatable {
+        var questionsPerDay: Int
+        var picturesPerDay: Int
+        var questionsLeft: Int
+        var picturesLeft: Int
+    }
+
+    static func dailyLimits(fromMe body: Data) -> DailyLimits? {
+        guard let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let limits = json["limits"] as? [String: Any], let left = json["left"] as? [String: Any],
+              let questions = limits["questions_per_day"] as? Int, let pictures = limits["uploads_per_day"] as? Int,
+              let questionsLeft = left["questions"] as? Int, let picturesLeft = left["uploads"] as? Int,
+              [questions, pictures, questionsLeft, picturesLeft].allSatisfy({ (0...100_000).contains($0) }) else { return nil }
+        return DailyLimits(questionsPerDay: questions, picturesPerDay: pictures, questionsLeft: questionsLeft, picturesLeft: picturesLeft)
+    }
+
+    /// "50 questions and 25 pictures a day. 47 questions and 22 pictures left today."
+    static func dailyLimitsText(_ limits: DailyLimits) -> String {
+        func count(_ n: Int, _ one: String, _ many: String) -> String { "\(n) \(n == 1 ? one : many)" }
+        return "\(count(limits.questionsPerDay, "question", "questions")) and \(count(limits.picturesPerDay, "picture", "pictures")) a day. "
+            + "\(count(limits.questionsLeft, "question", "questions")) and \(count(limits.picturesLeft, "picture", "pictures")) left today."
     }
 
     /// "inv abcd efgh jklm" and "INV-ABCD-EFGH-JKLM" both become the latter. Nil when it can't be one.
@@ -106,12 +170,9 @@ nonisolated enum ThambiCloud {
         return token.dropFirst(4).unicodeScalars.allSatisfy { allowed.contains($0) }
     }
 
-    /// The model to ask the server for. Your-key models map onto what the server offers:
-    /// the stronger model's place goes to DeepSeek, everything else to Haiku.
-    static func serverModel(for requestedModel: String) -> String {
-        if requestedModel == deepSeekModelID || requestedModel.contains("sonnet") { return deepSeekModelID }
-        return haikuModelID
-    }
+    /// The model field sent to the server. Only the server's owner chooses which model answers
+    /// (`thambi-admin model`); the server ignores this field, and `x-thambi-model` says who answered.
+    static func serverModel(for requestedModel: String) -> String { haikuModelID }
 
     /// What to tell the student when an answer failed. `detail` is the error's description,
     /// "API Error (429): {json}"; the server's own limit messages are fixed sentences, so they are

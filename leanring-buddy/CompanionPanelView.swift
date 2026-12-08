@@ -67,7 +67,6 @@ struct CompanionPanelView: View {
 
                 PanelSection(title: "Answers", summary: answersSummary, isExpanded: $isAnswersSectionExpanded) {
                     answersFromRow
-                    modelPickerRow
                     studyModeRow
                     appearanceRow
                     voiceSpeedRow
@@ -455,28 +454,9 @@ struct CompanionPanelView: View {
     // MARK: - Answers
 
     private var answersSummary: String {
-        let model: String
-        switch companionManager.selectedModel {
-        case ThambiModelRouter.haikuModelID: model = "Haiku"
-        case ThambiModelRouter.sonnetModelID: model = ThambiCloud.strongModelName(isCloud: isCloudEnabled)
-        default: model = "Auto"
-        }
-        let source = model
+        let source = isCloudReady ? "Thambi Cloud" : "Not signed in"
         // Write is the everyday mode; only the limiting modes are worth showing when folded.
         return studyMode == .write ? source : "\(source), \(studyMode.title)"
-    }
-
-    private var modelPickerRow: some View {
-        settingRow("Model", help: isCloudEnabled
-            ? "On Thambi Cloud, DeepSeek takes the stronger model's place. It reads text only, so questions with a screenshot are answered by Haiku."
-            : "Auto uses the cheaper model and steps up only when a question needs it") {
-            segmentedChoice(
-                [("Auto", ThambiModelRouter.autoModeIdentifier), ("Haiku", ThambiModelRouter.haikuModelID),
-                 (ThambiCloud.strongModelName(isCloud: isCloudEnabled), ThambiModelRouter.sonnetModelID)],
-                selection: companionManager.selectedModel,
-                onSelect: { companionManager.setSelectedModel($0) }
-            )
-        }
     }
 
     // MARK: - Thambi Cloud
@@ -488,10 +468,16 @@ struct CompanionPanelView: View {
 
     @ViewBuilder
     private var answersFromRow: some View {
-        settingRow("Thambi Cloud", help: "Answers come from the Thambi server, using the access token you were given.") {
-            Text(isCloudReady ? "Connected" : "Not set up")
-                .font(DS.font(12, .medium))
-                .foregroundColor(isCloudReady ? DS.Colors.textSecondary : DS.Colors.destructiveText)
+        settingRow("Thambi Cloud", help: "Answers come from the Thambi server once you sign in to your Thambi account.") {
+            if isCloudReady {
+                Text("Connected")
+                    .font(DS.font(12, .medium))
+                    .foregroundColor(DS.Colors.textSecondary)
+            } else {
+                outlinedButton("Sign in", help: "Sign in or create your Thambi account") {
+                    NotificationCenter.default.post(name: ThambiAccount.openSignInNotification, object: nil)
+                }
+            }
         }
         // What is left of today's questions and pictures, as the last answer reported it.
         if isCloudReady, let allowanceText = cloudAllowance.flatMap(ThambiCloud.allowanceText) {
@@ -503,13 +489,20 @@ struct CompanionPanelView: View {
                 .animation(reduceMotion ? DS.Motion.fade : DS.Motion.settle, value: cloudAllowance)
                 .accessibilityLabel(allowanceText)
         }
-        if isCloudSetupOpen || !isCloudReady {
+        if isCloudSetupOpen {
             cloudSetupFields
-        } else {
+        } else if isCloudReady {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 noteText("Questions, screenshots and passages go to \(cloudHostName), which passes them to the AI and keeps only counts and cost.")
-                outlinedButton("Change", help: "Change the access token") { isCloudSetupOpen = true }
+                outlinedButton("Change", help: "Use an access token instead") { isCloudSetupOpen = true }
             }
+        } else {
+            noteText("Sign in to your Thambi account to ask questions. Your notes stay on this Mac.")
+            Button("I have an access token") { isCloudSetupOpen = true }
+                .buttonStyle(.plain)
+                .font(DS.font(11, .medium))
+                .foregroundColor(DS.Colors.accentText)
+                .pointerCursor()
         }
     }
 

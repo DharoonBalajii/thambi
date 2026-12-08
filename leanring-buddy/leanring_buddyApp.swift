@@ -54,6 +54,15 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         if ThambiTestRun.isActive { return }
         #endif
         print("🎯 Thambi: Starting...")
+        // "Sign in" in the menu bar panel opens setup at the account step.
+        NotificationCenter.default.addObserver(forName: ThambiAccount.openSignInNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.onboardingWindowController.show(companionManager: self.companionManager, startAt: .cloud) { [weak self] in
+                    self?.showMainWindow()
+                }
+            }
+        }
         print("🎯 Thambi: Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")")
 
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 0])

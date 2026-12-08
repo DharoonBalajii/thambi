@@ -135,7 +135,7 @@ final class StudyChatModel: ObservableObject {
                 await self.answerOnThisMac(answerID, question: question, format: format, mode: modeForThisQuestion, found: found.sources, history: history)
                 return
             }
-            let modelDecision = ThambiModelRouter.chooseModel(forTranscript: question, selectedMode: UserDefaults.standard.string(forKey: "selectedModelMode") ?? ThambiModelRouter.autoModeIdentifier)
+            let modelDecision = ThambiModelRouter.serverChosen
             claudeAPI.model = modelDecision.modelID
             let writeRule = modeForThisQuestion.mayWrite
                 ? ""
