@@ -22,7 +22,7 @@ Each row is checked in the running Windows app.
 
 | # | Check | Where | Status | Last log entry |
 |---|-------|-------|--------|----------------|
-| T1 | Builds; all 354 unit tests pass | §2 | todo | |
+| T1 | Builds; all 466 unit tests pass (347 Core, 119 Services) | §2, §2b | todo | |
 | T2 | First launch: window, tray mascot, single instance, log clean | §3 | todo | |
 | T3 | Every page looks right (light/dark, 100/150 %, contrast) | §4 | todo | |
 | T4 | Invite-code sign-up, key saved/removed, no secrets in log | §5 | todo | |
@@ -39,6 +39,15 @@ Each row is checked in the running Windows app.
 | T15 | Sleep/wake, monitors, no Wi-Fi, quitting, speed | §7 | todo | |
 | T16 | MSIX package (only with the owner's OK) | checklist §8 | todo | |
 | T17 | Sign in with a Thambi account (Clerk) in onboarding, daily limit shown | Mac first | n/a | not on Windows yet; the Mac will add a log entry when it is |
+| T18 | Unit tests by area all pass, and each fix comes with a test | §2b | todo | |
+| T19 | Built-in server: no address to type, answers come from `https://api.dhelix.site` | §6b | todo | needs a small change in `windows/`, see the 2026-12-08 Mac log entry |
+| T20 | No model choice in Settings; the server's model answers | §6b | todo | needs a small change in `windows/`, see the 2026-12-08 Mac log entry |
+| T21 | Daily limits (questions and pictures left) shown and they go down | §6b | todo | |
+| T22 | Screenshot privacy: password managers, private windows, "Never capture", password fields | checklist §4b | todo | |
+| T23 | Draw while talking (Ctrl + Alt drag) | checklist §4c | todo | |
+| T24 | Hearing on the PC with Moonshine (111 MB download, checked, then offline) | §6b | todo | |
+| T25 | Online friends between Windows and the Mac | checklist §13 Online | todo | needs the owner's Mac |
+| T26 | Erase everything | checklist §9b | todo | do it last |
 
 Instructions for Claude Code on the owner's Windows laptop. The owner will say something like
 "follow windows.md". Read this whole file first, then work through it in order.
@@ -131,7 +140,7 @@ git switch -c windows-check
 ```
 
 Check that `windows\` exists and that `git log -1 --oneline` matches the commit the owner expects.
-GitHub's `main` branch is older and has no `windows\` folder.
+GitHub's `main` and `study-next` were the same on 2026-12-08; either works.
 
 ## 1. Check the machine
 
@@ -153,8 +162,9 @@ Visual Studio is only needed for the MSIX package (section 9). Everything else u
 You do these alone, from `windows\`:
 
 1. Run `./scripts/test.ps1`.
-   - It builds the portable layers and runs the unit tests: 272 Core tests and 82 Services tests,
-     354 in all, every one passing.
+   - It builds the portable layers and runs the unit tests: 347 Core tests and 119 Services tests,
+     466 in all, every one passing (counted on the Mac on 2026-12-08). More is fine; fewer means
+     something was skipped or not found, so find out why.
    - Then it builds the WinUI app.
 2. **The WinUI build is the first time the XAML compiler has ever seen this app**, so expect
    errors in `src/Thambi.App`. Fix them with the smallest change that is clearly right, and commit.
@@ -169,6 +179,41 @@ You do these alone, from `windows\`:
    - Check that text isn't cut off, and that Hindi, Tamil and Urdu letters join correctly (Windows
      shapes text differently from the Mac).
    - Note anything that looks wrong.
+
+## 2b. Unit testing
+
+The portable layers (`Thambi.Core`, `Thambi.Services`) build and test on the Mac too, so a test
+that passes on Windows and fails on the Mac (or the other way round) is a real finding: log it.
+
+Run one project, or one area, while you work (from `windows\`):
+
+```powershell
+dotnet test tests/Thambi.Core.Tests
+dotnet test tests/Thambi.Services.Tests
+dotnet test tests/Thambi.Core.Tests --filter "FullyQualifiedName~Chat"
+```
+
+The areas, by test file, so a failure points at the right code:
+
+| Area | Core tests | Services tests |
+|------|------------|----------------|
+| Thambi Cloud (tokens, invites, replies, limits) | `CloudTests` | `CloudClientTests` |
+| Online friends (sealed messages, format) | `ChatCryptoTests`, `ChatFormatTests` | `OnlineFriendsTests` |
+| Screenshot privacy | `PrivacyTests` | |
+| Draw while talking | `SketchTests` | |
+| Voice and hearing on the PC (downloads, checksums) | | `LocalSpeechTests` |
+| Everything else (library, drawings, practice, overlay, routing) | the other files | the other files |
+
+Rules for tests:
+- Run the whole of `./scripts/test.ps1` before every commit. Never commit with a failing test.
+- Every bug you fix in `Thambi.Core` or `Thambi.Services` gets a unit test that fails before the
+  fix and passes after it, in the matching test file above, in the same commit. Fixes in
+  `Thambi.App` or `Thambi.Platform.Windows` (WinUI, Win32) usually can't be unit-tested: say in the
+  log how you checked them in the running app instead.
+- Never delete, skip or weaken a test to make it pass. If a test is wrong, say why in the log and
+  in the commit message.
+- Tests make no network calls and spend nothing. If one tries to, that is a bug: log it.
+- Note the counts (passed, failed, skipped) in the log after each sitting.
 
 ## 3. First launch
 
@@ -266,6 +311,24 @@ questions start here, so tell the owner and start counting. Notes for each secti
     by default and that turning it on asks for private networks only. Mark the rest as not tested.
   - Turn it off again at the end.
 
+## 6b. Thambi Cloud, the server's choices, and hearing on the PC
+
+These follow what the Mac app does since 2026-12-08. T19 and T20 need a small change in
+`windows/` first (the Mac's log entry of 2026-12-08 says what); make it, add tests, then check:
+
+- **T19 Built-in server:** Settings and first-run setup ask for no server address; questions go to
+  `https://api.dhelix.site`. A token pasted in Settings still works. A saved old address (a
+  `trycloudflare.com` one) is no longer used for questions.
+- **T20 No model choice:** Settings has no model list. Answers still come, and the log names the
+  model the server used (it is whatever the owner chose on the server; Haiku on 2026-12-08). An
+  old `settings.json` with a `SelectedModel` value still loads without an error.
+- **T21 Daily limits:** after setup, Settings shows the questions and pictures left today. Ask one
+  question and check the number goes down by one (one live question).
+- **T24 Hearing on the PC (Moonshine):** turn it on in Settings. It downloads once (111 MB, ask the
+  owner first if they are on a metered connection), then works with Wi-Fi off. Check that a
+  spoken question is heard right, that nothing about the audio is in the log, and that turning it
+  off goes back to the server's speech. On ARM64, note what happens.
+
 ## 7. Things the checklist doesn't cover
 
 - **Sleep and wake:** put the laptop to sleep, wake it, then check that push-to-talk, the overlay
@@ -336,3 +399,21 @@ Newest entry at the bottom. One entry per sitting or per group of checks. Format
 - Live questions used: 0 this time, 0 so far.
 - Open questions for Windows: none.
 - Next: Windows starts at section 0 and works down the table from T1.
+
+### 2026-12-08 — Mac
+- Did: deleted the `clerk-signin` branch (merged into `main` and `study-next`). Added T18–T26,
+  section 2b (unit testing) and section 6b. Ran the Windows unit tests on the Mac: 347 Core and
+  119 Services, all passed.
+- Result: nothing tested on Windows yet.
+- Live questions used: 0 this time, 0 so far.
+- Open questions for Windows: none.
+- Requests for Windows (allowed changes, all in `windows/`):
+  - T19: set `ThambiCloud.BuiltInServer` in `src/Thambi.Core/Cloud/ThambiCloud.cs` to
+    `"https://api.dhelix.site"` and hide the server address field when it is set (the Mac did the
+    same in `ThambiCloud.swift`). Keep a pasted token working.
+  - T20: remove the model list from the Settings page. The server ignores the app's model now,
+    so `AskPipeline` should send a fixed placeholder (Haiku) instead of `ModelRouter.ChooseModel`;
+    keep reading old `settings.json` files that have `SelectedModel`.
+  - `WINDOWS-CHECKLIST.md` §13 Online still says Tailscale Funnel: the server is reached through
+    Cloudflare at `api.dhelix.site` now. Fix that line.
+- Next: Windows starts at section 0 and works down the table from T1; do T19 and T20 before §5.
