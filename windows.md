@@ -1,5 +1,45 @@
 # Thambi on Windows: full check
 
+> **Rule 1: this file is how the Mac and the Windows PC talk to each other.**
+> - Claude on Windows tests by **running the real Windows app** (built from `windows/`), not by
+>   reading code or relying on unit tests alone. A check counts only once it was seen working in
+>   the running app (by you, or by the owner when it needs a voice, keys or ears).
+> - After every check, or group of checks, update the **Tests to check** table below and add an
+>   entry to the **Log** at the end of this file. Commit `windows.md` with the fix or result
+>   (`git add windows.md`), then give the owner the bundle command from section 9 so the Mac can
+>   read it.
+> - Claude on the Mac reads the log, answers in the same log (new entry marked `Mac`), changes the
+>   table when it adds or fixes something, and sends the file back the same way.
+> - Before starting, read the whole Log from the bottom up: the newest entry says what to do next.
+>   Answer every open question addressed to `Windows` before starting new work.
+> - Never write keys, tokens, invite codes, email addresses, the owner's questions or Thambi's
+>   answers in this file. Describe them instead ("asked about a slide", "token from Settings").
+
+## Tests to check
+
+Status: `todo`, `pass`, `fail`, `not tested` (say why in the log), `n/a`.
+Each row is checked in the running Windows app.
+
+| # | Check | Where | Status | Last log entry |
+|---|-------|-------|--------|----------------|
+| T1 | Builds; all 354 unit tests pass | §2 | todo | |
+| T2 | First launch: window, tray mascot, single instance, log clean | §3 | todo | |
+| T3 | Every page looks right (light/dark, 100/150 %, contrast) | §4 | todo | |
+| T4 | Invite-code sign-up, key saved/removed, no secrets in log | §5 | todo | |
+| T5 | Push-to-talk (Notepad/Explorer/browser menu-bar check) | §6, checklist §3 | todo | |
+| T6 | Screen reading never includes Thambi's own windows | checklist §4 | todo | |
+| T7 | Overlay pointing lands on target at 150 % | checklist §5 | todo | |
+| T8 | Your notes: pptx, PDF, scanned PDF, docx | checklist §6 | todo | |
+| T9 | Voice: Windows voice, then Thambi voice, no media session | checklist §7 | todo | |
+| T10 | Drawings and 3D in step with voice | checklist §9 | todo | |
+| T11 | "Do it for me" stays off | checklist §10 | todo | |
+| T12 | Type by voice and captions | checklist §11 | todo | |
+| T13 | Practice quiz and calendar export | checklist §12 | todo | |
+| T14 | Friends off by default, private networks only | checklist §13 | todo | |
+| T15 | Sleep/wake, monitors, no Wi-Fi, quitting, speed | §7 | todo | |
+| T16 | MSIX package (only with the owner's OK) | checklist §8 | todo | |
+| T17 | Sign in with a Thambi account (Clerk) in onboarding, daily limit shown | Mac first | n/a | not on Windows yet; the Mac will add a log entry when it is |
+
 Instructions for Claude Code on the owner's Windows laptop. The owner will say something like
 "follow windows.md". Read this whole file first, then work through it in order.
 
@@ -27,8 +67,8 @@ understand a part, `windows/ARCHITECTURE.md`.
   file it is in so they can remove it.
 
 **Money**
-- Every live question costs real money on the owner's OpenRouter key, which has a small spending
-  cap. AssemblyAI (speech) also has limited free credit.
+- Every live question costs real money on the owner's Thambi server (its OpenRouter key has a small
+  spending cap), and every spoken question uses the owner's AssemblyAI credit through the server.
 - Before the first step that asks Thambi a real question, tell the owner, and keep a running count
   of live questions. Aim for about 40 in the whole check. Stop and ask before going past 50.
 - Never write a script or loop that sends questions on its own.
@@ -40,8 +80,9 @@ understand a part, `windows/ARCHITECTURE.md`.
 - Never push, never force anything, never rewrite history.
 
 **What you may change**
-- Only files inside `windows/`, plus the report.
-- Never touch the Mac app: `leanring-buddy*`, `voice-server/`, `Tests/`, the top-level `scripts/`,
+- Only files inside `windows/`, plus the report and this file's **Tests to check** table and
+  **Log**. Don't rewrite the rest of `windows.md`; ask for changes in the log instead.
+- Never touch the Mac app: `leanring-buddy*`, `Vendor/`, `Tests/`, the top-level `scripts/`,
   `docs/`, `LICENSE`, `README.md`.
 - Fix bugs, don't redesign. Keep behaviour, wording, privacy rules and costs as they are unless a
   fix needs a change, and then say so in the report.
@@ -162,8 +203,9 @@ The tray menu and the Settings page should work without any key entered.
 
 ## 5. Keys
 
-Ask the owner to open Settings in Thambi and paste their OpenRouter key and, if they have one,
-their AssemblyAI key. Remember: you never see or type them. Then check WINDOWS-CHECKLIST §2:
+Ask the owner to open Settings in Thambi and sign up with an invite code (or paste a test Thambi
+Cloud token). Remember: you never see or type it. There are no other keys. Then check
+WINDOWS-CHECKLIST §2:
 - Settings shows "saved".
 - Credential Manager, Windows Credentials, Generic credentials has a `Thambi/...` entry (only
   check that the entry exists).
@@ -198,8 +240,8 @@ questions start here, so tell the owner and start counting. Notes for each secti
   - Don't download files from the internet for this.
   - Copying a library from the Mac is optional.
 - **§7 Voice:**
-  - The Thambi voice server runs only on Apple Silicon Macs, so on Windows check the Windows voice
-    only, and mark the voice-server checks as not applicable.
+  - Thambi's voice downloads once (98 MB) on first launch; check the Windows voice before that and
+    Thambi's own voice after. On an ARM64 PC only the Windows voice is expected.
   - The voice must not show up as a media session in the volume flyout.
 - **§8 Packaging:** do this after §13. It needs Visual Studio and a test signing certificate.
   Installing a certificate changes the PC, so ask first, and skip it if the owner says no.
@@ -274,3 +316,23 @@ Write it in short plain sentences. Commit it on `windows-check`.
 
    On the Mac, `git fetch /path/to/windows-check.bundle windows-check:windows-check` brings the
    branch in. Push only if the owner asks.
+
+## Log
+
+Newest entry at the bottom. One entry per sitting or per group of checks. Format:
+
+```
+### <YYYY-MM-DD HH:MM> — <Windows|Mac>
+- Did: what was checked or changed (test ids, commit hashes).
+- Result: pass/fail per test id, one line each.
+- Live questions used: <n> this time, <total> so far.
+- Open questions for <Mac|Windows|owner>: ...
+- Next: what the other side should do first.
+```
+
+### 2026-12-08 — Mac
+- Did: added Rule 1, the Tests to check table and this log.
+- Result: nothing tested on Windows yet.
+- Live questions used: 0 this time, 0 so far.
+- Open questions for Windows: none.
+- Next: Windows starts at section 0 and works down the table from T1.
