@@ -174,7 +174,7 @@ check(ThambiCloud.serverModel(for: "anthropic/claude-haiku-5.5") == ThambiCloud.
 let limitDetail = #"API Error (429): {"type":"error","error":{"type":"rate_limit_error","message":"Daily limit of 100 questions reached. It resets at midnight IST."}}"#
 check(ThambiCloud.errorText(code: 429, detail: limitDetail, isCloud: true).hasPrefix("Daily limit of 100"), "server limit message shown")
 check(ThambiCloud.errorText(code: 401, detail: "", isCloud: true).contains("access token"), "cloud 401 talks about the token")
-check(ThambiCloud.errorText(code: 401, detail: "", isCloud: false).contains("OpenRouter key"), "own-key 401 unchanged")
+check(ThambiCloud.errorText(code: 401, detail: "", isCloud: false).contains("invite code"), "no OpenRouter key is ever asked for")
 check(ThambiCloud.errorText(code: 429, detail: "API Error (429): not json", isCloud: true).contains("limiting"), "429 without a message")
 
 // Today's allowance: questions and pictures left, kept for the server's day (India time).
@@ -259,6 +259,19 @@ check(ScreenPrivacy.isLeftOut(bundleID: "com.hdfc.bank", userList: ["com.hdfc.ba
 check(ScreenPrivacy.isPrivateBrowserWindow(bundleID: "org.mozilla.firefox", title: "Gmail — Mozilla Firefox Private Browsing") && ScreenPrivacy.isPrivateBrowserWindow(bundleID: "com.microsoft.edgemac", title: "New tab - [InPrivate]"), "private browser windows")
 check(!ScreenPrivacy.isPrivateBrowserWindow(bundleID: "com.apple.TextEdit", title: "Private notes") && !ScreenPrivacy.isPrivateBrowserWindow(bundleID: "org.mozilla.firefox", title: "Lecture 4 slides"), "ordinary windows kept")
 check(ScreenPrivacy.leftOutNote(count: 0).isEmpty && ScreenPrivacy.leftOutNote(count: 2).contains("2 private windows were left out") && !ScreenPrivacy.leftOutNote(count: 1).contains("—"), "left-out note")
+
+// Thambi's voice: the model is pinned, and WAV levelling and reading are exact
+check(PocketVoiceModel.source.scheme == "https" && PocketVoiceModel.source.host == "github.com" && PocketVoiceModel.sha256.count == 64, "voice model pinned to GitHub over HTTPS with a checksum")
+check(PocketVoiceModel.files.contains("LICENSE") && PocketVoiceModel.modelFolder.path.hasSuffix("Thambi Voice/Models/" + PocketVoiceModel.folderName), "voice model folder")
+let voiceSamples: [Float] = [0, 0.5, -0.5, 1, -1]
+let voiceRead = PocketVoiceWav.monoSamples(fromWav: PocketVoiceWav.wavData(voiceSamples, sampleRate: 24_000))
+check(voiceRead?.sampleRate == 24_000 && voiceRead?.samples.count == 5 && zip(voiceRead!.samples, voiceSamples).allSatisfy { abs($0 - $1) < 0.001 }, "voice WAV round trip")
+let quiet: [Float] = (0..<1000).map { Float(sin(Double($0) / 10)) * 0.02 }
+let leveled = PocketVoiceWav.leveled(quiet, targetRMS: 0.1, peakLimit: 0.9)
+let leveledRMS = (leveled.reduce(0) { $0 + Double($1 * $1) } / Double(leveled.count)).squareRoot()
+check(abs(leveledRMS - 0.1) < 0.005 && leveled.map(abs).max()! <= 0.9, "quiet voice brought to a normal level")
+check(PocketVoiceWav.leveled([0, 0, 0], targetRMS: 0.1, peakLimit: 0.9) == [0, 0, 0] && PocketVoiceWav.monoSamples(fromWav: Data(count: 100)) == nil, "silence stays silent, junk is refused")
+check(ThambiCloud.speechTokenURL(server: "https://thambi.example")?.absoluteString == "https://thambi.example/v1/speech/token", "speech token address")
 
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

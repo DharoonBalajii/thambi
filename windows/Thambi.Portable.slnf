@@ -4,6 +4,7 @@
     "projects": [
       "src\\Thambi.Core\\Thambi.Core.csproj",
       "src\\Thambi.Services\\Thambi.Services.csproj",
+      "src\\ThirdParty.SherpaOnnx\\ThirdParty.SherpaOnnx.csproj",
       "src\\Thambi.Platform.Windows\\Thambi.Platform.Windows.csproj",
       "tests\\Thambi.Core.Tests\\Thambi.Core.Tests.csproj",
       "tests\\Thambi.Services.Tests\\Thambi.Services.Tests.csproj"

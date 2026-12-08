@@ -41,14 +41,14 @@ enum BuddyTranscriptionProviderFactory {
         return provider
     }
 
-    /// AssemblyAI by default. Apple's on-device speech (nothing leaves the Mac) when chosen in
-    /// Info.plist, or automatically when no AssemblyAI key is in the Keychain.
+    /// AssemblyAI by default, with tokens from Thambi Cloud (or your own key). Apple's on-device
+    /// speech (nothing leaves the Mac) when chosen, or when neither Thambi Cloud nor a key is set up.
     private static func resolveProvider() -> any BuddyTranscriptionProvider {
         let preferredProvider = AppBundleConfiguration
             .stringValue(forKey: "VoiceTranscriptionProvider")
             .flatMap { PreferredProvider(rawValue: $0.lowercased()) }
 
-        if preferredProvider == .appleSpeech || ThambiSettings.questionSpeechOnDevice || ThambiKeychain.read(.assemblyAI) == nil {
+        if preferredProvider == .appleSpeech || ThambiSettings.questionSpeechOnDevice || AssemblyAIStreamingTranscriptionProvider.currentTokenSource() == nil {
             return AppleSpeechTranscriptionProvider()
         }
         return AssemblyAIStreamingTranscriptionProvider()

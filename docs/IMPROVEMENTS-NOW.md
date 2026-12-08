@@ -33,7 +33,7 @@ The load test plan for Thambi Cloud is kept with the server code, outside this p
 | 14 | **Developer ID signing and notarization** **(ask)** | Needs the paid Apple Developer Program. Without it every new user sees "cannot be opened". | M |
 | 15 | **Signed updates (Sparkle)** | There is no way to ship a fix to installed copies. It adds one network call, so the privacy policy changes first. | M |
 | 16 | **A signed DMG on GitHub Releases**, with a checksum | The normal way people install a Mac app. | S |
-| 17 | **Bundle or replace the Python voice server** | The local voice needs a Python setup that students will not do. Bundle it, or fall back to Apple's built-in voices in the public build. | L |
+| 17 | ~~**Bundle or replace the Python voice server**~~ | Done: the voice runs inside the app (Pocket TTS through sherpa-onnx) and downloads itself once. | L |
 | 18 | **Fill in the legal placeholders and get a review** **(ask)** | Publisher name, address and contacts in `Legal/PRIVACY.md` and `TERMS.md`; a lawyer should read both. | S, plus review |
 | 19 | **SECURITY.md** | Somewhere to report a hole, with a response time. | S |
 

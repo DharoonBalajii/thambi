@@ -34,7 +34,6 @@ public sealed record AnswerRequest
 /// </summary>
 public static class AnthropicRequest
 {
-    public const string OpenRouterMessagesUrl = "https://openrouter.ai/api/v1/messages";
     public static readonly IReadOnlySet<string> AllowedModels = new HashSet<string> { ModelRouter.HaikuModelId, ModelRouter.SonnetModelId };
     public const string DefaultModel = ModelRouter.HaikuModelId;
     /// <summary>Long spoken answers fit comfortably; one bad request cannot run up cost.</summary>

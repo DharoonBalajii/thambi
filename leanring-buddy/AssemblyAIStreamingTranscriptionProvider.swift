@@ -10,6 +10,16 @@ import Foundation
 
 struct AssemblyAIStreamingTranscriptionProviderError: LocalizedError {
     let message: String
+    /// AssemblyAI turned the stream away for the account (no credit left, turned off), not for a
+    /// passing reason such as a rate limit. With Thambi Cloud tokens the server then moves to its next key.
+    var isRefusedAccount = false
+
+    /// Words AssemblyAI uses when the account itself is the problem.
+    static func looksLikeRefusedAccount(_ text: String) -> Bool {
+        let lowered = text.lowercased()
+        if lowered.contains("rate") || lowered.contains("concurren") || lowered.contains("too many") { return false }
+        return ["balance", "funds", "credit", "disabled", "unauthori", "invalid api key"].contains { lowered.contains($0) }
+    }
 
     var errorDescription: String? {
         message
@@ -17,10 +27,23 @@ struct AssemblyAIStreamingTranscriptionProviderError: LocalizedError {
 }
 
 final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider {
-    /// URL for the Cloudflare Worker endpoint that returns a short-lived
-    /// AssemblyAI streaming token. The real API key never leaves the server.
-    /// LOCAL: short-lived streaming token fetched directly from AssemblyAI (key from the Keychain).
-    private static let tokenURL = "https://streaming.assemblyai.com/v3/token?expires_in_seconds=480"
+    /// With an AssemblyAI key of your own (developers): a short-lived token straight from AssemblyAI.
+    /// Everyone else gets one from Thambi Cloud, which keeps the keys, so no student needs one.
+    private static let tokenURL = "https://streaming.assemblyai.com/v3/token?expires_in_seconds=480&max_session_duration_seconds=180"
+
+    /// Where tokens come from right now. Nil when neither is set up (Apple's speech is used then).
+    enum TokenSource: Equatable {
+        case ownKey
+        case thambiCloud(URL)
+    }
+
+    static func currentTokenSource() -> TokenSource? {
+        if ThambiKeychain.read(.assemblyAI) != nil { return .ownKey }
+        if ThambiKeychain.read(.thambiCloud) != nil, let url = ThambiCloud.speechTokenURL(server: ThambiCloud.serverAddress) {
+            return .thambiCloud(url)
+        }
+        return nil
+    }
     /// Never cache token responses on disk.
     private static let tokenSession: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -44,42 +67,85 @@ final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider
 
     // MARK: - Token prefetch (LOCAL FIX)
 
+    private struct FetchedToken {
+        let value: String
+        /// Which of Thambi Cloud's keys made it (nil with your own key).
+        let slot: Int?
+        let fetchedAt: Date
+    }
+
     private let prefetchedTokenLock = NSLock()
-    private var prefetchedToken: (value: String, fetchedAt: Date)?
-    /// Tokens are valid for 480s; refresh well before that.
+    private var prefetchedToken: FetchedToken?
+    /// A key Thambi Cloud should set aside: AssemblyAI refused a token it made.
+    private var refusedSlot: Int?
+    /// When the student last asked out loud. Thambi Cloud tokens count against a daily allowance,
+    /// so one is only kept ready while the student is actually talking to Thambi.
+    private var lastUsedAt: Date?
+    /// Tokens are valid for 480 s (own key) or 600 s (Thambi Cloud); refresh well before that.
     private static let maximumPrefetchedTokenAgeSeconds: TimeInterval = 300
+    private static let keepReadyAfterUseSeconds: TimeInterval = 20 * 60
 
     init() {
         Task { [weak self] in
             // Keep one warm token ready for the next key press, refreshed every few minutes.
             while let self {
-                await self.prefetchTemporaryToken()
+                if self.shouldKeepTokenReady() { await self.prefetchTemporaryToken() }
                 try? await Task.sleep(for: .seconds(Self.maximumPrefetchedTokenAgeSeconds - 30))
             }
         }
     }
 
-    private func takeFreshPrefetchedToken() -> String? {
+    private func shouldKeepTokenReady() -> Bool {
+        switch Self.currentTokenSource() {
+        case .ownKey: return true
+        case .thambiCloud:
+            prefetchedTokenLock.lock()
+            defer { prefetchedTokenLock.unlock() }
+            return lastUsedAt.map { Date().timeIntervalSince($0) < Self.keepReadyAfterUseSeconds } ?? false
+        case nil: return false
+        }
+    }
+
+    private func takeFreshPrefetchedToken() -> FetchedToken? {
         prefetchedTokenLock.lock()
         defer { prefetchedTokenLock.unlock() }
+        lastUsedAt = Date()
         guard let prefetchedToken,
               Date().timeIntervalSince(prefetchedToken.fetchedAt) < Self.maximumPrefetchedTokenAgeSeconds else {
             self.prefetchedToken = nil
             return nil
         }
         self.prefetchedToken = nil // tokens are single-use
-        return prefetchedToken.value
+        return prefetchedToken
     }
 
-    private func storePrefetchedToken(_ tokenValue: String) {
+    private func storePrefetchedToken(_ token: FetchedToken) {
         prefetchedTokenLock.lock()
-        prefetchedToken = (tokenValue, Date())
+        prefetchedToken = token
         prefetchedTokenLock.unlock()
     }
 
+    /// AssemblyAI refused the account behind this token: tell Thambi Cloud on the next request,
+    /// and drop a ready token made with the same key.
+    private func noteRefused(slot: Int?) {
+        guard let slot else { return }
+        prefetchedTokenLock.lock()
+        refusedSlot = slot
+        if prefetchedToken?.slot == slot { prefetchedToken = nil }
+        prefetchedTokenLock.unlock()
+    }
+
+    private func takeRefusedSlot() -> Int? {
+        prefetchedTokenLock.lock()
+        defer { prefetchedTokenLock.unlock() }
+        let slot = refusedSlot
+        refusedSlot = nil
+        return slot
+    }
+
     private func prefetchTemporaryToken() async {
-        if let tokenValue = try? await fetchTemporaryToken() {
-            storePrefetchedToken(tokenValue)
+        if let token = try? await fetchTemporaryToken() {
+            storePrefetchedToken(token)
         }
     }
 
@@ -91,60 +157,100 @@ final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider
     ) async throws -> any BuddyStreamingTranscriptionSession {
         // LOCAL FIX: use a token fetched ahead of time (saves a network round trip on every key press),
         // then immediately prefetch the replacement. Falls back to fetching live if none is cached.
-        let temporaryToken: String
+        let token: FetchedToken
         if let prefetchedToken = takeFreshPrefetchedToken() {
-            temporaryToken = prefetchedToken
+            token = prefetchedToken
             print("🎙️ AssemblyAI: using prefetched temporary token")
-            Task { await self.prefetchTemporaryToken() }
         } else {
-            temporaryToken = try await fetchTemporaryToken()
-            print("🎙️ AssemblyAI: fetched temporary token live (\(temporaryToken.prefix(20))...)")
-            Task { await self.prefetchTemporaryToken() }
+            token = try await fetchTemporaryToken()
+            print("🎙️ AssemblyAI: fetched temporary token live")
         }
+        Task { await self.prefetchTemporaryToken() }
 
         let session = AssemblyAIStreamingTranscriptionSession(
             apiKey: nil,
-            temporaryToken: temporaryToken,
+            temporaryToken: token.value,
             urlSession: sharedWebSocketURLSession,
             keyterms: keyterms,
             onTranscriptUpdate: onTranscriptUpdate,
             onFinalTranscriptReady: onFinalTranscriptReady,
-            onError: onError
+            onError: { [weak self] error in
+                if (error as? AssemblyAIStreamingTranscriptionProviderError)?.isRefusedAccount == true {
+                    self?.noteRefused(slot: token.slot)
+                }
+                onError(error)
+            }
         )
 
-        try await session.open()
+        do {
+            try await session.open()
+        } catch let error as AssemblyAIStreamingTranscriptionProviderError where error.isRefusedAccount {
+            noteRefused(slot: token.slot)
+            throw error
+        }
         return session
     }
 
-    /// Gets a short-lived AssemblyAI streaming token. The real API key never leaves this Mac
-    /// except to AssemblyAI itself, and only the 8-minute token is used for the audio stream.
-    private func fetchTemporaryToken() async throws -> String {
+    /// Gets a short-lived AssemblyAI streaming token: from AssemblyAI with your own key, or from
+    /// Thambi Cloud, which holds the keys. Only the token is used for the audio stream.
+    private func fetchTemporaryToken() async throws -> FetchedToken {
+        switch Self.currentTokenSource() {
+        case .ownKey:
+            return try await fetchTokenWithOwnKey()
+        case .thambiCloud(let url):
+            return try await fetchTokenFromThambiCloud(url)
+        case nil:
+            throw AssemblyAIStreamingTranscriptionProviderError(message: "Set up Thambi Cloud to ask out loud.")
+        }
+    }
+
+    private func fetchTokenWithOwnKey() async throws -> FetchedToken {
         guard let assemblyAIKey = ThambiKeychain.read(.assemblyAI) else {
             throw AssemblyAIStreamingTranscriptionProviderError(message: "No AssemblyAI key in the Keychain.")
         }
         var request = URLRequest(url: URL(string: Self.tokenURL)!)
         request.httpMethod = "GET"
         request.setValue(assemblyAIKey, forHTTPHeaderField: "Authorization")
-
         let (data, response) = try await Self.tokenSession.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200...299).contains(httpResponse.statusCode) else {
-            let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-            let body = String(data: data, encoding: .utf8) ?? "unknown"
-            throw AssemblyAIStreamingTranscriptionProviderError(
-                message: "Failed to fetch AssemblyAI token (HTTP \(statusCode)): \(body.prefix(200))"
-            )
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200...299).contains(statusCode) else {
+            throw AssemblyAIStreamingTranscriptionProviderError(message: "Couldn't get a speech token (HTTP \(statusCode)).")
         }
+        guard let token = Self.parseToken(data)?.token else {
+            throw AssemblyAIStreamingTranscriptionProviderError(message: "The speech token answer was not readable.")
+        }
+        return FetchedToken(value: token, slot: nil, fetchedAt: Date())
+    }
 
+    private func fetchTokenFromThambiCloud(_ url: URL) async throws -> FetchedToken {
+        guard let accessToken = ThambiKeychain.read(.thambiCloud) else {
+            throw AssemblyAIStreamingTranscriptionProviderError(message: "Set up Thambi Cloud to ask out loud.")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var body: [String: Any] = [:]
+        if let refused = takeRefusedSlot() { body["failed_slot"] = refused }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await Self.tokenSession.data(for: request)
+        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200...299).contains(statusCode) else {
+            // The server's message is a fixed sentence written for the student ("...type your question instead").
+            let detail = String(data: data.prefix(2000), encoding: .utf8) ?? ""
+            let message = ThambiCloud.serverMessage(in: detail) ?? "Couldn't get ready to listen (HTTP \(statusCode))."
+            throw AssemblyAIStreamingTranscriptionProviderError(message: message)
+        }
+        guard let parsed = Self.parseToken(data) else {
+            throw AssemblyAIStreamingTranscriptionProviderError(message: "The speech token answer was not readable.")
+        }
+        return FetchedToken(value: parsed.token, slot: parsed.slot, fetchedAt: Date())
+    }
+
+    static func parseToken(_ data: Data) -> (token: String, slot: Int?)? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let token = json["token"] as? String else {
-            throw AssemblyAIStreamingTranscriptionProviderError(
-                message: "Invalid token response from proxy."
-            )
-        }
-
-        return token
+              let token = json["token"] as? String, !token.isEmpty, token.count < 4096 else { return nil }
+        return (token, json["slot"] as? Int)
     }
 }
 
@@ -298,7 +404,16 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
 
                 self.receiveNextMessage()
             case .failure(let error):
-                self.failSession(with: error)
+                // 1008 is how AssemblyAI closes a stream it won't serve (no credit, account off, rate limit).
+                if let task = self.webSocketTask, task.closeCode == .policyViolation {
+                    let reason = task.closeReason.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                    self.failSession(with: AssemblyAIStreamingTranscriptionProviderError(
+                        message: "The speech service turned the connection away.",
+                        isRefusedAccount: AssemblyAIStreamingTranscriptionProviderError.looksLikeRefusedAccount(reason)
+                    ))
+                } else {
+                    self.failSession(with: error)
+                }
             }
         }
     }
@@ -325,7 +440,10 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
             case "error":
                 let errorMessage = try JSONDecoder().decode(ErrorMessage.self, from: messageData)
                 let messageText = errorMessage.error ?? errorMessage.message ?? "AssemblyAI returned an error."
-                failSession(with: AssemblyAIStreamingTranscriptionProviderError(message: messageText))
+                failSession(with: AssemblyAIStreamingTranscriptionProviderError(
+                    message: messageText,
+                    isRefusedAccount: AssemblyAIStreamingTranscriptionProviderError.looksLikeRefusedAccount(messageText)
+                ))
             default:
                 break
             }

@@ -96,7 +96,7 @@ enum ThambiErase {
     /// Removes every trace of Thambi's data from this Mac, then quits:
     /// the study library, notes, conversations, friends and chat history, settings, the access
     /// token and chat key in the Keychain, and the online friends profile on the server.
-    /// The voice (a separate 2 GB download in "Thambi Voice") is kept unless `includingVoice`.
+    /// The voice (a separate 98 MB download in "Thambi Voice") is kept unless `includingVoice`.
     static func eraseEverything(includingVoice: Bool) async {
         // Leave online friends first, while the access token still exists. If the server can't be
         // reached, ask: once the token is gone, the profile on the server can't be removed from here.
@@ -123,7 +123,7 @@ enum ThambiErase {
         ]
         if includingVoice {
             _ = ThambiShutdown.stopHelperProcesses(matching: ThambiShutdown.defaultHelperProcessPatterns())
-            folders.append(URL(fileURLWithPath: VoiceServerLauncher.voiceFolderPath, isDirectory: true))
+            folders.append(PocketVoiceModel.voiceFolder)
         }
         for folder in folders { try? fileManager.removeItem(at: folder) }
 
@@ -142,7 +142,7 @@ enum ThambiErase {
         alert.informativeText = "This deletes your study library, notes, saved conversations, flashcards, friends and messages, settings, your access token and your chat key, and removes you from online friends. Your own files (PDFs, slides) are not touched. This can't be undone. Thambi quits afterwards."
         alert.addButton(withTitle: "Erase everything")
         alert.addButton(withTitle: "Cancel")
-        let voice = NSButton(checkboxWithTitle: "Also delete Thambi's voice (2 GB, downloads again if needed)", target: nil, action: nil)
+        let voice = NSButton(checkboxWithTitle: "Also delete Thambi's voice (98 MB, downloads again if needed)", target: nil, action: nil)
         voice.state = .off
         alert.accessoryView = voice
         NSApp.activate(ignoringOtherApps: true)

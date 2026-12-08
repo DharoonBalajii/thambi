@@ -6,7 +6,7 @@
 //  `-ThambiDebugGallery <dir> -ThambiDebugLibraryDirectory <test dir>` draws the main window
 //  pages, the menu bar panel, the overlay, the drawing box, the notes box, the control card,
 //  the captions and the consent sheet in light and dark, writes PNG files, then quits.
-//  It runs before the usual start: no voice server, no overlay on screen, no Keychain, no AI.
+//  It runs before the usual start: no voice, no overlay on screen, no Keychain, no AI.
 //
 
 #if DEBUG

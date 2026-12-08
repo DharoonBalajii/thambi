@@ -1,8 +1,22 @@
 <Page
     x:Class="Thambi.App.Pages.FriendsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Padding="32,16,32,24" ColumnSpacing="24">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Thambi.App.Pages">
+    <Grid Padding="32,16,32,24" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="Friends" Style="{StaticResource ThambiPageTitleStyle}" />
+        <SelectorBar Grid.Row="1" x:Name="ModeBar" SelectionChanged="OnModeChanged">
+            <SelectorBarItem x:Name="OnlineItem" Text="Online" />
+            <SelectorBarItem x:Name="WifiItem" Text="Same Wi-Fi" />
+        </SelectorBar>
+        <local:OnlineFriendsPanel Grid.Row="2" x:Name="OnlinePanel" />
+
+    <Grid Grid.Row="2" x:Name="WifiPanel" ColumnSpacing="24" Visibility="Collapsed">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="320" />
             <ColumnDefinition Width="*" />
@@ -10,7 +24,6 @@
 
         <ScrollViewer>
             <StackPanel Spacing="10">
-                <TextBlock Text="Friends" Style="{StaticResource ThambiPageTitleStyle}" />
                 <TextBlock Style="{StaticResource ThambiHintStyle}" TextWrapping="Wrap" Text="Study with friends on the same Wi-Fi, PC to PC, encrypted, with no server. Friends see your subject and minutes, never your screen." />
                 <ToggleSwitch x:Name="EnabledToggle" Header="Study with friends" Toggled="OnEnabledToggled" />
                 <TextBox x:Name="NameBox" Header="Your name, as friends see it" LostFocus="OnNameChanged" />
@@ -58,5 +71,6 @@
                 <Button Grid.Column="1" Content="Send" Click="OnSend" Style="{StaticResource ThambiPrimaryButtonStyle}" />
             </Grid>
         </Grid>
+    </Grid>
     </Grid>
 </Page>

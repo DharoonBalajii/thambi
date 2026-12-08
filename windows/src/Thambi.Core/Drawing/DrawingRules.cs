@@ -12,7 +12,7 @@ public static class DrawingRules
     public const int MaximumSourceCharacters = 6000;
 
     private const string DrawRequest =
-        @"\b(draw|draws|drawing|sketch|plot|visuali[sz]e|illustrate|in 3 ?d|in three d|3 ?d (model|view|picture|structure|shape|diagram)|(make|create|give me|show me|build|generate)( me)? (a|an|the)? ?(quick |simple |small )?(diagram|flow ?chart|chart|picture|figure|graph|sketch|3 ?d model|model)|(show|see)( me)? (a |an |the )?(human |animal |plant |car |four[- ]stroke |electric |dc )?(heart|engine|eye|transformer|volcano|water molecule|methane|benzene|ammonia|unit cell|dna|double helix|atom|solar system|neuron|nerve cell|plant cell|motor|layers of (the )?earth|earth'?s layers|phases of the moon|moon phases|earth and (the )?moon))\b";
+        @"\b(draw|draws|drawing|sketch|plot|visuali[sz]e|illustrate|in 3 ?d|in three d|3 ?d (model|view|picture|structure|shape|diagram)|(make|create|give me|show me|build|generate)( me)? (a|an|the)? ?(quick |simple |small )?(diagram|flow ?chart|chart|picture|figure|graph|sketch|3 ?d model|model)|(show|see)( me)? (a |an |the )?(human |animal |plant |car |four[- ]stroke |electric |dc )?(heart|engine|eye|transformer|volcano|water molecule|methane|benzene|ammonia|unit cell|dna|double helix|atom|solar system|neuron|nerve cell|plant cell|motor|pendulum|transverse wave|gears?|bar magnet|magnetic field lines|parts of a flower|flower|lungs|respiratory system|layers of (the )?earth|earth'?s layers|phases of the moon|moon phases|earth and (the )?moon))\b";
 
     /// <summary>True when the user's own words ask for a picture. Text seen on screen can never open one.</summary>
     public static bool UserAskedToDraw(string transcript) => Regex.IsMatch(transcript, DrawRequest, RegexOptions.IgnoreCase);
@@ -35,7 +35,8 @@ public static class DrawingRules
     public static string? ModelNamed(string transcript)
     {
         var words = transcript.ToLowerInvariant();
-        // Order matters: "nerve cell" and "plant cell" before "cell".
+        // Order matters: "nerve cell" and "plant cell" before "cell", the Earth's layers and the
+        // Moon before the solar system, a motor before a bare magnet. A bare "wave" is left to graphs.
         (string Id, string Pattern)[] patterns =
         [
             ("neuron", @"\b(neurons?|nerve cells?)\b"),
@@ -46,6 +47,12 @@ public static class DrawingRules
             ("transformer", @"\b(step[- ](up|down) )?transformers?\b(?! (model|architecture|network|encoder|decoder))"),
             ("volcano", @"\bvolcano(es)?\b"),
             ("dc-motor", @"\b(electric motor|dc motor|motor)\b"),
+            ("pendulum", @"\b(simple )?pendul(um|ums|a)\b"),
+            ("transverse-wave", @"\b(transverse waves?|crests? and troughs?|parts of a wave|waves? on a string)\b"),
+            ("gears", @"\b(gears?|gear trains?|gear ratios?|cogs?)\b"),
+            ("bar-magnet", @"\b(bar magnets?|magnetic field lines|field lines|magnets?)\b"),
+            ("flower", @"\b(parts of a flower|flowers?|stamens?|pistils?|pollination)\b"),
+            ("lungs", @"\b(lungs?|respiratory system|alveol(i|us)|trachea|bronchi)\b"),
             ("heart", @"\bheart\b"),
             ("engine", @"\b(engine|piston)\b"),
             ("dna", @"\b(dna|double helix)\b"),
@@ -75,6 +82,12 @@ public static class DrawingRules
         new("transformer", "Step-down transformer", ["iron core", "primary coil", "secondary coil", "magnetic flux", "alternating supply", "load"]),
         new("volcano", "Volcano (cut open)", ["crater", "main vent", "side vent", "ash and lava layers", "lava flow", "magma chamber", "ash cloud"]),
         new("earth-moon", "Earth and Moon (not to scale)", ["sun", "sunlight", "earth", "earth's axis", "moon", "moon's orbit"]),
+        new("pendulum", "Simple pendulum", ["support stand", "pivot", "string", "bob", "equilibrium position", "amplitude"]),
+        new("transverse-wave", "Transverse wave", ["crest", "trough", "wavelength", "amplitude", "rest position", "direction of travel", "particle"]),
+        new("gears", "Gears (16 and 8 teeth)", ["driver gear", "driven gear", "teeth", "axles"]),
+        new("bar-magnet", "Bar magnet and its field", ["north pole", "south pole", "magnetic field lines", "field direction", "compass"]),
+        new("flower", "Parts of a flower (schematic)", ["petals", "sepals", "stamen", "anther", "filament", "pistil", "stigma", "style", "ovary", "ovules", "receptacle", "stem"]),
+        new("lungs", "Human lungs (front view, schematic)", ["trachea", "bronchi", "bronchioles", "alveoli", "right lung", "left lung", "diaphragm"]),
     ];
 
     private static readonly Dictionary<string, string> Aliases = new()
@@ -85,6 +98,8 @@ public static class DrawingRules
         ["nerve-cell"] = "neuron", ["earth"] = "earth-layers", ["earth's-layers"] = "earth-layers", ["layers-of-the-earth"] = "earth-layers",
         ["earth-structure"] = "earth-layers", ["motor"] = "dc-motor", ["electric-motor"] = "dc-motor", ["moon"] = "earth-moon",
         ["earth-and-moon"] = "earth-moon", ["moon-phases"] = "earth-moon", ["earth-moon-system"] = "earth-moon",
+        ["simple-pendulum"] = "pendulum", ["wave"] = "transverse-wave", ["waves"] = "transverse-wave", ["gear"] = "gears", ["gear-train"] = "gears", ["cogs"] = "gears",
+        ["magnet"] = "bar-magnet", ["magnetic-field"] = "bar-magnet", ["parts-of-a-flower"] = "flower", ["lung"] = "lungs", ["human-lungs"] = "lungs", ["respiratory-system"] = "lungs",
     };
 
     public static ModelEntry? ModelEntryFor(string id)

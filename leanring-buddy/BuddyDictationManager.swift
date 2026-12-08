@@ -770,10 +770,9 @@ final class BuddyDictationManager: NSObject, ObservableObject {
 
         // Unstructured Task on purpose: releasing the shortcut cancels the calling task, and that
         // cancellation must not abort the token fetch / websocket connect while audio is buffered.
-        let openedTranscriptionSession: any BuddyStreamingTranscriptionSession
-        do {
-            openedTranscriptionSession = try await Task {
-                try await transcriptionProvider.startStreamingSession(
+        func open(_ provider: any BuddyTranscriptionProvider) async throws -> any BuddyStreamingTranscriptionSession {
+            try await Task {
+                try await provider.startStreamingSession(
                     keyterms: transcriptionKeyterms,
                     onTranscriptUpdate: { [weak self] transcriptText in
                         Task { @MainActor in
@@ -799,11 +798,25 @@ final class BuddyDictationManager: NSObject, ObservableObject {
                     }
                 )
             }.value
+        }
+
+        let openedTranscriptionSession: any BuddyStreamingTranscriptionSession
+        do {
+            openedTranscriptionSession = try await open(transcriptionProvider)
         } catch {
-            audioEngine.stop()
-            audioEngine.inputNode.removeTap(onBus: 0)
-            microphoneAudioHandoff.reset()
-            throw error
+            // No speech pass from Thambi Cloud (its keys not set up, paused, or the server unreachable):
+            // hear this question with Apple's speech recognition instead, when it is allowed, rather than fail.
+            if transcriptionProvider is AssemblyAIStreamingTranscriptionProvider,
+               SFSpeechRecognizer.authorizationStatus() == .authorized,
+               let fallbackSession = try? await open(AppleSpeechTranscriptionProvider()) {
+                print("🎙️ AssemblyAI unavailable (\(error.localizedDescription)); Apple speech hears this question")
+                openedTranscriptionSession = fallbackSession
+            } else {
+                audioEngine.stop()
+                audioEngine.inputNode.removeTap(onBus: 0)
+                microphoneAudioHandoff.reset()
+                throw error
+            }
         }
 
         // The session may have been reset (fallback timer / cancel) while it was connecting.

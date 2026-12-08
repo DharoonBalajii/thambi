@@ -19,6 +19,8 @@ public sealed partial class FriendsPage : Page
         Unloaded += (_, _) => App.Host.Friends.Changed -= OnChanged;
         EnabledToggle.IsOn = App.Host.Friends.IsEnabled;
         NameBox.Text = App.Host.Friends.Profile.Name;
+        ModeBar.SelectedItem = App.Host.Settings.Current.FriendsPageMode == "wifi" ? WifiItem : OnlineItem;
+        ShowMode();
         _loading = false;
         Refresh();
     }
@@ -27,6 +29,22 @@ public sealed partial class FriendsPage : Page
     private static Style Hint => (Style)Application.Current.Resources["ThambiHintStyle"];
 
     private void OnChanged() => DispatcherQueue.TryEnqueue(Refresh);
+
+    private void OnModeChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        ShowMode();
+        if (_loading) return;
+        var mode = ModeBar.SelectedItem == WifiItem ? "wifi" : "online";
+        App.Host.Settings.Update(s => s with { FriendsPageMode = mode });
+    }
+
+    /// <summary>Online friends (through the Thambi server) or friends on the same Wi-Fi (PC to PC).</summary>
+    private void ShowMode()
+    {
+        var wifi = ModeBar.SelectedItem == WifiItem;
+        WifiPanel.Visibility = wifi ? Visibility.Visible : Visibility.Collapsed;
+        OnlinePanel.Visibility = wifi ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void OnEnabledToggled(object sender, RoutedEventArgs e)
     {

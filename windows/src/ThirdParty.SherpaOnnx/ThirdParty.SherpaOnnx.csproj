@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- sherpa-onnx's own C# wrapper (Apache-2.0, see LICENSE), copied unchanged from
+       https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.3/scripts/dotnet so it matches the native
+       library in the org.k2fsa.sherpa.onnx.runtime.* packages, version 2.0.3. Only the runtime
+       packages for the platforms Thambi ships on are referenced, instead of the meta package that
+       pulls in every platform. Kept as its own project so its style never mixes with Thambi's. -->
+  <PropertyGroup>
+    <TargetFramework>$(ThambiPortableTarget)</TargetFramework>
+    <RootNamespace>SherpaOnnx</RootNamespace>
+    <AssemblyName>sherpa-onnx</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CS1591;CS8981;CS0618;CS0649;CS0169;CA2101</NoWarn>
+  </PropertyGroup>
+</Project>

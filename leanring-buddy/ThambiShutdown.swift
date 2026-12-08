@@ -4,7 +4,7 @@
 //
 //  LOCAL ADDITION: the logic behind the "Shut down & remove permissions" button.
 //
-//  1. Stops Thambi's local voice server.
+//  1. Stops the local voice server older versions of Thambi ran, if one is still running.
 //  2. Removes Thambi's macOS permissions (Screen Recording, Accessibility, Microphone, Input
 //     Monitoring) with Apple's own `tccutil reset`, scoped to Thambi's bundle identifier only.
 //  3. The caller then quits the app.
@@ -24,8 +24,8 @@ enum ThambiShutdown {
         let succeeded: Bool
     }
 
-    /// Command-line fragment that identifies Thambi's own voice server (started from
-    /// ~/Library/Application Support/Thambi Voice, the same path as VoiceServerLauncher.voiceFolderPath).
+    /// Command-line fragment that identifies the voice server older versions of Thambi started from
+    /// ~/Library/Application Support/Thambi Voice. The voice now runs inside the app.
     /// Matching on this path means no other program on the Mac is touched.
     static func defaultHelperProcessPatterns() -> [String] {
         let voiceFolder = NSHomeDirectory() + "/Library/Application Support/Thambi Voice"

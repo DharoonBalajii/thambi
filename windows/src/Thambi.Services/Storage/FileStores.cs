@@ -52,6 +52,8 @@ public sealed record ThambiSettings
     public bool CaptionsEnabled { get; init; }
     /// <summary>The buddy next to the mouse pointer. Off still shows it while it points at something.</summary>
     public bool ShowBuddy { get; init; } = true;
+    /// <summary>While the talk keys are held, a mouse drag marks part of the screen (Draw while talking).</summary>
+    public bool DrawWhileTalking { get; init; } = true;
     /// <summary>Turn spoken questions into text on this PC (free) instead of AssemblyAI (billed by the minute, more accurate).</summary>
     public bool QuestionSpeechOnDevice { get; init; }
     /// <summary>Subjects whose whole text rides along with every question about them (cached for an hour).</summary>
@@ -68,6 +70,17 @@ public sealed record ThambiSettings
     public bool ControlStepsVisible { get; init; } = true;
     /// <summary>Study with friends on the local network. Off until the student turns it on.</summary>
     public bool FriendsEnabled { get; init; }
+    /// <summary>The Thambi server's address (the token is in Credential Manager). Empty means the built-in one.</summary>
+    public string CloudServer { get; init; } = "";
+    /// <summary>Online friends through the Thambi server (off until the student turns it on).</summary>
+    public bool OnlineFriendsEnabled { get; init; }
+    public string OnlineFriendsName { get; init; } = "";
+    public bool OnlineFriendsShowOnline { get; init; } = true;
+    /// <summary>Which friends page shows: "online" or "wifi".</summary>
+    public string FriendsPageMode { get; init; } = "online";
+    /// <summary>Executable names (such as "keepass.exe") whose windows never go in a screenshot.</summary>
+    public IReadOnlyList<string> NeverCaptureApps { get; init; } = [];
+    public bool LeaveOutPrivateWindows { get; init; } = true;
 
     public ThambiSettings Normalized() => this with
     {
@@ -78,6 +91,10 @@ public sealed record ThambiSettings
         DictationShortcut = Enum.IsDefined(DictationShortcut) ? DictationShortcut : DictationShortcutOption.Off,
         DictationCleanup = Enum.IsDefined(DictationCleanup) ? DictationCleanup : DictationCleanupMode.Simple,
         ControlApprovalMode = Enum.IsDefined(ControlApprovalMode) ? ControlApprovalMode : ControlApprovalMode.EveryStep,
+        CloudServer = (CloudServer ?? "").Trim() is { Length: <= 200 } server ? server : "",
+        OnlineFriendsName = (OnlineFriendsName ?? "").Trim() is { Length: <= 40 } name ? name : "",
+        FriendsPageMode = FriendsPageMode is "wifi" ? "wifi" : "online",
+        NeverCaptureApps = (NeverCaptureApps ?? []).Select(app => app.Trim().ToLowerInvariant()).Where(app => app.Length is > 0 and <= 260).Distinct().Take(200).ToList(),
     };
 }
 

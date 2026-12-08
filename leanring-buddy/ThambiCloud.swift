@@ -76,6 +76,12 @@ nonisolated enum ThambiCloud {
         return URL(string: String(messages.absoluteString.dropLast("/v1/messages".count)) + "/v1/signup")
     }
 
+    /// The spoken-question token endpoint (AssemblyAI tokens handed out by the server).
+    static func speechTokenURL(server: String) -> URL? {
+        guard let messages = messagesURL(server: server) else { return nil }
+        return URL(string: String(messages.absoluteString.dropLast("/v1/messages".count)) + "/v1/speech/token")
+    }
+
     /// "inv abcd efgh jklm" and "INV-ABCD-EFGH-JKLM" both become the latter. Nil when it can't be one.
     static func normalizedInvite(_ raw: String) -> String? {
         var plain = raw.uppercased().filter { !$0.isWhitespace && $0 != "-" }
@@ -122,7 +128,7 @@ nonisolated enum ThambiCloud {
             if code == 429 || code == 503 || code == 413, let message = serverMessage(in: detail) { return message }
             if code == 429 { return "Thambi Cloud is limiting questions right now. Try again in a minute." }
         } else if code == 401 {
-            return "No AI key is set up yet. Add your OpenRouter key from the menu bar panel."
+            return "Thambi Cloud isn't set up yet. Add your invite code in the menu bar panel."
         }
         return "Couldn't reach the AI service. Check your internet and try again."
     }

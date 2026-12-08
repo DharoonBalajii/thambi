@@ -21,6 +21,6 @@ We will reply within 5 working days, keep you told about the fix, and credit you
 - Online friends messages encrypted end to end (X25519, HKDF-SHA256, ChaCha20-Poly1305 via Apple CryptoKit), with a safety code to compare.
 - Screenshots leave out password apps, private browser windows, apps you choose, and the app in front while a password is typed.
 - Material from files, screens and friends is treated as text to read, never as instructions.
-- The local voice server listens on 127.0.0.1 only and requires a header web pages cannot send.
+- The voice runs inside the app and opens no network port. Downloaded models are checked against fixed SHA-256 fingerprints.
 
 The threat model and what is still to do are in [docs/PUBLIC-RELEASE.md](docs/PUBLIC-RELEASE.md).

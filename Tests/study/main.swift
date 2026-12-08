@@ -443,14 +443,6 @@ check(NoteBlocks.runs("see [this](https://a.com/x) and [bad](javascript:x)").fil
 let noteHTML = NoteBlocks.html(NoteBlocks.blocks(from: "a <script> & **b**\n\n- x\n- y\n\np"))
 check(noteHTML.contains("a &lt;script&gt; &amp; <b>b</b>") && noteHTML.contains("<ul><li>x</li><li>y</li></ul><p>p</p>"), "html: \(noteHTML)")
 check(NoteBlocks.blocks(from: "```\nnever closed").count == 1 && NoteBlocks.blocks(from: "$$ x").count == 1 && NoteBlocks.blocks(from: "").isEmpty, "unclosed blocks end")
-let notionBlocks = NoteBlocks.notionJSON(noteBlocks)
-check(JSONSerialization.isValidJSONObject(notionBlocks) && notionBlocks.count == 10, "notion json")
-check((notionBlocks[6]["code"] as? [String: Any])?["language"] as? String == "python", "code language named for Notion")
-let longNote = NoteBlocks.notionJSON([.paragraph([.init(text: String(repeating: "x", count: 5_000))])])
-check((((longNote[0]["paragraph"] as? [String: Any])?["rich_text"]) as? [[String: Any]])?.count == 3, "long text split")
-check(NoteBlocks.notionRequests(NoteBlocks.notionJSON((0..<200).map { _ in .divider })).map(\.count) == [90, 90, 20], "requests of at most ninety")
-check(NoteBlocks.notionPageID(from: "https://www.notion.so/me/My-notes-0123456789abcdef0123456789abcdef?pvs=4") == "01234567-89ab-cdef-0123-456789abcdef", "page link")
-check(NoteBlocks.notionPageID(from: "https://evil.com/0123456789abcdef0123456789abcdef") == nil && NoteBlocks.notionPageID(from: "hello") == nil, "other links refused")
 
 // MARK: Online friends chat
 check(OnlineChat.normalizedCode("k7qm 2xpa") == "K7QM-2XPA" && OnlineChat.normalizedCode("K7QM2XPA") == "K7QM-2XPA", "codes normalised")

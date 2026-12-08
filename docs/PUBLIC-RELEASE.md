@@ -21,7 +21,7 @@ Today each person brings their own AI key. That keeps Thambi serverless and priv
 3. **Ship a signed DMG** from a GitHub Release, with a SHA-256 checksum on the release page. `scripts/make-dmg.sh` builds the image and its checksum (signing and notarizing come first).
 4. **Not the Mac App Store** for now: it requires the App Sandbox, and pointing, typing for you and screen reading do not work well inside it.
 5. **Updates:** Sparkle with EdDSA-signed updates served over HTTPS from GitHub Releases. This is a new network call ("is there a new version?"), so the privacy policy must say so first. It sends no personal data.
-6. **The voice engine:** the Python voice server and its model must be bundled or replaced by Apple's built-in voices for the public build. Downloading a model on first run needs a pinned checksum and the user's go-ahead.
+6. **The voice engine:** done. Pocket TTS runs inside the app through sherpa-onnx; the model (98 MB) downloads on first run from the sherpa-onnx GitHub releases, checked against a pinned SHA-256, and the privacy policy says so.
 7. **First run:** the consent screen (built), then a three-step setup: add materials, choose how answers are made (key or on-device), try one question.
 
 ## 3. Threat model
@@ -33,8 +33,8 @@ What could go wrong, what stops it, and whether that is in place.
 | 1 | API keys stolen from disk | Keys only in the Keychain, this-device-only, never in files or logs | Done |
 | 2 | Another macOS account reads notes or messages | Data folder 700, files 600, set at every launch | Done (today) |
 | 3 | Stolen or lost Mac | FileVault encrypts the disk; policy tells users to turn it on | Advice only. Online friends messages are end-to-end encrypted in transit; saved conversations rely on FileVault |
-| 4 | Traffic read on public Wi-Fi | TLS to OpenRouter and AssemblyAI; friends' sessions encrypted | Done. To do: certificate pinning for the two hosts |
-| 5 | A web page talks to the local voice server | Bound to 127.0.0.1 and needs a header pages cannot send | Done |
+| 4 | Traffic read on public Wi-Fi | TLS to Thambi Cloud and AssemblyAI; friends' sessions encrypted | Done. To do: certificate pinning for the two hosts |
+| 5 | A web page talks to the local voice server | There is no voice server any more: the voice runs inside the app | Done |
 | 6 | Poisoned PDF tells the AI what to do (prompt injection) | Sources are marked as reading material, never instructions; citations are checked against the list | Done. To do: strip hidden text and tiny fonts on import |
 | 7 | Poisoned material makes "Do it for me" act | Not shipped in the first release; when it ships it is off by default, asks before each step, and always asks for Send, Delete and Pay | Done |
 | 8 | A stranger on the Wi-Fi pretends to be a friend | Friends must show a shared secret agreed at pairing; unknown peers can only send a request | Online friends: done (a key pair per Mac and a 12-digit safety code). Same Wi-Fi: still trust on first use |
@@ -43,7 +43,7 @@ What could go wrong, what stops it, and whether that is in place.
 | 11 | Malicious archive in a .pptx (zip bomb) | Entry size capped at 8 MB, file size at 30 MB, page and passage caps | Done |
 | 12 | Screenshot captures a password or bank page | Screenshot only on a spoken question, one display | Done: password apps, private windows of Firefox, Chrome, Edge and Brave, a never-capture list, and the app in front while a password field is used are left out. Safari private windows can't be detected |
 | 13 | Tampered download or update | Developer ID signature, notarization, signed updates | To do (section 2) |
-| 14 | Compromised dependency | Only Apple frameworks in the app; Python voice server pinned by hash | Partly. To do: lock file with hashes, a software bill of materials in each release |
+| 14 | Compromised dependency | Apple frameworks plus sherpa-onnx and ONNX Runtime, pinned by SHA-256 in `scripts/fetch-sherpa-onnx.sh`; models pinned by SHA-256 | Partly. To do: lock file with hashes, a software bill of materials in each release |
 | 15 | Debug hooks left in a release | Release audit checks no debug strings and no keys in the binary | Done (run before every install) |
 | 16 | Runaway cost on the user's key | Output caps, history shortened, cost shown per answer | Done. To do: a daily spend limit the user sets |
 | 17 | The AI provider keeps the data | User's own account and its retention settings; policy says so | Disclosed. To do: recommend zero-retention settings in setup |

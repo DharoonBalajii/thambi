@@ -1,6 +1,6 @@
 # Thambi Privacy Policy
 
-Version 6, 7 December 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
+Version 7, 7 December 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
 
 ## The short version
 
@@ -30,7 +30,7 @@ Thambi is published by [name of person or company], [address]. Contact: [contact
 | Photos and scans sent from your iPhone with Continuity Camera | `Library/From iPhone` | Remove the material, or delete the folder |
 | What you asked Thambi to remember about how you like answers | `memory.txt` in the same folder | Edit it from the menu bar panel |
 | Usage counts for the Admin page: when each answer came, its token counts and cost, and the kind of error if it failed (never a question, an answer or a file name) | `usage.jsonl` in the same folder, kept 90 days | "Clear usage counts" on the Admin page, or delete the file |
-| Your Thambi Cloud access token, your speech key, your Notion key if you connect Notion, and your online friends key (made on this Mac, never sent) | The macOS Keychain, readable only on this Mac while it is unlocked | "Erase everything" in the panel's Privacy section, or Keychain Access |
+| Your Thambi Cloud access token and your online friends key (made on this Mac, never sent) | The macOS Keychain, readable only on this Mac while it is unlocked | "Erase everything" in the panel's Privacy section, or Keychain Access |
 
 Original files are never moved, copied elsewhere or uploaded. The folder and its files are readable only by your macOS user account. Thambi does not encrypt them itself; turn on FileVault in macOS so that everything on your disk is encrypted.
 
@@ -45,7 +45,7 @@ Original files are never moved, copied elsewhere or uploaded. The folder and its
 
 These go to the Thambi server over an encrypted connection, with your access token (plain http is allowed only to your own Mac, for testing). The server checks your token and daily allowance, passes the request to OpenRouter with the operator's key, asking for providers that do not keep or train on prompts, and streams the answer back. OpenRouter passes it to the model provider: DeepSeek V4 Flash may answer text-only questions, and Anthropic's Claude Haiku answers anything with a picture or PDF. Their handling of it is covered by their own privacy policies. For each answer the server stores your tester name, the time, the model, token counts, cost and whether it worked; it does not store your questions, screenshots, passages or answers. Thambi sends no email address or device identifier with a request. "Forget token" in the menu bar panel deletes the token from your Mac.
 
-**How the connection reaches the server.** While the Thambi server has no address of its own, it is reached through Cloudflare (a server address ending in `trycloudflare.com`). The encrypted connection from your Mac ends at Cloudflare, which passes everything on to the Thambi server over a second encrypted connection. So Cloudflare's machines handle your requests in readable form on the way: your questions, pictures, passages, answers and access token, and the sealed online-friends messages (which stay sealed: only your friend's Mac can open them). Cloudflare also sees your internet address. Its handling is covered by its own privacy policy. When the server has its own address, the connection will go straight to it, and this paragraph will change.
+**How the connection reaches the server.** The Thambi server is reached through Tailscale Funnel (a server address ending in `ts.net`). Tailscale's relays pass the encrypted connection on to the Thambi server without opening it: the encryption ends on the Thambi server itself, so Tailscale cannot read your questions, pictures, answers or access token. Tailscale does see your internet address and how much data goes back and forth. Its handling is covered by its own privacy policy.
 
 Other things that go to the same AI service, each only when you ask for it:
 
@@ -55,7 +55,7 @@ Other things that go to the same AI service, each only when you ask for it:
 - **Routines and jobs**: the request you saved, when its time comes or when you start the job, with a cost shown first and a limit for jobs.
 - **Teach-back and quizzes**: what you wrote, the expected answer and the passage it came from.
 
-**2. Your voice, to the speech service (AssemblyAI).** Only while you hold the talk keys, the audio of your question is streamed to `assemblyai.com` to be turned into text, using the key you added. Choose "on this Mac" in the panel to use Apple's on-device speech recognition instead; then no audio leaves your Mac.
+**2. Your voice, to the speech service (AssemblyAI).** Only while you hold the talk keys, the audio of your question is streamed to `assemblyai.com` to be turned into text. Before each spoken question Thambi asks the Thambi server for a pass that works for a few minutes and one short recording; the server gets it from AssemblyAI with the operator's key and counts how many passes you used today, nothing more. The audio goes straight from your Mac to AssemblyAI, not through the Thambi server. Choose "on this Mac" in the panel to use Apple's on-device speech recognition instead; then no audio leaves your Mac.
 
 **3. Friends, to the friends you accepted.** Only if you turn Friends on:
 
@@ -68,13 +68,15 @@ A status never includes your screen, your materials, your questions or Thambi's 
 **3b. Online friends, through the Thambi server.** Only if you turn on Online in Friends:
 
 - the server keeps the name you chose, a friend code made for you, the public half of a key made on your Mac, who your friends and requests are, whether you are online (unless you hide it) and when you were last seen;
-- messages are text only (no pictures, files or voice), at most 2,000 characters, and are sealed on your Mac so that only your friend's Mac can open them. The server passes the sealed message on and keeps it only until your friend's Mac collects it, at most 7 days. It cannot read it. Your Mac says "still here" to the server every 30 seconds while online friends is on (through Cloudflare, it asks for news instead, about every 25 seconds);
+- messages are text only (no pictures, files or voice), at most 2,000 characters, and are sealed on your Mac so that only your friend's Mac can open them. The server passes the sealed message on and keeps it only until your friend's Mac collects it, at most 7 days. It cannot read it. Your Mac says "still here" to the server every 30 seconds while online friends is on;
 - the safety code on each conversation lets you and your friend check, in person or on a call, that nobody (the server included) is in the middle;
 - turning it off stops the connection; "Erase everything" also removes your profile, friendships and waiting messages from the server.
 
 **3c. Signing up with an invite code.** If you use an invite code instead of a token, the code and the username you pick go to the Thambi server, which makes your access token and keeps the username.
 
-**4. Notion, only if you connect it.** When you send a note to Notion, that note goes to `api.notion.com` with the key you added, into the one page you shared with Thambi. Nothing is sent to Notion otherwise.
+**4. Thambi's voice, downloaded once.** The first time Thambi opens, it downloads its voice model (98 MB) from the sherpa-onnx project's releases on GitHub and checks it against a fixed fingerprint. GitHub sees your internet address, as with any download. Nothing about you or your questions is sent. After that the voice is made on your Mac, and the words it says are never sent anywhere.
+
+Notes go to Notion or elsewhere only by your own copy and paste, or as a Markdown file you save.
 
 **5. Photos from your iPhone.** "From iPhone" uses macOS's own Continuity Camera between your own devices. The picture comes straight to your Mac; Thambi sends it nowhere unless you then ask Thambi to read it with AI.
 
@@ -84,10 +86,12 @@ Nothing else is sent. Thambi does not check for updates, or report usage or cras
 
 The Windows version keeps the same promises, with these differences:
 
-- The Windows version does not use Thambi Cloud yet: it sends questions to `openrouter.ai` with your own OpenRouter key.
-- Your files are in `%LOCALAPPDATA%\Thambi` and your keys in Windows Credential Manager.
-- If you have no AssemblyAI key, spoken questions are heard by Windows' own speech recognition, which sends the audio to Microsoft (Windows "online speech recognition"). Settings says so next to the switch.
-- Friends works between Windows PCs on the same network: a small "I'm here" packet with your chosen name is broadcast on that network while Friends is on, and everything between friends is encrypted. A Mac and a PC do not see each other yet.
+- Your files are in `%LOCALAPPDATA%\Thambi`, and your access token and online friends key in Windows Credential Manager.
+- Questions, spoken questions, online friends and invite sign-up go through Thambi Cloud exactly as described above.
+- Screenshots paint over what is left out (password managers, programs you add to "Never capture", private windows of Firefox, Chrome, Edge, Brave, Vivaldi and Opera, and the program you are typing a password into) instead of removing it, and the AI is told that something was left out.
+- "Erase everything" (Settings, Privacy) removes the same things from the PC and the server, then closes Thambi.
+- Choose "Hear questions on this PC" in Settings and spoken questions are turned into text on the PC by a speech model (Moonshine, 111 MB) that Thambi downloads once from GitHub, like the voice. Dictation always works this way. Until that model has downloaded, Windows' own speech recognition is used, which sends the audio to Microsoft if "Online speech recognition" is on in Windows.
+- Same-Wi-Fi friends works between Windows PCs: a small "I'm here" packet with your chosen name is broadcast on that network while it is on, and everything between friends is encrypted. A Mac and a PC do not see each other on the same Wi-Fi; online friends works between them.
 
 ## What we do not do
 
@@ -109,7 +113,7 @@ Thambi is meant for students aged 18 and over. If you are younger, use it only w
 
 ## Security
 
-Keys are kept in the Keychain, never in files. Connections to the services use TLS. The voice engine listens only on this Mac. Messages from friends are size-limited and treated as text, never as instructions or code. Online friends messages use X25519 key agreement, HKDF-SHA256 and ChaCha20-Poly1305 (Apple CryptoKit), with a fresh key for each message. No software is perfectly secure; report a problem to [security contact email] and we will respond.
+Tokens are kept in the Keychain, never in files. Connections to the services use TLS. The voice runs inside Thambi and opens no network port. Downloaded models are checked against fixed SHA-256 fingerprints before use. Messages from friends are size-limited and treated as text, never as instructions or code. Online friends messages use X25519 key agreement, HKDF-SHA256 and ChaCha20-Poly1305 (Apple CryptoKit), with a fresh key for each message. No software is perfectly secure; report a problem to [security contact email] and we will respond.
 
 ## Changes
 

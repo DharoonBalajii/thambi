@@ -9,7 +9,7 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 [WINDOWS-CHECKLIST.md](WINDOWS-CHECKLIST.md).
 
 > **Status:** written and unit-tested on a Mac. The portable layers and the Windows platform
-> layer compile there and 354 tests pass. The app itself has not yet been built or run on Windows.
+> layer compile there and 466 tests pass. The app itself has not yet been built or run on Windows.
 
 ## What it does today
 
@@ -17,17 +17,21 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 |---|---|
 | Push-to-talk | Hold Ctrl + Alt (or Shift + Ctrl, or either with Space) anywhere; Thambi listens while held and answers when you let go. Any other key while holding cancels, so Ctrl + Alt + Del and AltGr letters never ask anything. |
 | Typed questions | Ctrl + Alt + T opens the Ask box. "Ask about my screen" answers out loud like the shortcut; "Ask my notes" gives a written answer with numbered sources. |
-| Screen reading | One screenshot per monitor, cursor monitor first, sent with the question. Thambi's own windows are left out. |
+| Screen reading | One screenshot per monitor, cursor monitor first, sent with the question. Thambi's own windows are left out, and so are password managers, programs you add to "Never capture", private browser windows and the program you are typing a password into (painted over, and the AI is told why). |
+| Draw while talking | While you hold the talk keys, drag the mouse to circle or underline what you mean. Your marks go into the screenshot in amber and nothing underneath is clicked. |
 | Pointing | The buddy flies to what it is talking about, points with an arrow and a label, and draws boxes, underlines and circles, each timed to the sentence that mentions it. |
 | Your notes | Add PDFs (scans are read with Windows OCR), .pptx slides with speaker notes, .docx, text and pictures in Library. Answers cite them; Restricted mode answers only from them. |
-| Voice | The local Thambi voice server on `127.0.0.1:8789` if it is running, otherwise the Windows voice. |
+| Voice | Thambi's own voice (Kyutai's Pocket TTS, on the CPU through sherpa-onnx), downloaded once (98 MB) and checked by SHA-256. The Windows voice speaks until it is ready, and on ARM64 PCs for now. |
+| Hearing you | Spoken questions go to AssemblyAI with a short-lived pass from Thambi Cloud, so there is no key to add. Or hear them on the PC with Moonshine (downloaded once, 111 MB), which dictation uses too. |
 | Memory and dictionary | "Remember that…" / "forget…", and a dictionary that fixes names and course words in what you said. Plain text files. |
-| Drawings and 3D | Ask for a diagram, a graph or a 3D model (heart, cell, engine and more) and it is drawn in its own window, part by part as Thambi explains. |
+| Drawings and 3D | Ask for a diagram, a graph or a 3D model (heart, cell, engine, pendulum, gears, lungs and 14 more) and it is drawn in its own window, part by part as Thambi explains. |
 | Type by voice | Off by default. Hold the chosen keys in any app and your words are typed where the cursor is. |
 | Captions | What Thambi says, at the bottom of the screen. |
 | Practice | Flashcards on a spaced schedule (free), quizzes from your own notes and answers checked by the AI (a few paise each). |
 | Exam plan | Units and past papers in, a day-by-day plan out, with the questions that keep coming back. Exports to your calendar. |
-| Friends | Off by default. Friends on the same Wi-Fi see what you are studying, chat, focus together and share notes, drawings and cards. PC to PC, encrypted, no server. Works between PCs only for now. |
+| Friends | Off by default. **Online**: add friends anywhere by friend code and chat through your Thambi server, encrypted end to end (the server can't read messages), with who is online and a safety code to check. Works with Thambi on a Mac too. **Same Wi-Fi**: see what friends are studying, chat, focus together and share notes, drawings and cards, PC to PC with no server (PCs only). |
+| Thambi Cloud | Answers come through your Thambi server with an access token (or sign up with an invite code in Settings). No AI key on your PC. |
+| Erase everything | Settings, Privacy: removes your online friends profile from the server, every token and key from Credential Manager, and the whole Thambi folder, then closes. |
 
 Not yet on Windows: barge-in, reading an open PDF, teach-back, lecture capture and iPhone import.
 See ARCHITECTURE.md §7.
@@ -38,9 +42,8 @@ See ARCHITECTURE.md §7.
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (10.0.100 or later).
 - To build the app: Visual Studio 2026 with the **WinUI application development** workload, or
   the .NET SDK alone for an unpackaged `dotnet run`.
-- An OpenRouter API key (answers). An AssemblyAI key is optional: without one, questions are
-  heard by Windows speech recognition (turn on Settings → Privacy & security → Speech → Online
-  speech recognition).
+- An invite code from whoever runs the Thambi server. The server address is built in, and there
+  are no API keys to add.
 
 ## Build and run
 
@@ -66,8 +69,10 @@ A package needs a signing certificate whose subject matches `Publisher` in
 
 ### Keys
 
-Paste your keys into **Settings** in the app. They go straight into Windows Credential Manager
-(this account, this PC, not roamed) and are never shown, logged or written to a file.
+Sign up with an invite code (or paste a Thambi Cloud token) in **Settings** in the app. The token
+is the only secret. They go straight into Windows Credential Manager (this account, this PC,
+not roamed) and are never shown, logged or written to a file. The online friends key is made on
+this PC, kept there, and only its public half is sent.
 
 If you prefer a file: copy `.env.example` to `.env` in the folder you run `dotnet run` from, or to
 `%LOCALAPPDATA%\Thambi\thambi-keys.env`, and fill it in. On the next launch Thambi moves the keys
@@ -79,8 +84,8 @@ chat, issues or commits.
 `%LOCALAPPDATA%\Thambi`: `settings.json`, `memory.txt`, `dictionary.txt`, `Library\` (your
 materials' text and an index, in the same format as the Mac app), `Notes\`, `Practice\`
 (flashcards and exam plans in the Mac's format, and study progress), `Friends\` (your name,
-friends and messages, only if you turn friends on) and `thambi.log` (counts and labels only: no
-keys, transcripts or screen text).
+friends and messages, only if you turn friends on; online friends in `Friends\Online`) and
+`thambi.log` (counts and labels only: no keys, transcripts or screen text).
 
 ## Tests
 
@@ -96,8 +101,10 @@ They build Core, Services and the Windows platform layer and run the unit tests:
 (library search, memory, dictionary, notes, speech, routing), plus the Windows-only parts
 (keyboard state machine with AltGr and Ctrl + Alt + Del, PCM conversion, AssemblyAI turns, request
 building, DPI mapping, the ask flow with fakes, library storage in the Mac format, overlay frames,
-computer-control rules with a fake screen, dictation, captions, flashcards, plans, and two friends
-talking over loopback with real encryption).
+computer-control rules with a fake screen, dictation, captions, flashcards, plans, two friends
+talking over loopback with real encryption, online friends against a fake server, the chat
+encryption against RFC test vectors and a box sealed by the Mac, screenshot privacy, and draw
+while talking).
 No test touches the network or spends API credit. Set `THAMBI_RENDER_DIR` to a folder to save the
 overlay test frames as PNGs.
 
@@ -105,7 +112,8 @@ overlay test frames as PNGs.
 
 ```
 src/Thambi.Core              pure rules and the ask flow, behind interfaces (net10.0, no packages)
-src/Thambi.Services          OpenRouter, AssemblyAI, voice server, library, storage, rendering (net10.0)
+src/Thambi.Services          Thambi Cloud, AssemblyAI, Pocket TTS voice, Moonshine, model downloads, library, friends, storage, rendering (net10.0)
+src/ThirdParty.SherpaOnnx    sherpa-onnx's C# wrapper, unchanged (Apache-2.0)
 src/Thambi.Platform.Windows  keyboard hook, capture, microphone, voice, OCR, overlay, tray, ThambiHost
 src/Thambi.App               WinUI 3 study window and MSIX manifest
 tests/                       xUnit tests for Core and Services

@@ -22,15 +22,25 @@ internal sealed class LayeredWindow : IDisposable
     private int _height;
     private bool _visible;
 
-    public LayeredWindow()
+    /// <param name="clickThrough">False for a window that catches the mouse (the drawing surface).</param>
+    public LayeredWindow(bool clickThrough = true)
     {
         Win32Thread.EnsureWindowClass();
-        _hwnd = CreateWindowEx(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+        _hwnd = CreateWindowEx(WS_EX_LAYERED | (clickThrough ? WS_EX_TRANSPARENT : 0) | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
             Win32Thread.WindowClassName, "Thambi overlay", WS_POPUP, 0, 0, 1, 1, IntPtr.Zero, IntPtr.Zero, GetModuleHandle(null), IntPtr.Zero);
         if (_hwnd == IntPtr.Zero) throw new InvalidOperationException($"Overlay window could not be created ({Marshal.GetLastWin32Error()})");
         // Our own drawings must never end up in the screenshot sent to the model.
         SetWindowDisplayAffinity(_hwnd, WDA_EXCLUDEFROMCAPTURE);
         _memoryDc = CreateCompatibleDC(IntPtr.Zero);
+    }
+
+    public IntPtr Handle => _hwnd;
+
+    /// <summary>Lets the mouse through to what is underneath, or catches it.</summary>
+    public void SetClickThrough(bool clickThrough)
+    {
+        var style = GetWindowLong(_hwnd, GWL_EXSTYLE);
+        SetWindowLong(_hwnd, GWL_EXSTYLE, clickThrough ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT);
     }
 
     /// <summary>Shows <paramref name="bitmap"/> with its top-left corner at a physical virtual-screen point.</summary>

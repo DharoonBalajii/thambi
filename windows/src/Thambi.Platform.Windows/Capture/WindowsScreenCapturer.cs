@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Thambi.Core;
 using Thambi.Core.Pointing;
+using Thambi.Core.Privacy;
 using Thambi.Services.Rendering;
 using Windows.Graphics.Capture;
 using Windows.Graphics.DirectX;
@@ -15,16 +16,24 @@ namespace Thambi.Platform.Windows.Capture;
 /// CompanionScreenCaptureUtility). Windows.Graphics.Capture takes one frame per monitor; if it is
 /// not available (Windows 10 before 1903, remote sessions, a GPU driver refusing it) GDI BitBlt is
 /// used instead. Thambi's own windows use WDA_EXCLUDEFROMCAPTURE, so neither path sees them.
+/// Password managers, "Never capture" programs, private browser windows and a program with a
+/// password field in use are painted over before the picture is encoded (Core.Privacy.ScreenPrivacy).
 /// </summary>
 public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
 {
     private readonly IThambiLog _log;
+    private readonly Func<PrivacyRules> _rules;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private IDirect3DDevice? _device;
     private bool _graphicsCaptureFailed;
     private bool _borderlessRequested;
 
-    public WindowsScreenCapturer(IThambiLog? log = null) => _log = log ?? NullLog.Instance;
+    public WindowsScreenCapturer(IThambiLog? log = null, Func<PrivacyRules>? rules = null)
+    {
+        _log = log ?? NullLog.Instance;
+        _rules = rules ?? (() => PrivacyRules.Default);
+        PrivateWindows.WarmUp();
+    }
 
     public async Task<IReadOnlyList<ScreenCapture>> CaptureAllAsync(int maxDimension, CancellationToken cancellationToken)
     {
@@ -38,17 +47,21 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
                 .ThenBy(m => m.Bounds.X).ThenBy(m => m.Bounds.Y)
                 .ToList();
 
+            // Found once for all monitors, just before the pictures are taken.
+            var rules = _rules();
+            var hidden = await Task.Run(() => PrivateWindows.Find(rules, _log), cancellationToken).ConfigureAwait(false);
             var captures = new List<ScreenCapture>();
             for (var index = 0; index < monitors.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var monitor = monitors[index];
                 var (width, height) = ScreenMapping.ScreenshotSize((int)monitor.Bounds.Width, (int)monitor.Bounds.Height, maxDimension);
-                var jpeg = await CaptureMonitorAsync(monitor, width, height, cancellationToken).ConfigureAwait(false);
+                var (here, leftOut) = ScreenPrivacy.OnMonitor(hidden, monitor.Bounds);
+                var jpeg = await CaptureMonitorAsync(monitor, width, height, here, cancellationToken).ConfigureAwait(false);
                 if (jpeg is null) continue;
                 var isCursor = index == 0 && cursorMonitor is not null;
                 captures.Add(new ScreenCapture(jpeg, ScreenMapping.LabelFor(captures.Count, monitors.Count, isCursor), isCursor,
-                    monitor.Bounds, monitor.Scale, width, height));
+                    monitor.Bounds, monitor.Scale, width, height) { LeftOutNote = ScreenPrivacy.LeftOutNote(leftOut) });
             }
             // Labels count monitors that were captured, so fix them if one failed.
             if (captures.Count != monitors.Count)
@@ -61,13 +74,13 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
         }
     }
 
-    private async Task<byte[]?> CaptureMonitorAsync(MonitorInfo monitor, int width, int height, CancellationToken cancellationToken)
+    private async Task<byte[]?> CaptureMonitorAsync(MonitorInfo monitor, int width, int height, IReadOnlyList<RectD> hidden, CancellationToken cancellationToken)
     {
         if (!_graphicsCaptureFailed && GraphicsCaptureSession.IsSupported())
         {
             try
             {
-                return await CaptureWithGraphicsCaptureAsync(monitor, width, height, cancellationToken).ConfigureAwait(false);
+                return await CaptureWithGraphicsCaptureAsync(monitor, width, height, hidden, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception error)
@@ -78,7 +91,7 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
         }
         try
         {
-            return CaptureWithBitBlt(monitor, width, height);
+            return CaptureWithBitBlt(monitor, width, height, hidden);
         }
         catch (Exception error)
         {
@@ -89,7 +102,7 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
 
     // ------------------------------------------------------------------ Windows.Graphics.Capture
 
-    private async Task<byte[]> CaptureWithGraphicsCaptureAsync(MonitorInfo monitor, int width, int height, CancellationToken cancellationToken)
+    private async Task<byte[]> CaptureWithGraphicsCaptureAsync(MonitorInfo monitor, int width, int height, IReadOnlyList<RectD> hidden, CancellationToken cancellationToken)
     {
         _device ??= GraphicsCaptureInterop.CreateDevice();
         await RequestBorderlessOnceAsync().ConfigureAwait(false);
@@ -122,6 +135,7 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
         bitmap.CopyToBuffer(buffer);
         using (var reader = global::Windows.Storage.Streams.DataReader.FromBuffer(buffer))
             reader.ReadBytes(pixels);
+        ScreenPrivacy.Paint(pixels, pixelWidth, pixelHeight, pixelWidth * 4, monitor.Bounds, hidden);
         return ScreenshotEncoder.Encode(pixels, pixelWidth, pixelHeight, pixelWidth * 4, width, height);
     }
 
@@ -140,7 +154,7 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
 
     // ------------------------------------------------------------------ GDI BitBlt
 
-    private static unsafe byte[] CaptureWithBitBlt(MonitorInfo monitor, int width, int height)
+    private static unsafe byte[] CaptureWithBitBlt(MonitorInfo monitor, int width, int height, IReadOnlyList<RectD> hidden)
     {
         var physicalWidth = (int)monitor.Bounds.Width;
         var physicalHeight = (int)monitor.Bounds.Height;
@@ -155,7 +169,8 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
             var copied = BitBlt(memory, 0, 0, physicalWidth, physicalHeight, screen, (int)monitor.Bounds.X, (int)monitor.Bounds.Y, SRCCOPY | CAPTUREBLT);
             SelectObject(memory, previous);
             if (!copied) throw new InvalidOperationException($"BitBlt failed ({Marshal.GetLastWin32Error()})");
-            var span = new ReadOnlySpan<byte>((void*)bits, physicalWidth * physicalHeight * 4);
+            var span = new Span<byte>((void*)bits, physicalWidth * physicalHeight * 4);
+            ScreenPrivacy.Paint(span, physicalWidth, physicalHeight, physicalWidth * 4, monitor.Bounds, hidden);
             return ScreenshotEncoder.Encode(span, physicalWidth, physicalHeight, physicalWidth * 4, width, height);
         }
         finally

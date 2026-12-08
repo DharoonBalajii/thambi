@@ -292,10 +292,10 @@ public class EnvKeyImporterTests
     [Fact]
     public void Parse_HandlesExportQuotesAndUnknownNames()
     {
-        var keys = EnvKeyImporter.Parse("# comment\nexport OPENROUTER_API_KEY=\"or-test\"\nASSEMBLYAI_API_KEY='aai-test'\nOTHER=x\nOPENROUTER_KEY=\n");
-        Assert.Equal("or-test", keys[SecretKind.OpenRouter]);
+        var keys = EnvKeyImporter.Parse("# comment\nexport THAMBI_CLOUD_TOKEN=\"thb-test\"\nASSEMBLYAI_API_KEY='aai-test'\nOTHER=x\nASSEMBLYAI_KEY=\nOPENROUTER_API_KEY=or-test\n");
+        Assert.Equal("thb-test", keys[SecretKind.ThambiCloud]);
         Assert.Equal("aai-test", keys[SecretKind.AssemblyAI]);
-        Assert.Equal(2, keys.Count);
+        Assert.Equal(2, keys.Count); // an OpenRouter key is no longer taken
     }
 
     [Fact]
@@ -303,16 +303,16 @@ public class EnvKeyImporterTests
     {
         using var folder = new TempFolder();
         var env = folder.File(".env");
-        File.WriteAllText(env, "OPENROUTER_API_KEY=or-test\n");
+        File.WriteAllText(env, "ASSEMBLYAI_API_KEY=aai-test\n");
         var secrets = new MemorySecrets();
         var log = new RecordingLog();
 
         var imported = EnvKeyImporter.ImportAndDelete(secrets, [folder.File("missing.env"), env], log);
 
-        Assert.Equal([SecretKind.OpenRouter], imported);
-        Assert.Equal("or-test", secrets.Read(SecretKind.OpenRouter));
+        Assert.Equal([SecretKind.AssemblyAI], imported);
+        Assert.Equal("aai-test", secrets.Read(SecretKind.AssemblyAI));
         Assert.False(File.Exists(env));
-        Assert.DoesNotContain(log.Lines, line => line.Contains("or-test"));
+        Assert.DoesNotContain(log.Lines, line => line.Contains("aai-test"));
     }
 
     [Fact]

@@ -89,10 +89,10 @@ What's next is in [ROADMAP.md](ROADMAP.md). Ideas for drawings, 3D models and fu
 
 | Thambi's job | How it pulls it off |
 |---|---|
-| Hearing you | Push-to-talk. The mic starts the instant you press the keys, so your first words never get eaten. Transcription by AssemblyAI (or Apple's on-device speech if you'd rather nothing leave your Mac). |
+| Hearing you | Push-to-talk. The mic starts the instant you press the keys, so your first words never get eaten. Transcription by AssemblyAI through Thambi Cloud, so you need no key (or Apple's on-device speech if you'd rather nothing leave your Mac). |
 | Seeing | One screenshot per screen, only when you press the hotkey. |
 | Thinking | Claude through Thambi Cloud, the Thambi server. **Haiku** for everyday questions, **Sonnet** only when you say things like "step by step", "derive", "solve" or "that's wrong, try again". |
-| Talking | A local neural voice (Qwen3-TTS via `mlx-audio`) on your Mac's GPU, sentence by sentence with natural pauses, a bit faster than normal so it doesn't sound like it's reading a will. Falls back to the macOS voice if the local one isn't running. |
+| Talking | Kyutai's Pocket TTS, running inside the app on your Mac's CPU, sentence by sentence with natural pauses. The voice copies a short CC0 recording from Kyutai's voice-donation project. Falls back to the macOS voice until the model has downloaded. |
 | Pointing | Arrows fire exactly when the voice reaches the sentence about that thing. They're placed by scanning the screenshot for empty space, so they don't cover the text you're trying to read. Moving your mouse doesn't interrupt them. |
 
 ## Cheap. Like, really cheap.
@@ -113,7 +113,7 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 ## Privacy, because it can see your screen
 
 - No analytics. No tracking. No auto-updater. Doesn't sneak into your login items.
-- Your voice goes to AssemblyAI, and your screenshot plus question go through Thambi Cloud (the Thambi server) to the AI. The server keeps only counts and cost, never your questions or screenshots. If you turn on online friends, your sealed messages and online status go through the same server. While the server has no address of its own it is reached through a Cloudflare quick tunnel, so Cloudflare carries that traffic in readable form on the way (online-friends messages stay sealed); see the privacy policy. If you connect Notion, a note you send goes to Notion. That's the whole list.
+- Your voice goes to AssemblyAI (the server hands Thambi a short-lived pass for each question, so no key is on your Mac), and your screenshot plus question go through Thambi Cloud (the Thambi server) to the AI. The server keeps only counts and cost, never your questions or screenshots. If you turn on online friends, your sealed messages and online status go through the same server. The server is reached over HTTPS through Tailscale Funnel, which passes the encrypted traffic on without reading it. The first time Thambi opens it downloads its voice model from GitHub. That's the whole list.
 - API keys live in the **macOS Keychain**: encrypted, this Mac only, never synced, readable only by Thambi.
 - Screenshots, audio and answers are never saved to disk.
 - Screenshots leave out password managers, private and incognito browser windows (Firefox, Chrome, Edge, Brave), any app you add under **Privacy > Never capture**, and the whole app in front while you're typing a password.
@@ -126,42 +126,26 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 - The full list, feature by feature, is in [Legal/PRIVACY.md](leanring-buddy/Legal/PRIVACY.md). When it changes, Thambi shows you the new version before you carry on.
 - The mascot and icons are drawn in code for this project. No borrowed artwork.
 - **Memory** is one plain text file on your Mac (`~/Library/Application Support/Thambi/memory.txt`), readable only by you. A line is added only when *you* say "remember..."; nothing on your screen can write to it, and anything that looks like a password, key or long number is refused. Those lines are sent along with each question so the answer can follow them. Empty the file and they're gone.
-- The voice server only listens on `127.0.0.1`, runs offline, and quits on its own if Thambi does.
+- The voice is made inside Thambi on your Mac. Nothing you hear was sent anywhere.
 - Done studying? Hit **Shut down & remove access** in the panel. It stops the voice, takes back Thambi's Screen Recording, Accessibility and Microphone permissions, and quits. Thambi then can't see or hear anything until you say so again.
 
 ## Setting it up
 
-You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, a Thambi Cloud access token (it starts with `thb_`; ask whoever runs the Thambi server), and an [AssemblyAI](https://www.assemblyai.com) key (it comes with free credit). The server address is given to you with the token. For now it ends in `trycloudflare.com` and changes when the server restarts, so ask again if Thambi says it can't reach the server. Through that address, answers appear all at once rather than word by word, and online friends checks for news about every 25 seconds instead of keeping a live connection. Paste the access token under **Answers** in the menu bar panel, or choose **I have an invite code** and pick a username: the server makes your token and it goes straight into the Keychain.
+You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, and an invite code from whoever runs the Thambi server. That's all: no API keys, nothing to install. In the menu bar panel choose **I have an invite code**, pick a username, and the server makes your access token and puts it in the Keychain. Spoken questions, answers and online friends all go through that one server, whose address is built into Thambi.
 
-**1. Give it your keys.** Make a file called `thambi-keys.env` in Thambi's data folder:
-
-```bash
-mkdir -p ~/Library/Application\ Support/Thambi
-open -e ~/Library/Application\ Support/Thambi/thambi-keys.env
-```
-
-Put this line in it:
-
-```
-ASSEMBLYAI_API_KEY=your-key-here
-```
-
-The first time Thambi opens, it moves them into the Keychain and **deletes this file**. Same trick if you ever need to change a key.
-
-**2. Set up the voice** (optional, but the robot voice is sad):
+**1. Get the voice libraries.** Thambi's voice runs inside the app on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). This fetches its two Apple Silicon libraries (9 MB, checked by SHA-256) into `Vendor/`, which git ignores:
 
 ```bash
-mkdir -p ~/Library/Application\ Support/Thambi\ Voice && cp voice-server/server.py voice-server/config.json ~/Library/Application\ Support/Thambi\ Voice/
-cd ~/Library/Application\ Support/Thambi\ Voice && python3 -m venv venv && venv/bin/pip install --only-binary=:all: -r /path/to/this/repo/voice-server/requirements.txt
+zsh scripts/fetch-sherpa-onnx.sh
 ```
 
-The voice model (~2 GB) downloads on first run, then everything works offline. Want a different voice or speed? Edit `config.json` (try `"voice": "serena"` or `"speed": 1.2`).
+Skip it and Thambi still builds, but talks with the macOS voice. The voice model itself (98 MB) is downloaded by the app the first time it opens and checked against a fixed SHA-256.
 
-**3. Build it.** Open `leanring-buddy.xcodeproj` (yes, "leanring". It's a long story and the folder name stays), pick your own signing team (a free Apple ID works), and build. Copy `Thambi.app` into your Applications folder.
+**2. Build it.** Open `leanring-buddy.xcodeproj` (yes, "leanring". It's a long story and the folder name stays), pick your own signing team (a free Apple ID works), and build. Copy `Thambi.app` into your Applications folder.
 
 > Use a real signing team. With "Sign to Run Locally", macOS forgets Thambi's permissions every time you rebuild, and you'll be granting Screen Recording until the heat death of the universe.
 
-**4. Open Thambi** and grant Microphone, Accessibility (for the hotkey) and Screen Recording. Then hold Control + Option and ask away.
+**3. Open Thambi** and grant Microphone, Accessibility (for the hotkey) and Screen Recording. Then hold Control + Option and ask away.
 
 ## Where things live
 
@@ -175,7 +159,7 @@ leanring-buddy/                Swift source
   OverlayWindow.swift            the cursor buddy and the arrows
   ScreenBusynessMap.swift        finds empty space so arrows don't cover text
   ThambiKeychain.swift           keys in the Keychain
-  VoiceServerLauncher.swift      starts/stops the voice with the app
+  PocketVoice.swift              Thambi's voice: fetches the model once, makes speech on the CPU
   CompanionPanelView.swift       the menu bar panel: typing box, Stop, speed, shortcut, captions
   NotesMarkdown.swift            the notes box's text: lists, tables, no AI-sounding filler
   CaptionsPanelController.swift  captions at the bottom of the screen
@@ -192,7 +176,7 @@ leanring-buddy/                Swift source
   StudySkill*.swift              skills, routines and longer jobs
   Legal/PRIVACY.md, TERMS.md     shown before first use, and again when they change
 windows/                       the Windows version (.NET 10, WinUI 3)
-voice-server/                  the offline voice (Python)
+scripts/fetch-sherpa-onnx.sh   the voice libraries, pinned and checked
 ```
 
 ## Windows

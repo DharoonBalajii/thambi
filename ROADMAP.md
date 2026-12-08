@@ -30,7 +30,10 @@ Every feature below is judged against three rules:
 - [x] Screenshot privacy: password apps, private windows, a never-capture list, and the app in front while a password is typed are left out
 - [x] Erase everything, on this Mac and the online friends profile on the server
 - [x] Thambi Cloud reachable from anywhere through a Cloudflare quick tunnel (address changes on restart; chat polls through it)
-- [ ] A fixed address for Thambi Cloud: a domain with HTTPS, or a named Cloudflare tunnel
+- [x] A fixed address for Thambi Cloud, built into the app (Tailscale Funnel): an invite code is the only setup step
+- [x] Spoken questions with no key on the student's computer: the server hands out short-lived AssemblyAI passes and rotates between several keys
+- [x] Thambi's voice inside the app (Pocket TTS through sherpa-onnx, Mac and Windows), downloaded once; the Python voice server is gone
+- [x] Speech recognition on a Windows PC with no Windows setting (Moonshine), for dictation and, if chosen, questions
 
 ## Phase 1: everyday basics (free to run, small changes)
 
@@ -62,7 +65,7 @@ Each of these is off by default and needs the user's explicit OK.
 
 - [x] Skills library (saved prompts such as "quiz me on this slide")
 - [x] Routines created by asking ("every evening, summarise today's notes"); pause after three failures
-- [x] Notion: send a note to your own Notion page (your own integration key, kept in the Keychain)
+- [x] Notes to Notion by Copy for Notion (Markdown that Notion turns into blocks), or Save as Markdown; no Notion key
 - [ ] Google Workspace (needs a Google OAuth client set up by the publisher)
 - [x] Computer control: "open TextEdit and type..." done one approved step at a time, Escape to stop (built, not shipped: see futureimplementations.md)
 - [x] Drawings: flow charts, trees, sequences, plots and turnable 3D shapes, described by the AI in a few lines and drawn on the Mac (about ₹0.01 each)
@@ -77,8 +80,10 @@ Each of these is off by default and needs the user's explicit OK.
 
 - [x] A separate .NET 10 / WinUI 3 app in `windows/` with the same rules, reading the Mac's library, cards and plans files
 - [x] Drawings and 3D, do it for me, typing by voice, captions, flashcards, exam plans, friends (between PCs)
+- [x] Thambi Cloud answers and invite sign-up, online friends (works with the Mac, same encryption), screenshot privacy, Erase everything, draw while talking and all 20 3D models
 - [ ] Run and check it on a real Windows PC (`windows/WINDOWS-CHECKLIST.md`)
-- [ ] Friends between a Mac and a PC: the Windows app can join online friends by speaking the same server protocol (`/v1/chat`, see the Mac's OnlineChat.swift)
+- [ ] Thambi's voice and Moonshine on ARM64 Windows PCs (needs the win-arm64 sherpa-onnx runtime)
+- [ ] Barge-in, reading an open PDF, teach-back, lecture capture and phone import on Windows
 
 ## Not planned
 

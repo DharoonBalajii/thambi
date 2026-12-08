@@ -1130,7 +1130,7 @@ struct CompanionPanelView: View {
         let confirmation = NSAlert()
         confirmation.alertStyle = .warning
         confirmation.messageText = "Shut down Thambi completely?"
-        confirmation.informativeText = "This will:\n• stop Thambi's voice server\n• remove Thambi's Screen Recording, Accessibility, Microphone and Input Monitoring permissions\n• quit Thambi\n\nNothing of Thambi will be running or able to see or hear anything. Next time you open it, you'll grant the permissions again."
+        confirmation.informativeText = "This will:\n• remove Thambi's Screen Recording, Accessibility, Microphone and Input Monitoring permissions\n• quit Thambi\n\nNothing of Thambi will be running or able to see or hear anything. Next time you open it, you'll grant the permissions again."
         confirmation.addButton(withTitle: "Shut down")
         confirmation.addButton(withTitle: "Cancel")
         NSApp.activate(ignoringOtherApps: true)

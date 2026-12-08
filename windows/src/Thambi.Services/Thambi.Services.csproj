@@ -7,10 +7,17 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Thambi.Core\Thambi.Core.csproj" />
+    <ProjectReference Include="..\ThirdParty.SherpaOnnx\ThirdParty.SherpaOnnx.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="PdfPig" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Thambi's voice: a CC0 recording from Kyutai's voice-donation project (see THIRD-PARTY-NOTICES.md). -->
+    <Content Include="Assets\Voices\marius.wav" CopyToOutputDirectory="PreserveNewest" Link="Voices\marius.wav" />
+    <!-- The licences of everything Thambi ships, shared with the Mac app; they must travel with every copy. -->
+    <Content Include="..\..\..\leanring-buddy\Legal\THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" Link="Legal\THIRD-PARTY-NOTICES.md" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Thambi.Services.Tests" />

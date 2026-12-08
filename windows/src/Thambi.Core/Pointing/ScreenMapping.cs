@@ -22,8 +22,12 @@ public sealed record ScreenCapture(
     /// <summary>The monitor's size in logical units (DIPs): what layout constants are measured in.</summary>
     public SizeD LogicalSize => new(MonitorBounds.Width / Scale, MonitorBounds.Height / Scale);
 
+    /// <summary>" (1 private window was left out of this picture)", or empty. Tells the AI the
+    /// painted-over part is on purpose.</summary>
+    public string LeftOutNote { get; init; } = "";
+
     /// <summary>The label the model sees, with the pixel size it must use for coordinates.</summary>
-    public string LabelForModel => $"{Label} (image dimensions: {ScreenshotWidth}x{ScreenshotHeight} pixels)";
+    public string LabelForModel => $"{Label}{LeftOutNote} (image dimensions: {ScreenshotWidth}x{ScreenshotHeight} pixels)";
 }
 
 /// <summary>A point target placed on a real monitor, ready for the overlay.</summary>

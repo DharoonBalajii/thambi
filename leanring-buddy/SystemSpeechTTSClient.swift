@@ -2,11 +2,10 @@
 //  SystemSpeechTTSClient.swift
 //  leanring-buddy
 //
-//  LOCAL PATCH: replaces the ElevenLabs text-to-speech client. Speech now comes from a
-//  free, on-device neural voice (Qwen3-TTS via a local server on 127.0.0.1:8789, see
-//  ~/Library/Application Support/Thambi Voice), played sentence by sentence with a short natural gap between them.
-//  If that server isn't running or fails, it falls back to the built-in macOS voice, so
-//  Thambi never goes silent.
+//  LOCAL PATCH: replaces the ElevenLabs text-to-speech client. Speech now comes from Thambi's own
+//  voice, made on this Mac by Pocket TTS (see PocketVoice.swift), played sentence by sentence with a
+//  short natural gap between them. Until that voice is downloaded, or if it fails, the built-in
+//  macOS voice speaks, so Thambi never goes silent.
 //
 //  Voice/cursor sync: the answer is passed in as segments. Each segment can carry a callback
 //  that fires at the exact moment the voice starts saying that segment, which is how the
@@ -25,26 +24,15 @@ struct SpokenSegment {
 @MainActor
 final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
 
-    // MARK: - Local neural voice
+    // MARK: - Thambi's voice
 
-    private static let localNeuralVoiceServerURL = URL(string: "http://127.0.0.1:8789/speak")!
-    /// LOCAL: spoken answers must never be cached on disk (the default session did exactly that).
-    private static let voiceServerSession: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: configuration)
-    }()
-    private static let localNeuralVoiceWarmUpURL = URL(string: "http://127.0.0.1:8789/warm")!
-
-    /// The voice server frees its model after a while without use, to save memory and battery.
-    /// This asks it to load the model again, in the background, as soon as a question starts,
-    /// so the voice is ready by the time the answer arrives. Sends nothing but the request itself.
+    /// Gets the voice ready in the background: fetches the model the first time (98 MB, once) and
+    /// loads it, so it is ready by the time an answer arrives. Called at launch and when a question starts.
     static func warmUpNeuralVoice() {
-        var request = URLRequest(url: localNeuralVoiceWarmUpURL, timeoutInterval: 3)
-        request.httpMethod = "POST"
-        request.setValue("1", forHTTPHeaderField: "x-thambi-client")
-        voiceServerSession.dataTask(with: request).resume()
+        Task.detached(priority: .utility) {
+            guard await PocketVoiceDownloader.shared.ensureModel() != nil else { return }
+            PocketVoiceEngine.shared.warmUp()
+        }
     }
 
     /// Pause after a finished sentence, and after a comma-split phrase (shorter, as in real speech).
@@ -159,6 +147,7 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
     /// Stops any in-progress speech immediately (an interrupted answer does not fire the finished handler).
     func stopPlayback() {
         neuralPlaybackGeneration += 1
+        PocketVoiceEngine.shared.cancelPending()
         neuralPlaybackTask?.cancel()
         neuralPlaybackTask = nil
         activeAudioPlayer?.stop()
@@ -249,18 +238,12 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     private func fetchNeuralVoiceAudio(for text: String) async throws -> Data {
-        var request = URLRequest(url: Self.localNeuralVoiceServerURL, timeoutInterval: 30)
-        request.httpMethod = "POST"
-        request.setValue("1", forHTTPHeaderField: "x-thambi-client") // local voice server guard
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["text": text])
-
-        let (audioData, response) = try await Self.voiceServerSession.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200, !audioData.isEmpty else {
+        // The download is started at launch and when a question starts, never per sentence.
+        guard PocketVoiceModel.readyFolder != nil else {
             throw NSError(domain: "NeuralVoice", code: -1,
-                          userInfo: [NSLocalizedDescriptionKey: "voice server returned an error"])
+                          userInfo: [NSLocalizedDescriptionKey: "Thambi's voice is still downloading"])
         }
-        return audioData
+        return try await PocketVoiceEngine.shared.wav(for: text)
     }
 
     // MARK: - Text splitting

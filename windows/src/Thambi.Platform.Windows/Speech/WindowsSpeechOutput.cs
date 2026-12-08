@@ -9,26 +9,25 @@ using Windows.Storage.Streams;
 namespace Thambi.Platform.Windows.Speech;
 
 /// <summary>
-/// Thambi's voice. The local voice server on 127.0.0.1:8789 when it is running (the same server
-/// the Mac uses), otherwise the Windows voice (SpeechSynthesizer, free, on-device). Chunks play one
-/// after another; each chunk's action (point, mark) fires as it starts, and the next chunk is
-/// synthesised while the current one plays so there is no gap.
+/// Thambi's voice: Pocket TTS on this PC once its model has been fetched (it is fetched by itself
+/// the first time Thambi runs), otherwise the Windows voice (SpeechSynthesizer, free, on-device).
+/// Chunks play one after another; each chunk's action (point, mark) fires as it starts, and the
+/// next chunk is synthesised while the current one plays so there is no gap.
 /// </summary>
 public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
 {
-    private readonly LocalVoiceServerClient _server;
+    private readonly Func<PocketVoice?> _voice;
     private readonly Func<double> _speed;
     private readonly IThambiLog _log;
     private readonly SpeechSynthesizer _synthesizer = new();
     private readonly MediaPlayer _player = new() { AutoPlay = false };
     private readonly object _gate = new();
     private CancellationTokenSource? _current;
-    private bool? _serverAvailable;
-    private DateTimeOffset _serverCheckedAt;
+    private bool _voiceFailed;
 
-    public WindowsSpeechOutput(LocalVoiceServerClient server, Func<double> speed, IThambiLog? log = null)
+    public WindowsSpeechOutput(Func<PocketVoice?> voice, Func<double> speed, IThambiLog? log = null)
     {
-        _server = server;
+        _voice = voice;
         _speed = speed;
         _log = log ?? NullLog.Instance;
         _player.CommandManager.IsEnabled = false; // not a media session: no media keys, no lock-screen tile
@@ -36,16 +35,15 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
 
     public event Action<string?>? CaptionChanged;
 
+    /// <summary>Loads the voice while the student is still talking.</summary>
     public void WarmUp()
     {
-        // Re-check the server at most once a minute; warming it loads the voice while the user talks.
-        if (DateTimeOffset.UtcNow - _serverCheckedAt < TimeSpan.FromMinutes(1) && _serverAvailable is not null)
+        if (_voice() is not { } voice || _voiceFailed) return;
+        _ = Task.Run(() =>
         {
-            if (_serverAvailable == true) _ = _server.WarmAsync();
-            return;
-        }
-        _serverCheckedAt = DateTimeOffset.UtcNow;
-        _ = Task.Run(async () => _serverAvailable = await _server.IsAvailableAsync().ConfigureAwait(false));
+            try { voice.WarmUp(); }
+            catch (Exception error) { _voiceFailed = true; _log.Warn($"Thambi's voice could not load, using the Windows voice: {error.GetType().Name}"); }
+        });
     }
 
     public void Stop()
@@ -97,18 +95,19 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
 
     private async Task<IRandomAccessStream> SynthesizeAsync(string text, CancellationToken token)
     {
-        if (_serverAvailable == true)
+        if (!_voiceFailed && _voice() is { } voice)
         {
             try
             {
-                var wav = await _server.SpeakAsync(text, token).ConfigureAwait(false);
+                // Speed is applied when playing (pitch kept), the same for both voices.
+                var wav = await Task.Run(() => voice.SpeakWav(text, 1.0), token).ConfigureAwait(false);
                 return await ToStreamAsync(wav).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception error)
             {
-                _serverAvailable = false; // finish this answer with the Windows voice
-                _log.Warn($"Local voice server failed, using the Windows voice: {error.GetType().Name}");
+                _voiceFailed = true; // the rest of this run uses the Windows voice
+                _log.Warn($"Thambi's voice failed, using the Windows voice: {error.GetType().Name}");
             }
         }
         return await _synthesizer.SynthesizeTextToStreamAsync(text).AsTask(token).ConfigureAwait(false);

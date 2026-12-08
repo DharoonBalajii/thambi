@@ -16,21 +16,31 @@ public sealed class CredentialManagerSecretStore : ISecretStore
     {
         SecretKind.OpenRouter => "Thambi/OpenRouter",
         SecretKind.AssemblyAI => "Thambi/AssemblyAI",
+        SecretKind.ThambiCloud => "Thambi/ThambiCloud",
+        SecretKind.ChatIdentity => "Thambi/ChatIdentity",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    public string? Read(SecretKind kind)
+    public string? Read(SecretKind kind) => Lookup(kind) is SecretLookup.Found found ? found.Value : null;
+
+    /// <summary>Tells "not stored" apart from "Credential Manager could not be asked", so a new chat
+    /// key is never made just because reading failed once.</summary>
+    public SecretLookup Lookup(SecretKind kind)
     {
-        if (!CredRead(Target(kind), CRED_TYPE_GENERIC, 0, out var pointer)) return null;
+        if (!CredRead(Target(kind), CRED_TYPE_GENERIC, 0, out var pointer))
+        {
+            var code = Marshal.GetLastWin32Error();
+            return code == ERROR_NOT_FOUND ? SecretLookup.Missing : new SecretLookup.Unavailable(code);
+        }
         try
         {
             var credential = Marshal.PtrToStructure<CREDENTIAL>(pointer);
-            if (credential.CredentialBlob == IntPtr.Zero || credential.CredentialBlobSize == 0) return null;
+            if (credential.CredentialBlob == IntPtr.Zero || credential.CredentialBlobSize == 0) return SecretLookup.Missing;
             var bytes = new byte[credential.CredentialBlobSize];
             Marshal.Copy(credential.CredentialBlob, bytes, 0, bytes.Length);
             var value = Encoding.UTF8.GetString(bytes);
             Array.Clear(bytes);
-            return value;
+            return new SecretLookup.Found(value);
         }
         finally
         {

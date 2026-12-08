@@ -4,7 +4,7 @@ namespace Thambi.Services.Security;
 
 /// <summary>
 /// The one way keys arrive without being typed into a window: a git-ignored .env file
-/// (OPENROUTER_API_KEY=..., ASSEMBLYAI_API_KEY=...) dropped next to Thambi.exe or in
+/// (ASSEMBLYAI_API_KEY=..., THAMBI_CLOUD_TOKEN=...) dropped next to Thambi.exe or in
 /// %LOCALAPPDATA%\Thambi\thambi-keys.env. Its keys move into the secret store (Credential
 /// Manager) and the file is deleted, as the Mac does with thambi-keys.env in its data folder. Values are
 /// never logged or returned; only which kinds were imported.
@@ -13,11 +13,10 @@ public static class EnvKeyImporter
 {
     private static readonly Dictionary<string, SecretKind> Names = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["OPENROUTER_API_KEY"] = SecretKind.OpenRouter,
-        ["OPENROUTER_KEY"] = SecretKind.OpenRouter,
         ["ASSEMBLYAI_API_KEY"] = SecretKind.AssemblyAI,
         ["ASSEMBLY_AI_API_KEY"] = SecretKind.AssemblyAI,
         ["ASSEMBLYAI_KEY"] = SecretKind.AssemblyAI,
+        ["THAMBI_CLOUD_TOKEN"] = SecretKind.ThambiCloud,
     };
 
     /// <summary>KEY=value lines; comments, blanks, "export " and surrounding quotes allowed. Unknown names are ignored.</summary>

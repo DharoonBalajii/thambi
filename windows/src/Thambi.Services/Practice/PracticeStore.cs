@@ -243,7 +243,7 @@ public sealed class PracticeStore
         {
             _log.Warn($"Practice request failed: {error.GetType().Name}");
             ErrorText = error is AnswerModelException { Status: HttpStatusCode.Unauthorized }
-                ? "No AI key is set up yet. Add your OpenRouter key in Settings."
+                ? "Set up Thambi Cloud in Settings first."
                 : "Couldn't reach the AI service. Check your internet and try again.";
         }
         finally

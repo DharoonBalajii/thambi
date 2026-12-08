@@ -150,3 +150,24 @@ public class ScreenshotEncoderTests
     public void ShortBuffers_AreRejected() =>
         Assert.Throws<ArgumentException>(() => ScreenshotEncoder.Encode(new byte[10], 10, 10, 40, 5, 5));
 }
+
+public class SketchStamperTests
+{
+    [Fact]
+    public void Stamp_DrawsAmberWhereTheStrokeIs()
+    {
+        var monitor = new Thambi.Core.RectD(0, 0, 200, 100);
+        using var blank = new SkiaSharp.SKBitmap(100, 50);
+        blank.Erase(SkiaSharp.SKColors.White);
+        using var image = SkiaSharp.SKImage.FromBitmap(blank);
+        var jpeg = image.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90).ToArray();
+        var sketch = new Thambi.Core.Sketch.StudentSketch([new(20, 50), new(100, 50), new(180, 50)], monitor);
+
+        var stamped = new Thambi.Services.Rendering.SketchStamper().Stamp([sketch], jpeg, monitor)!;
+        using var result = SkiaSharp.SKBitmap.Decode(stamped);
+        var middle = result.GetPixel(50, 25);
+        Assert.True(middle.Red > 200 && middle.Green is > 120 and < 200 && middle.Blue < 90, middle.ToString());
+        Assert.True(result.GetPixel(50, 5).Red > 240);
+        Assert.Null(new Thambi.Services.Rendering.SketchStamper().Stamp([sketch], [1, 2, 3], monitor));
+    }
+}

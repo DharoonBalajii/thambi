@@ -3,23 +3,29 @@
 Everything here was written on a Mac. The portable layers and `Thambi.Platform.Windows` compile
 there and the unit tests pass, but **no Windows code has run and the WinUI project has not been
 compiled**. Work through this list on a real PC, in order; each step depends on the ones above it.
-Use a test OpenRouter key with a small spending limit while doing it.
+Use a test Thambi Cloud token with a small daily allowance while doing it.
 
 ## 1. Build
 
-- [ ] `./scripts/test.ps1` passes (portable build, 133 tests, then the WinUI build).
+- [ ] `./scripts/test.ps1` passes (portable build, 453 tests, then the WinUI build).
 - [ ] `dotnet build src/Thambi.App -p:Platform=x64` has no errors. Expect small fixes in XAML or
-      code-behind: this is the first time the XAML compiler sees it.
+      code-behind: this is the first time the XAML compiler sees it. Most likely spots: the
+      `SelectorBar` on the Friends page (Windows App SDK 1.5 or later) and the code-built
+      `Pages/OnlineFriendsPanel.cs` used from XAML as `local:OnlineFriendsPanel`.
 - [ ] Once it is clean, set `TreatWarningsAsErrors` back to true in `src/Thambi.App/Thambi.App.csproj`.
 - [ ] `dotnet run --project src/Thambi.App -p:Platform=x64 -p:ThambiUnpackaged=true` opens the
       window and puts the mascot in the notification area. A second launch only brings the
       window forward.
 
-## 2. Keys
+## 2. Thambi Cloud and keys
 
-- [ ] Saving a key in Settings shows "saved" and creates `Thambi/OpenRouter` under Windows
-      Credential Manager → Generic credentials. Remove deletes it.
-- [ ] A `.env` in the run folder is imported on launch and then deleted.
+- [ ] Saving the server address and token in Settings shows "saved" and creates
+      `Thambi/ThambiCloud` under Windows Credential Manager → Generic credentials. Forget deletes it.
+- [ ] A question is answered through the server; a wrong token says so in plain words and the
+      token never appears in the log.
+- [ ] "I have an invite code": a test invite and a new username make a token and save it; a used
+      invite or a taken name shows the server's sentence.
+- [ ] A `.env` with `THAMBI_CLOUD_TOKEN=` in the run folder is imported on launch and then deleted.
 - [ ] `%LOCALAPPDATA%\Thambi\thambi.log` contains no key, transcript or answer text.
 
 ## 3. Push-to-talk (priority 1)
@@ -37,8 +43,14 @@ Use a test OpenRouter key with a small spending limit while doing it.
       disappears, check `LowLevelHooksTimeout` and anything slow in `HookCallback`.
 - [ ] Microphone: with "Let desktop apps access your microphone" off, the log says why and nothing
       crashes. With a USB headset plugged in mid-session, the next hold uses it.
-- [ ] AssemblyAI: transcripts arrive and the dictionary keyterms help. With no AssemblyAI key,
-      Windows speech recognition is used (needs Online speech recognition on).
+- [ ] AssemblyAI through Thambi Cloud: with only an invite-code sign-up (no AssemblyAI key on the
+      PC), transcripts arrive and the dictionary keyterms help.
+- [ ] First launch: the log says the voice (98 MB) and speech recognition (111 MB) models are
+      fetched once, and `%LOCALAPPDATA%\Thambi\Models` holds both folders afterwards. `tar.exe`
+      is in System32 (Windows 10 1803+).
+- [ ] "Hear questions on this PC" on: a question is understood by Moonshine with Online speech
+      recognition off in Windows. Dictation works the same way.
+- [ ] An ARM64 PC: no models are fetched, and the Windows voice and recogniser are used.
 
 ## 4. Screen reading (priority 2)
 
@@ -51,6 +63,33 @@ Use a test OpenRouter key with a small spending limit while doing it.
       whether the Store accepts it; drop it from `Package.appxmanifest` if not.
 - [ ] Force the BitBlt fallback (set `_graphicsCaptureFailed = true`) and check it works too,
       including monitors left of or above the primary (negative coordinates).
+
+## 4b. Screenshot privacy
+
+- [ ] With KeePassXC or Bitwarden open beside a browser, the screenshot (look at it with a
+      breakpoint after `ScreenPrivacy.Paint` in `WindowsScreenCapturer`, or ask "what is on the
+      right of my screen?") shows that window painted over and the label says "1 private window was
+      left out". Check the password managers' real `.exe` names against `ScreenPrivacy.AlwaysLeftOut`.
+- [ ] A password manager behind a maximised browser does **not** blank the browser.
+- [ ] Chrome Incognito, Edge InPrivate and Firefox private windows are painted over; normal
+      windows are not. Turning "Leave out private windows" off sends them.
+- [ ] Adding a program to "Never capture" (from the list of open programs, or by typing its
+      name) leaves it out from the next question.
+- [ ] While the cursor is in a password field (a browser sign-in page, the Windows credential
+      prompt), the whole program in front is painted over. If UI Automation is slow, it is
+      painted over anyway (logged); check that this is rare in VS Code, Chrome and Word.
+- [ ] Multi-monitor at mixed scales: the painted area matches the window on every monitor.
+
+## 4c. Draw while talking
+
+- [ ] Holding Ctrl + Alt and dragging draws an amber line; the app underneath is not clicked,
+      does not get focus and opens no menu (right-click included).
+- [ ] "What is this?" with a circle around a word answers about that word; the screenshot
+      sent has the amber circle in it, on the right monitor and at the right place at 150 %.
+- [ ] The marks stay while Thambi answers and go about 5 seconds after; with nothing heard, they
+      go within two minutes. Holding the keys again starts fresh.
+- [ ] Turning "Draw while talking" off in Settings: dragging while holding the keys selects text
+      as usual.
 
 ## 5. Overlay and pointing (priority 3)
 
@@ -77,8 +116,10 @@ Use a test OpenRouter key with a small spending limit while doing it.
 
 ## 7. Voice
 
-- [ ] With no voice server, the Windows voice speaks and pointing is timed to its sentences.
-- [ ] With the Thambi voice server running on 127.0.0.1:8789, it is used instead.
+- [ ] Before the voice model is here, the Windows voice speaks and pointing is timed to its sentences.
+- [ ] Once it is here, Thambi's own voice speaks (clear and loud enough), about a second per
+      sentence or less, and pointing still lands on time.
+- [ ] The installed app carries `sherpa-onnx-c-api.dll` and `onnxruntime.dll` and loads them.
 - [ ] The speed slider changes the speed; the voice never shows up as a media session.
 
 ## 8. Packaging
@@ -92,6 +133,16 @@ Use a test OpenRouter key with a small spending limit while doing it.
 
 - [ ] "Draw the steps of mitosis" opens the drawing window; parts appear as the voice reaches them.
 - [ ] "Show me a 3D heart" draws the model and it can be turned with the mouse.
+- [ ] The six newer models: the pendulum swings, the wave travels right while the beads only go
+      up and down, the small gear turns twice as fast the other way, the lungs breathe, and the
+      bar magnet and the flower turn slowly.
+
+## 9b. Erase everything
+
+- [ ] Settings, Privacy, Erase everything: after confirming, the online friends profile is
+      gone from the server, Credential Manager has no `Thambi/...` entries, `%LOCALAPPDATA%\Thambi`
+      is gone and Thambi has closed.
+- [ ] Offline, it asks before erasing and keeps the server profile if you cancel.
 
 ## 10. Do it for me
 
@@ -117,6 +168,24 @@ Use a test OpenRouter key with a small spending limit while doing it.
 
 ## 13. Friends
 
+### Online
+
+- [ ] On Windows 10 the chat uses the built-in ChaCha20-Poly1305 fallback (Windows 10 has no
+      system ChaCha20-Poly1305; Windows 11 does). Messages between a Windows 10 PC, a Windows 11
+      PC and a Mac all open on every side.
+- [ ] Turning Online on with a name shows a friend code; Copy puts it on the clipboard.
+- [ ] Adding a Mac friend's code, accepting on the Mac, and messages both ways work; the safety
+      codes match on both screens; "They match" is remembered.
+- [ ] Reinstalling on one side shows "safety code changed" on the other.
+- [ ] Through the built-in server address (Tailscale Funnel), online status and messages arrive
+      over the live stream within a second or two.
+- [ ] A message sent offline shows "not sent" with Try again; a 2,000-character limit is shown
+      as you near it.
+- [ ] Typing in the message box is not interrupted when a friend comes online or a message arrives.
+- [ ] Leave and delete removes the profile on the server; offline, it says so and keeps everything.
+
+### Same Wi-Fi
+
 - [ ] Off by default. Turned on, Windows asks once to allow Thambi on private networks (allow
       private only).
 - [ ] Two PCs on the same Wi-Fi see each other within 10 seconds; a request, accept, a message
@@ -130,7 +199,7 @@ Use a test OpenRouter key with a small spending limit while doing it.
 
 - Move to Windows App SDK 2.x: bump the version in `Directory.Packages.props`, read its release
   notes, rebuild, repeat sections 1, 3 and 5.
-- Barge-in, reading an open PDF, teach-back, lecture capture, iPhone import, and friends between
-  a Mac and a PC (ARCHITECTURE.md §7).
+- Barge-in, reading an open PDF, teach-back, lecture capture, iPhone import, and same-Wi-Fi
+  friends between a Mac and a PC (online friends already work between them; ARCHITECTURE.md §7).
 - Meaning search: an ONNX sentence model behind `IMeaningEncoder`, once a model with a suitable
   licence is chosen.

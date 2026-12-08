@@ -17,7 +17,7 @@ import Foundation
 /// One small AI request outside the chat: the study features each send one and read its text.
 @MainActor
 enum StudyAI {
-    private static let api = ClaudeAPI(proxyURL: CompanionManager.openRouterMessagesURL, model: ThambiModelRouter.haikuModelID, purpose: .practice)
+    private static let api = ClaudeAPI(model: ThambiModelRouter.haikuModelID, purpose: .practice)
 
     static func complete(system: String, document: String?, prompt: String, images: [(data: Data, label: String)] = [], maximumOutputTokens: Int = 1_200,
                          onText: @escaping @MainActor @Sendable (String) -> Void = { _ in }) async throws -> (text: String, rupees: Double) {

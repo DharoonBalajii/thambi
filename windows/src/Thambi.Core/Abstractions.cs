@@ -23,7 +23,7 @@ public interface IBusynessMapBuilder
 
 public sealed record AnswerResult(string Text, TokenUsage Usage);
 
-/// <summary>Streams one answer from the model (OpenRouter's Anthropic-compatible messages API).</summary>
+/// <summary>Streams one answer from the model, through Thambi Cloud (an Anthropic-style messages API).</summary>
 public interface IAnswerModel
 {
     Task<AnswerResult> StreamAsync(AnswerRequest request, Action<string>? onTextChunk, CancellationToken cancellationToken);
@@ -129,7 +129,32 @@ public interface ITranscriber
     Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken);
 }
 
-public enum SecretKind { OpenRouter, AssemblyAI }
+public enum SecretKind
+{
+    /// <summary>A key older versions read. Nothing does now; kept so "Erase everything" removes one left behind.</summary>
+    OpenRouter,
+    AssemblyAI,
+    /// <summary>The Thambi Cloud access token ("thb_...").</summary>
+    ThambiCloud,
+    /// <summary>This PC's online-friends private key (base64). Never leaves the PC.</summary>
+    ChatIdentity,
+}
+
+/// <summary>What the secret store said about one secret: there, not there, or could not be asked.
+/// Code that would make a new secret (the chat key) must only do so on <see cref="Missing"/>.</summary>
+public abstract record SecretLookup
+{
+    public sealed record Found(string Value) : SecretLookup;
+    public sealed record NotFound : SecretLookup;
+    public sealed record Unavailable(int Code) : SecretLookup;
+    public static readonly SecretLookup Missing = new NotFound();
+}
+
+/// <summary>An error whose message is written for the student (a fixed sentence, never AI text or a key).</summary>
+public interface IUserFacingError
+{
+    string UserMessage { get; }
+}
 
 /// <summary>
 /// Where API keys live: Windows Credential Manager on Windows (the Mac uses the Keychain).
@@ -140,6 +165,7 @@ public interface ISecretStore
     string? Read(SecretKind kind);
     void Write(SecretKind kind, string value);
     void Delete(SecretKind kind);
+    SecretLookup Lookup(SecretKind kind) => Read(kind) is { Length: > 0 } value ? new SecretLookup.Found(value) : SecretLookup.Missing;
 }
 
 /// <summary>On-device text recognition for scanned pages and photos of notes.</summary>

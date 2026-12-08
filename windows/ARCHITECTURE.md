@@ -14,7 +14,7 @@ Studying the Mac app gives the jobs the Windows build has to do, in the order st
 | 2 | **Screen read**: a screenshot of every display, cursor display first, sent with the question | ScreenCaptureKit, own windows excluded, 1152 px long side, JPEG 0.8 | Per-monitor DPI, mixed-DPI setups, excluding our own overlay from the capture |
 | 3 | **Overlay drawing**: an arrow, the mascot and a label land on the thing the voice is naming; boxes, underlines and circles (`[POINT]`, `[MARK]`) | Borderless click-through `NSPanel` per screen, SwiftUI `Canvas`, `TargetArrowLayout` + `ScreenBusynessMap` | A transparent, click-through, always-on-top window that is cheap to redraw and invisible to our own screenshots |
 | 4 | **Answer from own notes**: passages from the student's PPTs, PDFs and notes ride along with the question | `StudyLibrary` (BM25 + on-device meaning vectors), PDFKit, Vision OCR, unzip for .pptx | Reading .pptx/.docx/.pdf without Office installed; OCR for scans |
-| 5 | Voice: answers spoken sentence by sentence, the arrow moving as each sentence starts | Local Qwen3-TTS server on 127.0.0.1:8789 (MLX, Apple Silicon only), macOS voice fallback | MLX does not exist on Windows |
+| 5 | Voice: answers spoken sentence by sentence, the arrow moving as each sentence starts | Pocket TTS inside the app through sherpa-onnx, macOS voice fallback | Same engine on Windows: sherpa-onnx ships a win-x64 runtime |
 | 6 | Drawings and 3D models (`[DRAW]`: flow, sequence, plot, scene3d, heart/cell/engine/dna/atom/solar system) | SwiftUI Canvas + SceneKit, built in code | No SceneKit; WinUI 3 has no 3D |
 | 7 | Library window, notes, flashcards (FSRS), planner, friends (MultipeerConnectivity), dictation, "do it for me" | SwiftUI/AppKit | Each is its own port |
 
@@ -34,8 +34,8 @@ MSIX packaging.**
 | Global Ctrl + Alt hold | `SetWindowsHookEx(WH_KEYBOARD_LL)` on its own thread with its own message loop, listen-only (always `CallNextHookEx`) |
 | Screen reading | `Windows.Graphics.Capture` per monitor (`IGraphicsCaptureItemInterop.CreateForMonitor`), one frame, no border; GDI `BitBlt` fallback |
 | Microphone | WASAPI shared-mode capture through NAudio's `WasapiCapture` (MIT), converted to 16 kHz mono PCM in the portable core |
-| Speech to text | AssemblyAI streaming v3 (`u3-rt-pro`), same as the Mac; Windows on-device speech recognition as the free fallback |
-| Voice | The same local voice-server protocol on 127.0.0.1:8789 when one is running; otherwise `Windows.Media.SpeechSynthesis` (the voices installed in Windows, on-device, free) |
+| Speech to text | AssemblyAI streaming v3 (`u3-rt-pro`) with a temporary token from Thambi Cloud's `POST /v1/speech/token`, same as the Mac; or Moonshine v2 Base (English, MIT) on the PC through sherpa-onnx, which dictation uses too. Windows' recogniser only while Moonshine downloads, and on ARM64 |
+| Voice | Kyutai's Pocket TTS (int8, weights CC BY 4.0) through sherpa-onnx, imitating a CC0 recording shipped as `Voices/marius.wav`, loudness levelled in and out; `Windows.Media.SpeechSynthesis` until the model is here and on ARM64 (no win-arm64 runtime yet). Models come from `LocalModelStore`: the official tar.bz2, size and SHA-256 checked, unpacked by the system `tar.exe` |
 | Overlay | A Win32 layered window (`WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`), drawn with SkiaSharp into a premultiplied BGRA buffer and pushed with `UpdateLayeredWindow`; `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` keeps it out of our own screenshots |
 | Library readers | Plain text and Markdown; `.pptx` and `.docx` read straight from their Open XML zip parts (no Office needed); PDF text with PdfPig (Apache-2.0); scanned pages and photos with `Windows.Media.Ocr` (on-device) |
 | Keys | Windows Credential Manager (`CredWrite`, `CRED_PERSIST_LOCAL_MACHINE`, so not roamed), imported once from a git-ignored `.env` that is then deleted (as the Mac does with `thambi-keys.env`) |
@@ -108,8 +108,8 @@ pushing a frame stays a few hundred kilobytes.
 │   ThambiHost, the composition root (so the wiring compiles anywhere) │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Thambi.Services       (net10.0, portable)  — talks to the world      │
-│   OpenRouter streaming client, AssemblyAI websocket, local voice     │
-│   server client, library store + .pptx/.docx/.pdf readers, file      │
+│   Thambi Cloud client, online friends, AssemblyAI websocket, Pocket  │
+│   TTS voice, Moonshine, model store, library + .pptx/.docx/.pdf, file│
 │   stores (memory, dictionary, settings), .env key import, overlay    │
 │   renderer (SkiaSharp)                                               │
 ├──────────────────────────────────────────────────────────────────────┤
@@ -142,7 +142,13 @@ not only on a Windows machine.
 | `CompanionManager.parsePointingCoordinates` | `Core/Tags/PointTagParser` |
 | `CompanionManager.resolvePointTarget` / `resolveScreenMark` | `Core/Pointing/ScreenMapping` |
 | `TargetArrowLayout`, `ScreenBusynessMap` | `Core/Pointing/TargetArrowLayout`, `ScreenBusynessMap` |
-| `ClaudeAPI.makeRequestBody` + SSE loop | `Core/Ai/AnthropicRequest`, `Core/Ai/SseReader`, `Services/Ai/OpenRouterAnswerModel` |
+| `ClaudeAPI.makeRequestBody` + SSE loop | `Core/Ai/AnthropicRequest`, `Core/Ai/SseReader`, `Services/Ai/CloudAnswerModel` (through Thambi Cloud) |
+| `ThambiCloud` (address rules, sign-up, server errors) | `Core/Cloud/ThambiCloud`, `Services/Cloud/CloudSignup` |
+| `OnlineChat` (sealing, codes, events) | `Core/Chat/OnlineChat`, `Core/Chat/X25519`, `Core/Chat/ChaChaPoly` |
+| `OnlineChatStore` | `Services/Social/OnlineFriendsStore` + `App/Pages/OnlineFriendsPanel` |
+| `ScreenPrivacy` (left-out windows, erase) | `Core/Privacy/ScreenPrivacy` + `Platform/Capture/PrivateWindows`, `ThambiHost.EraseEverythingAsync` |
+| `ScreenSketch`, `StudentSketchController` | `Core/Sketch/ScreenSketch`, `Services/Rendering/SketchStamper`, `Platform/Overlay/SketchSurface` |
+| `ThambiModels`, `ThambiModelsMore` | `Core/Drawing/ReadyMadeModels` (+ `.Catalogue`, `.More`) |
 | `StudyLibrary` | `Core/Library/StudyLibrary` |
 | `StudyLibraryStore`, `StudyMaterialReader` | `Services/Library/StudyLibraryStore`, `MaterialReader` |
 | `ThambiMemory`, `ThambiDictionary` | `Core/Memory/MemoryRules`, `Core/Memory/DictionaryRules` |
@@ -200,6 +206,31 @@ pixels. Mixed-DPI setups work because nothing is ever measured across two monito
 `WDA_EXCLUDEFROMCAPTURE`, so Graphics.Capture and BitBlt both leave them out, which is what the
 Mac does by excluding Thambi's windows from the ScreenCaptureKit filter.
 
+**Left-out windows are painted over.** macOS removes left-out windows from the picture before
+Thambi sees it (ScreenCaptureKit's filter). Windows has no such filter for other programs'
+windows, so `PrivateWindows` lists the windows on screen front to back (`EnumWindows`, skipping
+minimised and cloaked ones), works out which to leave out (`ScreenPrivacy.AreasToHide`: only the
+parts not covered by a window in front, and see-through windows never count as covering), and the
+capturer paints those parts dark grey in the raw pixels before the JPEG is made. The label tells
+the AI how many windows were left out. A password field is found with UI Automation; if it does
+not answer within 700 ms the program in front is painted over anyway.
+
+**Chat encryption without new packages.** .NET has no X25519, so `Core/Chat/X25519` is a port of
+TweetNaCl's (public domain) scalar multiplication, checked against RFC 7748's vectors.
+ChaCha20-Poly1305 uses the system's when it has one (Windows 11) and a managed RFC 8439 version
+otherwise (Windows 10's CNG does not offer it), checked against RFC 8439's vectors and against the
+system one. A box sealed by the Mac's CryptoKit opens on Windows and the other way round.
+
+**Online friends through a quick tunnel.** A Cloudflare quick tunnel holds a streamed response
+back until it ends, so for a `trycloudflare.com` address `OnlineFriendsStore` asks the server for
+news again and again (each ask waits up to 25 s), the way the Mac does; any other address, the
+built-in Tailscale Funnel one included, uses the live event stream with a pulse every 30 s.
+
+**Draw while talking.** While the talk keys are held, `SketchSurface` puts an almost-clear
+layered window on every monitor (alpha 1, so it catches the mouse; never activated; left out of
+capture). Strokes are kept in virtual-screen pixels, simplified, drawn into that monitor's JPEG by
+`SketchStamper` and described in the question by `ScreenSketchRules.PromptNote`.
+
 **Capture border.** Windows 11 draws a yellow border while a Graphics.Capture session runs. The
 session lives for one frame (tens of milliseconds) and `IsBorderRequired = false` is set where the
 OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, after
@@ -207,10 +238,21 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 
 ## 6. Security and privacy (unchanged from the Mac)
 
-- Only three hosts: `openrouter.ai`, `streaming.assemblyai.com`, and the local voice server on
-  `127.0.0.1:8789` (header `x-thambi-client: 1`). No analytics, no updater, no proxy.
-- Keys live only in Credential Manager, are never logged or written to disk; the `.env` they came
-  from is deleted after import. HTTP clients carry no cookie store and no cache.
+- Only three hosts: the Thambi server (its Tailscale Funnel address is built in; https only, plain
+  http only to this PC), `streaming.assemblyai.com`, and `github.com` once per model download. No
+  analytics, no updater. Funnel's relays pass the TLS connection on unopened.
+- The Thambi Cloud token and the chat key live only in Credential Manager, are
+  never logged or written to disk; the `.env` they came from is deleted after import. The token is
+  stripped from any error text. HTTP clients carry no cookie store and no cache. A new chat key is
+  made only when Credential Manager says there is none, never when it can't be read.
+- Online friends messages are sealed on the PC (X25519 one-time key plus static-static, HKDF-SHA256,
+  ChaCha20-Poly1305, padded to 128 bytes), so the server only passes sealed boxes on.
+  A message that can't be checked yet is not acknowledged, so it comes again; repeats are
+  recognised by a saved list of the last 20,000 message ids.
+- Screenshots leave out password managers, "Never capture" programs, private browser windows and
+  the program with a password field in use (§5).
+- "Erase everything" leaves online friends first (or asks, when the server can't be reached),
+  deletes every secret, then deletes `%LOCALAPPDATA%\Thambi` as the app closes.
 - `AnthropicRequest.Build` enforces the model allowlist (Haiku 5.5 and Sonnet 5.5 only), the
   1,500-token output cap, `thinking: disabled` for Haiku and prompt caching, exactly as
   `ClaudeAPI.makeRequestBody`.
@@ -223,8 +265,8 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
   pages, Settings and terminals; Enter allows a step, Escape stops everything) plus Windows ones:
   apps running as administrator are refused, the window is checked again after approval, Windows
   key and Ctrl + Alt combinations are never sent, and typing or Enter in File Explorer always asks.
-- Windows speech recognition, used when there is no AssemblyAI key, sends audio to Microsoft
-  (Windows' online speech recognition). Settings says so next to the switch.
+- Windows speech recognition, used only while Moonshine downloads (and on ARM64), sends audio to
+  Microsoft when Windows' online speech recognition is on.
 - Study with friends is off until turned on. Then a small "I'm here" packet (id, name, port) is
   broadcast on the local network, and friends talk over TCP encrypted after a fresh P-256 key
   exchange (AES-GCM, a key per direction). The friend token travels once, encrypted, when the
@@ -250,7 +292,12 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 | Flashcards (FSRS) and quizzes | Ported (`PracticeStore`, Practice page), cards in the Mac's `Practice\cards.json` format |
 | Exam planner from past papers | Ported (`PlanStore`, Exam plan page), plans in the Mac's `Practice\plans.json` format; ticks made on the Mac match |
 | Study streak and focus timer | Ported (`StudyProgressStore`, `FocusTimer`) |
-| Friends | Ported for Windows to Windows on the same network (`LanTransport`, `FriendsStore`, Friends page). The Mac uses Apple's MultipeerConnectivity, so a Mac and a PC do not see each other yet |
+| Thambi Cloud answers and invite sign-up | Ported (`CloudAnswerModel`, `CloudSignup`, Settings) |
+| Online friends (codes, requests, presence, end-to-end encrypted text, safety codes) | Ported (`OnlineFriendsStore`, Friends page, Online); works with the Mac |
+| Same-Wi-Fi friends | Ported for Windows to Windows (`LanTransport`, `FriendsStore`, Friends page, Same Wi-Fi). The Mac uses Apple's MultipeerConnectivity, so a Mac and a PC do not see each other on the same Wi-Fi |
+| Screenshot privacy and Erase everything | Ported (painted over, see §5) |
+| Draw while talking | Ported (`SketchSurface`, `SketchStamper`) |
+| The 20 ready-made 3D models | Ported, including pendulum, transverse wave, gears, bar magnet, flower and lungs |
 | Barge-in, open-PDF reading, teach-back, lecture capture, iPhone import | Later |
 
 **Meaning search.** The Mac adds Apple's on-device sentence embeddings (`NLEmbedding`) to word
@@ -263,11 +310,14 @@ needs a model file whose licence has been checked, so it was not added blind.
 
 Written on a Mac. `scripts/test.sh` builds Core, Services, the Windows platform layer and the
 tests there (the platform layer compiles against the Windows SDK with `EnableWindowsTargeting`) and
-runs 354 unit tests (Core 272, Services 82). Friends are tested with two real stores over loopback:
-real sockets and real encryption, but no broadcast discovery.
+runs 453 unit tests (Core 347, Services 106). Friends are tested with two real stores over loopback:
+real sockets and real encryption, but no broadcast discovery. Online friends are tested against a
+fake server; the chat encryption was also checked both ways against the Mac app (a box sealed on
+one side opened on the other).
 
 Nothing in `Thambi.Platform.Windows` or `Thambi.App` has run yet, and the WinUI project has not
 been compiled (its XAML compiler only runs on Windows; the XAML files are checked to be well
 formed). That includes the computer-control device, dictation typing, captions on screen, the
-three new pages and discovery on a real network. `WINDOWS-CHECKLIST.md` lists what to check on a
+three new pages, discovery on a real network, screenshot painting, the drawing surface and the
+online friends panel. `WINDOWS-CHECKLIST.md` lists what to check on a
 real PC, in order.

@@ -31,6 +31,13 @@ public class DrawingTests
     [InlineData("draw a step-down transformer", "transformer")]
     [InlineData("draw the transformer model in ai", null)]
     [InlineData("draw a flowchart", null)]
+    [InlineData("explain a simple pendulum", "pendulum")]
+    [InlineData("label the crest and trough", "transverse-wave")]
+    [InlineData("how do gear ratios work", "gears")]
+    [InlineData("draw the field lines of a bar magnet", "bar-magnet")]
+    [InlineData("show me the electric motor and its magnets", "dc-motor")]
+    [InlineData("parts of a flower", "flower")]
+    [InlineData("how do the alveoli work", "lungs")]
     public void ModelsAreNamed(string words, string? id) => Assert.Equal(id, DrawingRules.ModelNamed(words));
 
     [Fact]
@@ -45,7 +52,7 @@ public class DrawingTests
     [Fact]
     public void EveryPromisedPartHasAPlaceOnItsModel()
     {
-        Assert.Equal(14, DrawingRules.ModelCatalogue.Count);
+        Assert.Equal(20, DrawingRules.ModelCatalogue.Count);
         foreach (var entry in DrawingRules.ModelCatalogue)
         {
             var model = ReadyMadeModels.Build(entry.Id);
@@ -256,4 +263,33 @@ public class DrawingTests
             if (drawing?.Content is FlowContent flow) FlowLayout.Of(flow);
         }
     }
+}
+
+public class MoreModelsTests
+{
+    [Theory]
+    [InlineData("pendulum")]
+    [InlineData("transverse-wave")]
+    [InlineData("gears")]
+    [InlineData("lungs")]
+    public void MovingModelsMove(string id) => Assert.True(ReadyMadeModels.Build(id)!.Root.Moves);
+
+    [Theory]
+    [InlineData("bar-magnet")]
+    [InlineData("flower")]
+    public void StillModelsTurnSlowlyInstead(string id) => Assert.False(ReadyMadeModels.Build(id)!.Root.Moves);
+
+    [Fact]
+    public void TheWaveTravelsRight_AndBeadsOnlyGoUpAndDown()
+    {
+        // A quarter period later, the height at x is the height a quarter wavelength to the left before.
+        Assert.Equal(ReadyMadeModels.WaveHeight(0.4 - 0.6, 0), ReadyMadeModels.WaveHeight(0.4, 0.6), 9);
+        Assert.Equal(0.5, Enumerable.Range(0, 240).Max(i => ReadyMadeModels.WaveHeight(1.0, i * 0.01)), 3);
+    }
+
+    [Theory]
+    [InlineData("magnet", "bar-magnet")]
+    [InlineData("respiratory system", "lungs")]
+    [InlineData("cogs", "gears")]
+    public void AliasesFindTheModel(string id, string expected) => Assert.Equal(expected, DrawingRules.ModelEntryFor(id)?.Id);
 }

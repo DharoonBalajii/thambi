@@ -13,3 +13,6 @@ launch-video/
 
 # Test coverage leftovers
 *.profraw
+
+# sherpa-onnx libraries, fetched by scripts/fetch-sherpa-onnx.sh
+Vendor/

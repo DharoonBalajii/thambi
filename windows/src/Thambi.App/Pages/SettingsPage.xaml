@@ -6,33 +6,53 @@
         <StackPanel MaxWidth="680" HorizontalAlignment="Left" Spacing="6">
             <TextBlock Text="Settings" Style="{StaticResource ThambiPageTitleStyle}" />
 
-            <TextBlock Text="Keys" Style="{StaticResource ThambiSectionTitleStyle}" />
-            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Keys are kept in Windows Credential Manager for this account on this PC only. Thambi never shows, logs or uploads them anywhere except to the service they belong to." />
+            <TextBlock Text="Thambi Cloud" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Answers come through the Thambi server. Ask whoever runs it for the address and an access token, or an invite code." />
             <Grid ColumnSpacing="8" Margin="0,8,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <PasswordBox x:Name="OpenRouterBox" Header="OpenRouter key (answers)" PlaceholderText="sk-or-…" />
-                <Button Grid.Column="1" Content="Save" Click="OnSaveOpenRouter" VerticalAlignment="Bottom" Style="{StaticResource ThambiPrimaryButtonStyle}" />
-                <Button Grid.Column="2" Content="Remove" Click="OnRemoveOpenRouter" VerticalAlignment="Bottom" />
+                <TextBox x:Name="ServerBox" Header="Server address" PlaceholderText="https://…" IsSpellCheckEnabled="False" />
+                <Button Grid.Column="1" Content="Save" Click="OnSaveServer" VerticalAlignment="Bottom" />
             </Grid>
-            <TextBlock x:Name="OpenRouterState" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
+            <TextBlock x:Name="ServerState" Style="{StaticResource ThambiHintStyle}" />
             <Grid ColumnSpacing="8" Margin="0,8,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <PasswordBox x:Name="AssemblyAIBox" Header="AssemblyAI key (hearing you; optional)" />
+                <PasswordBox x:Name="CloudTokenBox" Header="Access token" PlaceholderText="thb_…" />
+                <Button Grid.Column="1" Content="Save" Click="OnSaveCloudToken" VerticalAlignment="Bottom" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                <Button Grid.Column="2" Content="Forget" Click="OnForgetCloudToken" VerticalAlignment="Bottom" />
+            </Grid>
+            <TextBlock x:Name="CloudTokenState" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
+            <Expander Header="I have an invite code" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,6,0,0">
+                <StackPanel Spacing="8">
+                    <TextBox x:Name="InviteBox" Header="Invite code" PlaceholderText="INV-ABCD-EFGH-JKLM" IsSpellCheckEnabled="False" />
+                    <TextBox x:Name="UsernameBox" Header="Pick a username" PlaceholderText="letters, numbers, dots" IsSpellCheckEnabled="False" />
+                    <Button x:Name="SignUpButton" Content="Sign up" Click="OnSignUp" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                    <TextBlock x:Name="SignUpState" Style="{StaticResource ThambiHintStyle}" />
+                </StackPanel>
+            </Expander>
+
+            <TextBlock Text="Hearing you" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Spoken questions go through Thambi Cloud, so there is no key to add. Each one is turned into text by AssemblyAI." />
+            <Grid x:Name="OwnSpeechKeyRow" ColumnSpacing="8" Margin="0,8,0,0" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <PasswordBox x:Name="AssemblyAIBox" Header="Your own AssemblyAI key (test builds only)" />
                 <Button Grid.Column="1" Content="Save" Click="OnSaveAssemblyAI" VerticalAlignment="Bottom" />
                 <Button Grid.Column="2" Content="Remove" Click="OnRemoveAssemblyAI" VerticalAlignment="Bottom" />
             </Grid>
-            <TextBlock x:Name="AssemblyAIState" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
-            <ToggleSwitch x:Name="OnDeviceToggle" Header="Use Windows speech recognition instead (free, less accurate)" Toggled="OnOnDeviceToggled" />
+            <TextBlock x:Name="AssemblyAIState" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" Visibility="Collapsed" />
+            <ToggleSwitch x:Name="OnDeviceToggle" Header="Hear questions on this PC instead (private, a little less accurate)" Toggled="OnOnDeviceToggled" />
 
-            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Windows speech recognition sends the sound to Microsoft. It needs Online speech recognition on in Windows Settings, Privacy, Speech." />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="On this PC, a speech model Thambi downloads once (111 MB) does the listening, and nothing is sent anywhere. Dictation works this way too." />
 
             <TextBlock Text="Shortcut" Style="{StaticResource ThambiSectionTitleStyle}" />
             <ComboBox x:Name="ShortcutBox" Header="Hold to talk" SelectionChanged="OnShortcutChanged" MinWidth="260" />
@@ -52,13 +72,13 @@
             <TextBlock Text="Type by voice" Style="{StaticResource ThambiSectionTitleStyle}" />
             <ComboBox x:Name="DictationBox" Header="Hold to type into any app" SelectionChanged="OnDictationChanged" MinWidth="260" />
             <ComboBox x:Name="CleanupBox" Header="Tidy up" SelectionChanged="OnCleanupChanged" MinWidth="260" />
-            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Say “new line” or “new paragraph” for layout. Simple removes fillers on this PC. AI also fixes punctuation; the words go to OpenRouter and your own words are kept if it changes them. Never types into password fields." />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Say “new line” or “new paragraph” for layout. Simple removes fillers on this PC. AI also fixes punctuation; the words go through Thambi Cloud and your own words are kept if it changes them. Never types into password fields." />
 
             <!-- "Do it for me" is not shipped (ThambiFeatures.ComputerControl); the code-behind hides this section. -->
             <StackPanel x:Name="ControlSection" Spacing="0">
             <TextBlock Text="Do it for me" Style="{StaticResource ThambiSectionTitleStyle}" />
             <ToggleSwitch x:Name="ControlToggle" Header="Let Thambi click and type when you ask" Toggled="OnControlToggled" />
-            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Enter allows a step, Escape stops everything. Thambi never touches passwords, banks, sign-in pages, Settings, terminals or apps running as administrator. Each step sends a screenshot to OpenRouter and costs a few paise." />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Enter allows a step, Escape stops everything. Thambi never touches passwords, banks, sign-in pages, Settings, terminals or apps running as administrator. Each step sends a screenshot through Thambi Cloud and costs a few paise." />
             <ComboBox x:Name="ControlApprovalBox" Header="Ask before" SelectionChanged="OnControlApprovalChanged" MinWidth="260" />
             <ToggleSwitch x:Name="ControlLongToggle" Header="Web pages and long tasks (costs more, up to ₹12 a task)" Toggled="OnControlLongToggled" />
             <ToggleSwitch x:Name="ControlStepsToggle" Header="Show every step" Toggled="OnControlStepsToggled" />
@@ -68,6 +88,34 @@
             <ToggleSwitch x:Name="FriendsToggle" Header="Let friends on this Wi-Fi find me" Toggled="OnFriendsToggled" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Your name is visible to others nearby who also turned this on. Friends you accept see your subject and study minutes, never your screen. Windows may ask once to allow Thambi on private networks." />
 
+            <TextBlock Text="Privacy" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Password managers are never in a screenshot. Neither is the app in front while you type a password." />
+            <ToggleSwitch x:Name="PrivateWindowsToggle" Header="Leave private and incognito windows out of screenshots" Toggled="OnPrivateWindowsToggled" />
+            <Grid ColumnSpacing="8" Margin="0,4,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="NeverCaptureBox" Header="Never capture these apps" IsEditable="True" PlaceholderText="Pick an open app or type its name, like keepass.exe" HorizontalAlignment="Stretch" />
+                <Button Grid.Column="1" Content="Add" Click="OnAddNeverCapture" VerticalAlignment="Bottom" />
+            </Grid>
+            <ListView x:Name="NeverCaptureList" SelectionMode="None" MaxHeight="200">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind}" VerticalAlignment="Center" FontFamily="{StaticResource ThambiMonoFont}" />
+                            <Button Grid.Column="1" Content="Remove" Tag="{x:Bind}" Click="OnRemoveNeverCapture" />
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <Button Content="Erase everything…" Click="OnEraseEverything" Margin="0,8,0,0" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Deletes your library, notes, cards, plans, friends and messages, settings, keys and your chat key from this PC, and removes you from online friends. Your own files are not touched." />
+
             <TextBlock Text="What Thambi remembers" Style="{StaticResource ThambiSectionTitleStyle}" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Memory changes only when you say &quot;remember…&quot; or &quot;forget…&quot;. The dictionary keeps names and course words spelled right. Both are plain text files you can edit." />
             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
@@ -76,6 +124,8 @@
                 <Button Content="Open data folder" Click="OnOpenFolder" />
             </StackPanel>
             <ToggleSwitch x:Name="BuddyToggle" Header="Show Thambi next to the pointer" Toggled="OnBuddyToggled" Margin="0,12,0,0" />
+            <ToggleSwitch x:Name="DrawToggle" Header="Draw while talking" Toggled="OnDrawToggled" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="While you hold the talk keys, drag the mouse to circle or underline what you mean. Your marks go with the screenshot, and nothing is clicked underneath." />
         </StackPanel>
     </ScrollViewer>
 </Page>

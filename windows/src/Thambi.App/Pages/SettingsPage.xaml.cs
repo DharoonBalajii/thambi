@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Thambi.Core;
+using Thambi.Core.Cloud;
 using Thambi.Core.ComputerControl;
 using Thambi.Core.Dictation;
 using Thambi.Core.Input;
@@ -11,14 +12,16 @@ using Thambi.Core.Routing;
 
 namespace Thambi.App.Pages;
 
-/// <summary>Keys, shortcut, study mode, model, voice speed, memory files. Every change is saved at once.</summary>
+/// <summary>Thambi Cloud, keys, shortcut, study mode, model, voice speed, privacy, memory files. Every change is saved at once.</summary>
 public sealed partial class SettingsPage : Page
 {
     private static readonly (string Id, string Title)[] Models =
     [
-        (ModelRouter.AutoModeIdentifier, "Auto (Haiku, Sonnet for hard questions)"),
-        (ModelRouter.HaikuModelId, "Haiku 5.5 (fast, cheapest)"),
-        (ModelRouter.SonnetModelId, "Sonnet 5.5 (best reasoning)"),
+        (ModelRouter.AutoModeIdentifier, "Auto (Haiku, DeepSeek for hard questions)"),
+        (ModelRouter.HaikuModelId, "Haiku 5.5 (fast, sees pictures)"),
+        // Through Thambi Cloud the stronger model's place goes to DeepSeek, which reads text only;
+        // the server still answers anything with a screenshot with Haiku.
+        (ModelRouter.SonnetModelId, "DeepSeek V4 Flash (text only)"),
     ];
     private static readonly StudyMode[] Modes = [StudyMode.Write, StudyMode.Read, StudyMode.Restricted];
 
@@ -54,6 +57,7 @@ public sealed partial class SettingsPage : Page
         OnDeviceToggle.IsOn = settings.QuestionSpeechOnDevice;
         BuddyToggle.IsOn = settings.ShowBuddy;
         CaptionsToggle.IsOn = settings.CaptionsEnabled;
+        DrawToggle.IsOn = settings.DrawWhileTalking;
         foreach (var option in DictationShortcut.MenuOrder) DictationBox.Items.Add(option.MenuTitle());
         DictationBox.SelectedIndex = DictationShortcut.MenuOrder.ToList().IndexOf(settings.DictationShortcut);
         foreach (var cleanup in Cleanups) CleanupBox.Items.Add(cleanup.Title);
@@ -65,15 +69,35 @@ public sealed partial class SettingsPage : Page
         ControlLongToggle.IsOn = settings.ControlLongTasks;
         ControlStepsToggle.IsOn = settings.ControlStepsVisible;
         FriendsToggle.IsOn = settings.FriendsEnabled;
+        ServerBox.Text = App.Host.CloudServer;
+        PrivateWindowsToggle.IsOn = settings.LeaveOutPrivateWindows;
+        _ = FillOpenAppsAsync();
+        ShowNeverCapture();
         ShowKeyStates();
         _loading = false;
+    }
+
+    /// <summary>Listing programs can take a moment, so it happens away from the window.</summary>
+    private async Task FillOpenAppsAsync()
+    {
+        try
+        {
+            var names = await Task.Run(App.Host.OpenAppNames);
+            foreach (var app in names) NeverCaptureBox.Items.Add(app);
+        }
+        catch (Exception) { /* the box still takes a typed name */ }
     }
 
     private void ShowKeyStates()
     {
         // Whether a key is saved, never the key itself.
-        OpenRouterState.Text = App.Host.HasOpenRouterKey ? "saved" : "not saved";
-        AssemblyAIState.Text = App.Host.HasAssemblyAIKey ? "saved" : "not saved: Windows speech recognition is used";
+        var hasToken = !string.IsNullOrWhiteSpace(App.Host.Secrets.Read(SecretKind.ThambiCloud));
+        CloudTokenState.Text = hasToken ? (App.Host.IsCloudReady ? "saved: ready to answer" : "saved") : "not saved";
+        ServerState.Text = ThambiCloud.AddressProblem(App.Host.CloudServer) ?? "";
+#if DEBUG
+        OwnSpeechKeyRow.Visibility = AssemblyAIState.Visibility = Visibility.Visible;
+#endif
+        AssemblyAIState.Text = App.Host.HasAssemblyAIKey ? "saved" : "not saved: Thambi Cloud is used";
     }
 
     private void SaveKey(SecretKind kind, PasswordBox box)
@@ -82,17 +106,102 @@ public sealed partial class SettingsPage : Page
         box.Password = "";
         if (value.Length == 0) return;
         try { App.Host.Secrets.Write(kind, value); }
-        catch (InvalidOperationException) { (kind == SecretKind.OpenRouter ? OpenRouterState : AssemblyAIState).Text = "could not be saved"; return; }
+        catch (InvalidOperationException) { (kind == SecretKind.ThambiCloud ? CloudTokenState : AssemblyAIState).Text = "could not be saved"; return; }
         ShowKeyStates();
     }
 
-    private void OnSaveOpenRouter(object sender, RoutedEventArgs e) => SaveKey(SecretKind.OpenRouter, OpenRouterBox);
     private void OnSaveAssemblyAI(object sender, RoutedEventArgs e) => SaveKey(SecretKind.AssemblyAI, AssemblyAIBox);
 
-    private void OnRemoveOpenRouter(object sender, RoutedEventArgs e)
+    private void OnSaveServer(object sender, RoutedEventArgs e)
     {
-        App.Host.Secrets.Delete(SecretKind.OpenRouter);
+        var address = ServerBox.Text.Trim();
+        if (ThambiCloud.AddressProblem(address) is { } problem) { ServerState.Text = problem; return; }
+        App.Host.Settings.Update(s => s with { CloudServer = address });
         ShowKeyStates();
+        ServerState.Text = "saved";
+    }
+
+    private void OnSaveCloudToken(object sender, RoutedEventArgs e)
+    {
+        var token = CloudTokenBox.Password.Trim();
+        if (token.Length > 0 && !ThambiCloud.IsPlausibleToken(token))
+        {
+            CloudTokenBox.Password = "";
+            CloudTokenState.Text = "that doesn't look like an access token (it starts with thb_)";
+            return;
+        }
+        SaveKey(SecretKind.ThambiCloud, CloudTokenBox);
+    }
+
+    private void OnForgetCloudToken(object sender, RoutedEventArgs e)
+    {
+        App.Host.Secrets.Delete(SecretKind.ThambiCloud);
+        ShowKeyStates();
+    }
+
+    private async void OnSignUp(object sender, RoutedEventArgs e)
+    {
+        var address = ServerBox.Text.Trim();
+        SignUpButton.IsEnabled = false;
+        SignUpState.Text = "signing up…";
+        try
+        {
+            var problem = await App.Host.SignUpAsync(address, InviteBox.Text, UsernameBox.Text);
+            SignUpState.Text = problem ?? "Signed up. Your access token is saved; you can ask now.";
+            if (problem is null) InviteBox.Text = "";
+        }
+        finally { SignUpButton.IsEnabled = true; ShowKeyStates(); }
+    }
+
+    private void ShowNeverCapture()
+    {
+        NeverCaptureList.ItemsSource = App.Host.Settings.Current.NeverCaptureApps.ToList();
+    }
+
+    private void OnPrivateWindowsToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) App.Host.Settings.Update(s => s with { LeaveOutPrivateWindows = PrivateWindowsToggle.IsOn });
+    }
+
+    private void OnAddNeverCapture(object sender, RoutedEventArgs e)
+    {
+        var name = (NeverCaptureBox.Text ?? NeverCaptureBox.SelectedItem as string ?? "").Trim();
+        if (Thambi.Core.Privacy.ScreenPrivacy.NormalizedAppName(name) is not { } app) return;
+        App.Host.Settings.Update(s => s with { NeverCaptureApps = [.. s.NeverCaptureApps, app] });
+        NeverCaptureBox.Text = "";
+        ShowNeverCapture();
+    }
+
+    private void OnRemoveNeverCapture(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is not string app) return;
+        App.Host.Settings.Update(s => s with { NeverCaptureApps = s.NeverCaptureApps.Where(a => a != app).ToList() });
+        ShowNeverCapture();
+    }
+
+    private async void OnEraseEverything(object sender, RoutedEventArgs e)
+    {
+        var confirm = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Erase everything Thambi keeps on this PC?",
+            Content = "This deletes your library, notes, flashcards, plans, friends and messages, settings, your access token, keys and your chat key, and removes you from online friends. Your own files (PDFs, slides) are not touched. This can't be undone. Thambi closes afterwards.",
+            PrimaryButtonText = "Erase everything",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await App.Host.EraseEverythingAsync(evenIfOffline: false)) return;
+        var offline = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Can't reach the Thambi server",
+            Content = "Your online friends profile (your name, friend list and any messages waiting for you) would stay on the server, and without your access token you couldn't remove it later. Try again when you are online, or ask whoever runs your Thambi server to remove it.",
+            PrimaryButtonText = "Erase this PC anyway",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await offline.ShowAsync() == ContentDialogResult.Primary) await App.Host.EraseEverythingAsync(evenIfOffline: true);
     }
 
     private void OnRemoveAssemblyAI(object sender, RoutedEventArgs e)
@@ -141,6 +250,11 @@ public sealed partial class SettingsPage : Page
     {
         if (_loading) return;
         App.Host.Settings.Update(s => s with { ShowBuddy = BuddyToggle.IsOn });
+    }
+
+    private void OnDrawToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_loading) App.Host.Settings.Update(s => s with { DrawWhileTalking = DrawToggle.IsOn });
     }
 
     private void OnCaptionsToggled(object sender, RoutedEventArgs e)

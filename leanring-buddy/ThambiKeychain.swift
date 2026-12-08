@@ -8,8 +8,8 @@
 //
 //  To add or change a key: put a file at ~/Library/Application Support/Thambi/thambi-keys.env with
 //  lines like
-//      OPENROUTER_API_KEY=...
 //      ASSEMBLYAI_API_KEY=...
+//      THAMBI_CLOUD_TOKEN=...
 //  and open Thambi. It copies the keys into the Keychain and then DELETES that file, so keys never
 //  stay on disk in plain text.
 //
@@ -19,9 +19,10 @@ import Security
 
 enum ThambiKeychain {
     enum KeyName: String, CaseIterable {
+        /// Older versions read an OpenRouter key; nothing does now. Kept so Erase removes one left behind.
         case openRouter = "OPENROUTER_API_KEY"
         case assemblyAI = "ASSEMBLYAI_API_KEY"
-        /// The student's own Notion integration, when they connect one.
+        /// A Notion key older versions kept. Nothing reads it now: it is removed at launch and by Erase.
         case notion = "NOTION_API_KEY"
         /// The student's personal Thambi Cloud access token (thb_...), when they use the server.
         case thambiCloud = "THAMBI_CLOUD_TOKEN"
@@ -126,7 +127,7 @@ enum ThambiKeychain {
         var importedCount = 0
         for line in fileContents.split(separator: "\n") {
             let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2, !parts[1].isEmpty, let keyName = KeyName(rawValue: parts[0]) else { continue }
+            guard parts.count == 2, !parts[1].isEmpty, let keyName = KeyName(rawValue: parts[0]), keyName != .openRouter, keyName != .notion else { continue }
             if save(parts[1], for: keyName) { importedCount += 1 }
         }
         // Only remove the file once every key in it is safely in the Keychain.

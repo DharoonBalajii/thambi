@@ -35,6 +35,12 @@ public static partial class ReadyMadeModels
         "transformer" => Transformer(),
         "volcano" => Volcano(),
         "earth-moon" => EarthAndMoon(),
+        "pendulum" => Pendulum(),
+        "transverse-wave" => TransverseWave(),
+        "gears" => Gears(),
+        "bar-magnet" => BarMagnet(),
+        "flower" => Flower(),
+        "lungs" => Lungs(),
         _ => null,
     };
 

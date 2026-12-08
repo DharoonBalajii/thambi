@@ -23,8 +23,6 @@ struct NotesPage: View {
     @State private var draftText = ""
     @State private var isDirty = false
     @State private var notePendingRemoval: StudyMaterial?
-    @ObservedObject private var notion = NotionExport.shared
-    @State private var showsNotion = false
     @State private var shareStatus: String?
 
     var body: some View {
@@ -182,30 +180,34 @@ struct NotesPage: View {
                     NSPasteboard.general.setString(NotesMarkdown.plainText(from: noteMarkdown), forType: .string)
                     shareStatus = "Copied. Paste it in Google Docs, Word or Mail."
                 }
-                Button("Copy Markdown") {
+                Button("Copy for Notion") {
+                    // Notion turns pasted Markdown into its own headings, lists, code and tables.
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(noteMarkdown, forType: .string)
-                    shareStatus = "Copied"
+                    shareStatus = "Copied. Paste it into a Notion page."
                 }
-                Divider()
-                if notion.isConnected {
-                    Button("Send to Notion") { shareStatus = "Sending to Notion"; notion.send(title: draftTitle, markdown: noteMarkdown) }
-                    Button("Notion settings") { showsNotion = true }
-                } else {
-                    Button("Connect Notion") { showsNotion = true }
-                }
+                Button("Save as Markdown") { saveAsMarkdown() }
             } label: { Text("Share").font(DS.font(13, .medium)) }
             .menuStyle(.borderlessButton).fixedSize()
         }
-        .onChange(of: notion.phase) { _, phase in
-            switch phase {
-            case .sent: shareStatus = "Sent to Notion"
-            case .failed(let message): shareStatus = message
-            case .idle, .sending: break
-            }
-        }
         .onChange(of: selectedNoteID) { shareStatus = nil }
-        .sheet(isPresented: $showsNotion) { NotionConnectSheet(notion: notion) { showsNotion = false } }
+    }
+
+    /// A copy of the note as a .md file wherever the student picks: Obsidian, Notion import, a USB stick.
+    private func saveAsMarkdown() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+        panel.canCreateDirectories = true
+        let cleanTitle = draftTitle.components(separatedBy: CharacterSet(charactersIn: "/\\:?*\"<>|")).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        panel.nameFieldStringValue = (cleanTitle.isEmpty ? "Note" : String(cleanTitle.prefix(80))) + ".md"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try Data(noteMarkdown.utf8).write(to: url, options: .atomic)
+            shareStatus = "Saved"
+        } catch {
+            shareStatus = "Couldn't save the file"
+        }
     }
 
     private func openRequestedNote() {

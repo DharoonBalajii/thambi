@@ -7,10 +7,7 @@ import Foundation
 
 /// Claude API helper with streaming for progressive text display.
 class ClaudeAPI {
-    private static let tlsWarmupLock = NSLock()
-    private static var hasStartedTLSWarmup = false
 
-    private let apiURL: URL
     var model: String
     /// What this helper answers, for the on-device usage counts on the Admin page.
     let purpose: ThambiUsage.Kind
@@ -35,8 +32,7 @@ class ClaudeAPI {
         }
     }
 
-    init(proxyURL: String, model: String = "anthropic/claude-haiku-5.5", purpose: ThambiUsage.Kind = .spoken) {
-        self.apiURL = URL(string: proxyURL)!
+    init(model: String = "anthropic/claude-haiku-5.5", purpose: ThambiUsage.Kind = .spoken) {
         self.model = model
         self.purpose = purpose
 
@@ -51,11 +47,6 @@ class ClaudeAPI {
         config.urlCache = nil
         config.httpCookieStorage = nil
         self.session = URLSession(configuration: config)
-
-        // Fire a lightweight HEAD request in the background to pre-establish the TLS
-        // connection. This caches the TLS session ticket so the first real API call
-        // (which carries a large image payload) doesn't need a cold TLS handshake.
-        warmUpTLSConnectionIfNeeded()
     }
 
     /// Where an answer goes and with which credential: Thambi Cloud with the student's access
@@ -174,41 +165,6 @@ class ClaudeAPI {
         }
         // Default to JPEG — screen captures use JPEG compression
         return "image/jpeg"
-    }
-
-    /// Sends a no-op HEAD request to the API host to establish and cache a TLS session.
-    /// Failures are silently ignored — this is purely an optimization.
-    private func warmUpTLSConnectionIfNeeded() {
-        Self.tlsWarmupLock.lock()
-        let shouldStartTLSWarmup = !Self.hasStartedTLSWarmup
-        if shouldStartTLSWarmup {
-            Self.hasStartedTLSWarmup = true
-        }
-        Self.tlsWarmupLock.unlock()
-
-        // Answers go through Thambi Cloud, so OpenRouter is never contacted, not even to warm up.
-        guard shouldStartTLSWarmup, !ThambiCloud.isEnabled else { return }
-
-        guard var warmupURLComponents = URLComponents(url: apiURL, resolvingAgainstBaseURL: false) else {
-            return
-        }
-
-        // The TLS session ticket is host-scoped, so warming the root host is enough.
-        // Hitting the host instead of `/v1/messages` avoids extra endpoint-specific noise.
-        warmupURLComponents.path = "/"
-        warmupURLComponents.query = nil
-        warmupURLComponents.fragment = nil
-
-        guard let warmupURL = warmupURLComponents.url else {
-            return
-        }
-
-        var warmupRequest = URLRequest(url: warmupURL)
-        warmupRequest.httpMethod = "HEAD"
-        warmupRequest.timeoutInterval = 10
-        session.dataTask(with: warmupRequest) { _, _, _ in
-            // Response doesn't matter — the TLS handshake is the goal
-        }.resume()
     }
 
     /// Send a vision request to Claude with streaming.

@@ -47,7 +47,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     let companionManager = CompanionManager()
     private let mainWindowController = MainWindowController()
     private let onboardingWindowController = OnboardingWindowController()
-    private let voiceServerLauncher = VoiceServerLauncher()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -67,9 +66,15 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // LOCAL: API keys live in the Keychain. A thambi-keys.env file in Thambi's data folder, if present, is imported and deleted.
         let importedKeyCount = ThambiKeychain.importFromKeyFileIfPresent()
         if importedKeyCount > 0 { print("🔑 Imported \(importedKeyCount) API key(s) into the Keychain") }
+        // Notes go to Notion by copy and paste now, so a Notion key from an older version is removed.
+        if !UserDefaults.standard.bool(forKey: "notionKeyRemoved") {
+            ThambiKeychain.delete(.notion)
+            UserDefaults.standard.removeObject(forKey: "notionPageID")
+            if !ThambiKeychain.isOffLimits { UserDefaults.standard.set(true, forKey: "notionKeyRemoved") }
+        }
 
-        // LOCAL: opening Thambi also starts its local voice; quitting stops it.
-        voiceServerLauncher.startIfNeeded()
+        // Thambi's voice runs inside the app: fetch it the first time, then load it.
+        SystemSpeechTTSClient.warmUpNeuralVoice()
 
 
         menuBarPanelManager = MenuBarPanelManager(companionManager: companionManager)
@@ -147,7 +152,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         companionManager.stop()
-        voiceServerLauncher.stop()
     }
 }
 

@@ -2,8 +2,8 @@
 //  NoteBlocks.swift
 //  leanring-buddy
 //
-//  A Markdown note as blocks, for the places notes can be sent: formatted text for Google Docs or
-//  Word (through the clipboard), and Notion's own blocks. Pure Foundation, unit-tested.
+//  A Markdown note as blocks, for formatted text Google Docs, Word and Mail accept through the
+//  clipboard. Pure Foundation, unit-tested.
 //
 
 import Foundation
@@ -168,89 +168,5 @@ nonisolated enum NoteBlocks {
         }
         close()
         return "<meta charset=\"utf-8\">" + output
-    }
-
-    // MARK: Notion
-
-    /// Notion refuses longer text in one run and more blocks in one request.
-    static let notionTextLimit = 1_900
-    static let notionBlocksPerRequest = 90
-
-    static func notionJSON(_ blocks: [Block]) -> [[String: Any]] {
-        func text(_ runs: [Run]) -> [[String: Any]] {
-            runs.flatMap { run -> [[String: Any]] in
-                pieces(run.text).map { piece in
-                    var content: [String: Any] = ["content": piece]
-                    if let link = run.link { content["link"] = ["url": link] }
-                    return ["type": "text", "text": content, "annotations": ["bold": run.isBold, "italic": run.isItalic, "code": run.isCode]]
-                }
-            }.prefix(95).map { $0 }
-        }
-        func block(_ type: String, _ body: [String: Any]) -> [String: Any] { ["object": "block", "type": type, type: body] }
-        return blocks.flatMap { item -> [[String: Any]] in
-            switch item {
-            case .heading(let level, let runs): return [block("heading_\(min(max(level, 1), 3))", ["rich_text": text(runs)])]
-            case .paragraph(let runs): return [block("paragraph", ["rich_text": text(runs)])]
-            case .bullet(let runs): return [block("bulleted_list_item", ["rich_text": text(runs)])]
-            case .numbered(let runs): return [block("numbered_list_item", ["rich_text": text(runs)])]
-            case .quote(let runs): return [block("quote", ["rich_text": text(runs)])]
-            case .code(let code, let language):
-                let known = ["c", "c++", "c#", "css", "go", "html", "java", "javascript", "json", "kotlin", "latex", "matlab", "python", "r", "rust", "sql", "swift", "typescript"]
-                let wanted = ["cpp": "c++", "js": "javascript", "py": "python", "ts": "typescript"][language.lowercased()] ?? language.lowercased()
-                return [block("code", ["rich_text": text([Run(text: code)]), "language": known.contains(wanted) ? wanted : "plain text"])]
-            case .formula(let formula): return [block("equation", ["expression": String(formula.prefix(950))])]
-            case .divider: return [block("divider", [:])]
-            case .table(let rows):
-                let width = rows.first?.count ?? 0
-                guard width > 0 else { return [] }
-                // A request holds at most 100 blocks, the rows included.
-                return [block("table", ["table_width": width, "has_column_header": true, "has_row_header": false, "children": rows.prefix(80).map { row in
-                    block("table_row", ["cells": row.map { text(runs($0)) }])
-                }])]
-            }
-        }
-    }
-
-    /// Blocks in requests Notion accepts. A table's rows count.
-    static func notionRequests(_ json: [[String: Any]]) -> [[[String: Any]]] {
-        var requests: [[[String: Any]]] = []
-        var current: [[String: Any]] = [], count = 0
-        for block in json {
-            let rows = ((block["table"] as? [String: Any])?["children"] as? [Any])?.count ?? 0
-            if count + 1 + rows > notionBlocksPerRequest, !current.isEmpty { requests.append(current); current = []; count = 0 }
-            current.append(block)
-            count += 1 + rows
-        }
-        if !current.isEmpty { requests.append(current) }
-        return requests
-    }
-
-    private static func pieces(_ text: String) -> [String] {
-        guard text.utf16.count > notionTextLimit else { return [text] }
-        var pieces: [String] = [], current = "", units = 0
-        for character in text {
-            let size = character.utf16.count
-            if units + size > notionTextLimit { pieces.append(current); current = ""; units = 0 }
-            current.append(character)
-            units += size
-        }
-        if !current.isEmpty { pieces.append(current) }
-        return pieces
-    }
-
-    /// The page a Notion link points to: "https://www.notion.so/me/Notes-0123…" → its id with dashes. Nil when there is none.
-    static func notionPageID(from link: String) -> String? {
-        let trimmed = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        var text = trimmed
-        if trimmed.contains("://") {
-            guard let components = URLComponents(string: trimmed), components.scheme == "https", let host = components.host?.lowercased(),
-                  host == "notion.so" || host.hasSuffix(".notion.so") || host == "notion.com" || host.hasSuffix(".notion.com") || host.hasSuffix(".notion.site") else { return nil }
-            text = components.path
-        }
-        let last = text.components(separatedBy: "/").last ?? ""
-        let hex = last.replacingOccurrences(of: "-", with: "").lowercased()
-        guard let match = hex.range(of: #"[0-9a-f]{32}$"#, options: .regularExpression) else { return nil }
-        let id = Array(hex[match])
-        return [id[0..<8], id[8..<12], id[12..<16], id[16..<20], id[20..<32]].map { String($0) }.joined(separator: "-")
     }
 }

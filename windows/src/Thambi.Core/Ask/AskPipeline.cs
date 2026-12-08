@@ -1,3 +1,4 @@
+using Thambi.Core.Sketch;
 using Thambi.Core.Ai;
 using Thambi.Core.ComputerControl;
 using Thambi.Core.Drawing;
@@ -54,6 +55,8 @@ public sealed class AskPipeline
     private readonly INotesPresenter _notes;
     private readonly IDrawingPresenter _drawings;
     private readonly IComputerControl? _control;
+    private readonly IStudentSketches? _sketches;
+    private readonly ISketchStamper? _stamper;
     private readonly IThambiLog _log;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
@@ -66,9 +69,12 @@ public sealed class AskPipeline
         IScreenCapturer capturer, IBusynessMapBuilder busynessMaps, IAnswerModel model, ISpeechOutput speech,
         IOverlayPresenter overlay, IStudyLibrarySearch library, ITextFileStore memory, ITextFileStore dictionary,
         IAskSettings settings, INotesPresenter notes, IThambiLog? log = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
-        IDrawingPresenter? drawings = null, IComputerControl? control = null)
+        IDrawingPresenter? drawings = null, IComputerControl? control = null,
+        IStudentSketches? sketches = null, ISketchStamper? stamper = null)
     {
         _control = control;
+        _sketches = sketches;
+        _stamper = stamper;
         _drawings = drawings ?? new DrawingBoard();
         _capturer = capturer;
         _busynessMaps = busynessMaps;
@@ -141,7 +147,9 @@ public sealed class AskPipeline
             _log.Warn($"Ask failed: {error.GetType().Name}");
             if (!token.IsCancellationRequested)
             {
-                try { await _speech.SpeakAsync([new SpeechChunk(Prompts.ErrorFallbackSentence, Prompts.ErrorFallbackSentence, 0, null)], token).ConfigureAwait(false); }
+                // A server limit or a missing token is said in its own words; anything else gets the general sentence.
+                var sentence = error is IUserFacingError facing ? facing.UserMessage : Prompts.ErrorFallbackSentence;
+                try { await _speech.SpeakAsync([new SpeechChunk(sentence, sentence, 0, null)], token).ConfigureAwait(false); }
                 catch (Exception) { /* the voice itself is down; the status shows idle */ }
             }
             return null;
@@ -154,6 +162,8 @@ public sealed class AskPipeline
             {
                 if (_current == cancellation)
                 {
+                    // Only the ask still in charge fades the marks: a newer question may have new ones.
+                    _sketches?.ClearSoon();
                     _current = null;
                     IsAnswerInProgress = false;
                     _overlay.SetStatus(BuddyStatus.Idle);
@@ -202,7 +212,17 @@ public sealed class AskPipeline
         var captures = await _capturer.CaptureAllAsync(QuestionScreenshotMaxDimension, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var mapsTask = Task.Run(() => captures.Select(capture => SafeBuild(capture)).ToArray(), token);
-        var images = captures.Select(c => new LabeledImage(c.ImageData, c.LabelForModel)).ToArray();
+        // Draw while talking: the student's strokes go into their screen's picture, and the question says where.
+        var sketches = _sketches?.Snapshot() ?? [];
+        var now = DateTimeOffset.Now;
+        var images = captures.Select(c =>
+        {
+            var marks = ScreenSketchRules.On(sketches, c.MonitorBounds, now);
+            var data = marks.Count == 0 || _stamper is null ? c.ImageData : _stamper.Stamp(marks, c.ImageData, c.MonitorBounds) ?? c.ImageData;
+            return new LabeledImage(data, c.LabelForModel);
+        }).ToArray();
+        var sketchNote = ScreenSketchRules.PromptNote(sketches, captures, now);
+        if (sketchNote is not null) _log.Info("Your marks go with the screenshot");
 
         // 2. Think: model, instructions, memory, library.
         var decision = ModelRouter.ChooseModel(transcript, _settings.SelectedModel);
@@ -239,7 +259,7 @@ public sealed class AskPipeline
         {
             Model = decision.ModelId,
             SystemPrompt = systemPrompt,
-            UserPrompt = transcript,
+            UserPrompt = transcript + (sketchNote ?? ""),
             Images = images,
             History = history,
             SubjectMemoryText = subjectMemory,

@@ -1,15 +1,19 @@
+using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Thambi.Core;
+using Thambi.Core.Cloud;
 using Thambi.Core.Transcription;
 
 namespace Thambi.Services.Transcription;
 
 /// <summary>
-/// AssemblyAI streaming v3 (u3-rt-pro), as on the Mac. The API key only ever goes to
-/// streaming.assemblyai.com to fetch a short-lived token; the audio socket carries the token.
-/// One token is fetched ahead of time so a key press does not wait for a round trip.
+/// AssemblyAI streaming v3 (u3-rt-pro), as on the Mac. The audio socket carries a short-lived token.
+/// Thambi Cloud hands out that token (it keeps the AssemblyAI keys, so students need none); a
+/// developer's own key, when saved, is used instead and only ever goes to streaming.assemblyai.com.
+/// One token is kept ready so a key press does not wait for a round trip, but only while the
+/// student is asking out loud: Thambi Cloud tokens count against a daily allowance.
 /// </summary>
 public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
 {
@@ -18,12 +22,15 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
     private readonly Func<ClientWebSocket> _socketFactory;
     private readonly IThambiLog _log;
     private readonly object _gate = new();
-    private (string Token, DateTimeOffset FetchedAt)? _prefetched;
+    private readonly Func<string> _cloudServer;
+    private (string Token, int? Slot, DateTimeOffset FetchedAt)? _prefetched;
+    private int? _refusedSlot;
     private static readonly TimeSpan TokenFreshFor = TimeSpan.FromMinutes(6);
 
-    public AssemblyAITranscriber(ISecretStore secrets, HttpMessageHandler? handler = null, Func<ClientWebSocket>? socketFactory = null, IThambiLog? log = null)
+    public AssemblyAITranscriber(ISecretStore secrets, HttpMessageHandler? handler = null, Func<ClientWebSocket>? socketFactory = null, IThambiLog? log = null, Func<string>? cloudServer = null)
     {
         _secrets = secrets;
+        _cloudServer = cloudServer ?? (() => "");
         _http = new HttpClient(handler ?? new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }, disposeHandler: true)
         {
             Timeout = TimeSpan.FromSeconds(15),
@@ -32,47 +39,91 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
         _log = log ?? NullLog.Instance;
     }
 
+    /// <summary>A developer's own AssemblyAI key is saved.</summary>
     public bool HasKey => !string.IsNullOrWhiteSpace(_secrets.Read(SecretKind.AssemblyAI));
+
+    /// <summary>Tokens can be had: from Thambi Cloud, or with an own key.</summary>
+    public bool CanListen => HasKey || CloudTokenUri() is not null;
+
+    private Uri? CloudTokenUri() =>
+        string.IsNullOrWhiteSpace(_secrets.Read(SecretKind.ThambiCloud)) ? null : ThambiCloud.EndpointUri(_cloudServer(), "/v1/speech/token");
 
     /// <summary>Gets a token now so the next key press can use it.</summary>
     public async Task PrefetchTokenAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            var token = await FetchTokenAsync(cancellationToken).ConfigureAwait(false);
-            lock (_gate) _prefetched = (token, DateTimeOffset.UtcNow);
+            var (token, slot) = await FetchTokenAsync(cancellationToken).ConfigureAwait(false);
+            lock (_gate) _prefetched = (token, slot, DateTimeOffset.UtcNow);
         }
         catch (Exception error) { _log.Warn($"AssemblyAI token prefetch failed: {error.GetType().Name}"); }
     }
 
-    internal async Task<string> FetchTokenAsync(CancellationToken cancellationToken)
+    internal async Task<(string Token, int? Slot)> FetchTokenAsync(CancellationToken cancellationToken)
     {
         var key = _secrets.Read(SecretKind.AssemblyAI);
-        if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("No AssemblyAI key is saved.");
-        using var request = new HttpRequestMessage(HttpMethod.Get, TurnTranscriptAssembler.TokenUrl);
-        request.Headers.TryAddWithoutValidation("Authorization", key);
-        using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"AssemblyAI token request failed ({(int)response.StatusCode})");
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, TurnTranscriptAssembler.TokenUrl);
+            request.Headers.TryAddWithoutValidation("Authorization", key);
+            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) throw new InvalidOperationException($"AssemblyAI token request failed ({(int)response.StatusCode})");
+            return (ReadToken(body).Token, null);
+        }
+
+        if (CloudTokenUri() is not { } uri || _secrets.Read(SecretKind.ThambiCloud) is not { Length: > 0 } accessToken)
+            throw new InvalidOperationException("Set up Thambi Cloud to ask out loud.");
+        int? refused;
+        lock (_gate) { refused = _refusedSlot; _refusedSlot = null; }
+        using var cloudRequest = new HttpRequestMessage(HttpMethod.Post, uri)
+        {
+            Content = new StringContent(refused is { } slot ? $"{{\"failed_slot\":{slot}}}" : "{}", Encoding.UTF8, "application/json"),
+        };
+        cloudRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var cloudResponse = await _http.SendAsync(cloudRequest, cancellationToken).ConfigureAwait(false);
+        var cloudBody = await cloudResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!cloudResponse.IsSuccessStatusCode)
+            throw new SpeechUnavailableException(ThambiCloud.ServerMessage(cloudBody) ?? $"Couldn't get ready to listen ({(int)cloudResponse.StatusCode}).");
+        return ReadToken(cloudBody);
+    }
+
+    internal static (string Token, int? Slot) ReadToken(string body)
+    {
         using var document = JsonDocument.Parse(body);
-        return document.RootElement.TryGetProperty("token", out var token) && token.GetString() is { Length: > 0 } value
-            ? value
-            : throw new InvalidOperationException("AssemblyAI token response had no token");
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("token", out var token) || token.GetString() is not { Length: > 0 and < 4096 } value)
+            throw new InvalidOperationException("The speech token answer had no token");
+        int? slot = root.TryGetProperty("slot", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var n) ? n : null;
+        return (value, slot);
+    }
+
+    /// <summary>AssemblyAI refused the account behind a Thambi Cloud key: the server is told on the next request.</summary>
+    private void NoteRefused(int? slot)
+    {
+        if (slot is null) return;
+        lock (_gate)
+        {
+            _refusedSlot = slot;
+            if (_prefetched?.Slot == slot) _prefetched = null;
+        }
+        _log.Warn($"The speech service turned away a token from key {slot + 1}; asking Thambi Cloud for another key.");
     }
 
     public async Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken)
     {
-        string? token = null;
+        (string Token, int? Slot)? token = null;
         lock (_gate)
         {
-            if (_prefetched is { } cached && DateTimeOffset.UtcNow - cached.FetchedAt < TokenFreshFor) token = cached.Token;
+            if (_prefetched is { } cached && DateTimeOffset.UtcNow - cached.FetchedAt < TokenFreshFor) token = (cached.Token, cached.Slot);
             _prefetched = null; // tokens are single-use
         }
         token ??= await FetchTokenAsync(cancellationToken).ConfigureAwait(false);
+        var slot = token.Value.Slot;
 
         var socket = _socketFactory();
-        await socket.ConnectAsync(TurnTranscriptAssembler.WebsocketUri(token, keyterms), cancellationToken).ConfigureAwait(false);
-        var session = new Session(socket, _log);
+        await socket.ConnectAsync(TurnTranscriptAssembler.WebsocketUri(token.Value.Token, keyterms), cancellationToken).ConfigureAwait(false);
+        var session = new Session(socket, _log, () => NoteRefused(slot));
         session.StartReceiving();
         _ = PrefetchTokenAsync(CancellationToken.None); // keep one warm for the next press
         return session;
@@ -80,7 +131,7 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
 
     public void Dispose() => _http.Dispose();
 
-    private sealed class Session(ClientWebSocket socket, IThambiLog log) : ITranscriptionSession
+    private sealed class Session(ClientWebSocket socket, IThambiLog log, Action onRefused) : ITranscriptionSession
     {
         /// <summary>AssemblyAI wants 50-1000 ms per message; 100 ms of 16 kHz s16le is 3,200 bytes.</summary>
         private const int SendChunkBytes = 3_200;
@@ -136,7 +187,12 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
                 while (socket.State == WebSocketState.Open && !_lifetime.IsCancellationRequested)
                 {
                     var result = await socket.ReceiveAsync(buffer, _lifetime.Token).ConfigureAwait(false);
-                    if (result.MessageType == WebSocketMessageType.Close) break;
+                    if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        // 1008 is how AssemblyAI closes a stream it won't serve (no credit, account off, or a rate limit).
+                        if (socket.CloseStatus == WebSocketCloseStatus.PolicyViolation && IsRefusedAccount(socket.CloseStatusDescription)) onRefused();
+                        break;
+                    }
                     message.Write(buffer, 0, result.Count);
                     if (!result.EndOfMessage) continue;
                     var json = Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
@@ -189,4 +245,18 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
             _lifetime.Dispose();
         }
     }
+
+    /// <summary>Words AssemblyAI uses when the account itself is the problem, not a passing limit.</summary>
+    internal static bool IsRefusedAccount(string? reason)
+    {
+        var text = (reason ?? "").ToLowerInvariant();
+        if (text.Contains("rate") || text.Contains("concurren") || text.Contains("too many")) return false;
+        return new[] { "balance", "funds", "credit", "disabled", "unauthori", "invalid api key" }.Any(text.Contains);
+    }
+}
+
+/// <summary>Thambi Cloud said no to a spoken question (allowance used up, paused); the message is for the student.</summary>
+public sealed class SpeechUnavailableException(string message) : Exception(message), IUserFacingError
+{
+    public string UserMessage => Message;
 }

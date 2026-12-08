@@ -141,14 +141,8 @@ final class CompanionManager: ObservableObject {
     // Response text is now displayed inline on the cursor overlay via
     // streamingResponseText, so no separate response overlay manager is needed.
 
-    /// Base URL for the Cloudflare Worker proxy. All API requests route
-    /// through this so keys never ship in the app binary.
-    // LOCAL SETUP: points at `wrangler dev` running on this Mac (keys live in worker/.dev.vars).
-    // LOCAL: no local proxy any more — Claude is called directly over HTTPS (key in the Keychain).
-    static let openRouterMessagesURL = "https://openrouter.ai/api/v1/messages"
-
     lazy var claudeAPI: ClaudeAPI = {
-        return ClaudeAPI(proxyURL: Self.openRouterMessagesURL, model: ThambiModelRouter.haikuModelID)
+        return ClaudeAPI(model: ThambiModelRouter.haikuModelID)
     }()
 
     lazy var systemSpeechTTSClient: SystemSpeechTTSClient = {
@@ -797,7 +791,7 @@ final class CompanionManager: ObservableObject {
 
     // MARK: - Shut down completely (LOCAL ADDITION)
 
-    /// The "Shut down & remove access" button: stops Thambi's voice server,
+    /// The "Shut down & remove access" button: stops any old Thambi voice server,
     /// removes Thambi's Screen Recording, Accessibility, Microphone and Input Monitoring permissions,
     /// and quits. Afterwards nothing of Thambi is running or allowed to see or hear anything; the next
     /// launch asks for the permissions again.
