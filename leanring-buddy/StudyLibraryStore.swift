@@ -322,17 +322,19 @@ final class StudyLibraryStore: ObservableObject {
         isLoaded = true
         Task {
             let loaded = await Task.detached(priority: .userInitiated) { () -> ([StudyMaterial], [UUID: [StudyPassage]]) in
-                guard let data = try? Data(contentsOf: Self.materialsFile),
-                      let materials = try? JSONDecoder().decode([StudyMaterial].self, from: data) else { return ([], [:]) }
+                // An unreadable list is moved aside rather than overwritten by the next import.
+                guard let materials = ThambiFiles.load([StudyMaterial].self, from: Self.materialsFile) else { return ([], [:]) }
                 var passages: [UUID: [StudyPassage]] = [:]
-                var kept: [StudyMaterial] = []
                 for material in materials {
-                    guard let passageData = try? Data(contentsOf: Self.passagesFile(for: material.id)),
-                          let decoded = try? JSONDecoder().decode([StudyPassage].self, from: passageData) else { continue }
-                    passages[material.id] = decoded
-                    kept.append(material)
+                    // A material whose passages can't be read stays listed (dropping it here would
+                    // make the loss permanent at the next save); it just isn't searched until re-added.
+                    if let decoded = ThambiFiles.load([StudyPassage].self, from: Self.passagesFile(for: material.id)) {
+                        passages[material.id] = decoded
+                    } else {
+                        print("⚠️ Library: passages missing for one material; it stays listed")
+                    }
                 }
-                return (kept, passages)
+                return (materials, passages)
             }.value
             materials = loaded.0
             passagesByMaterial = loaded.1
@@ -359,12 +361,9 @@ final class StudyLibraryStore: ObservableObject {
         searchIndex = await Task.detached(priority: .userInitiated) { StudyLibrary.SearchIndex(passages: allPassages) }.value
     }
 
+    /// In order on ThambiFiles' queue: two imports finishing together can't leave the older list on disk.
     private func saveMaterialsList() {
-        let snapshot = materials
-        Task.detached(priority: .utility) {
-            try? FileManager.default.createDirectory(at: Self.libraryDirectory, withIntermediateDirectories: true)
-            if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: Self.materialsFile, options: .atomic) }
-        }
+        ThambiFiles.write(materials, to: Self.materialsFile)
     }
 
     // MARK: Adding

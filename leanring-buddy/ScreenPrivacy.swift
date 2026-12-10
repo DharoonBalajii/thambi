@@ -125,6 +125,8 @@ enum ThambiErase {
             _ = ThambiShutdown.stopHelperProcesses(matching: ThambiShutdown.defaultHelperProcessPatterns())
             folders.append(PocketVoiceModel.voiceFolder)
         }
+        // A save still queued would recreate the folder after it is deleted and bring data back.
+        ThambiFiles.waitForWrites()
         for folder in folders { try? fileManager.removeItem(at: folder) }
 
         if let bundleID = Bundle.main.bundleIdentifier {

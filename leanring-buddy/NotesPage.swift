@@ -22,6 +22,10 @@ struct NotesPage: View {
     @State private var draftTitle = ""
     @State private var draftText = ""
     @State private var isDirty = false
+    /// The file this draft was last saved to, until the library lists it. A second save before then
+    /// (autosave, or a rename) must overwrite that file, not make "Untitled note 2".
+    @State private var savedPathAwaitingEntry: String?
+    @State private var autosaveTask: Task<Void, Never>?
     @State private var notePendingRemoval: StudyMaterial?
     @State private var shareStatus: String?
 
@@ -58,6 +62,10 @@ struct NotesPage: View {
             if selectedNoteID == nil, !isDirty, let newest = library.notes.first { select(newest) }
         }
         .onChange(of: library.noteToOpen) { _ in openRequestedNote() }
+        // The page is destroyed when another page is picked, and @State goes with it.
+        .onDisappear { saveIfDirty() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in saveIfDirty() }
+        .onChange(of: library.notes.map(\.id)) { _ in pickSavedNoteOnceListed() }
         .onChange(of: library.notes.first?.id) { _ in
             if selectedNoteID == nil, !isDirty, let newest = library.notes.first { select(newest) }
         }
@@ -69,7 +77,7 @@ struct NotesPage: View {
             Button("Delete note", role: .destructive) {
                 if let note = notePendingRemoval {
                     library.remove(note)
-                    if selectedNoteID == note.id { selectedNoteID = nil; draftText = ""; draftTitle = ""; isDirty = false }
+                    if selectedNoteID == note.id { selectedNoteID = nil; savedPathAwaitingEntry = nil; draftText = ""; draftTitle = ""; isDirty = false }
                 }
                 notePendingRemoval = nil
             }
@@ -143,7 +151,7 @@ struct NotesPage: View {
                     .textFieldStyle(.plain)
                     .font(DS.font(16, .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
-                    .onChange(of: draftTitle) { _ in isDirty = true }
+                    .onChange(of: draftTitle) { _ in isDirty = true; scheduleAutosave() }
                 Spacer()
                 if selectedNoteID != nil { shareMenu }
                 if let selected = library.notes.first(where: { $0.id == selectedNoteID }) {
@@ -160,7 +168,7 @@ struct NotesPage: View {
                 .foregroundColor(DS.Colors.textPrimary)
                 .scrollContentBackground(.hidden)
                 .padding(12)
-                .onChange(of: draftText) { _ in isDirty = true }
+                .onChange(of: draftText) { _ in isDirty = true; scheduleAutosave() }
                 .accessibilityLabel("Note text")
         }
         .background(DS.Colors.background)
@@ -220,7 +228,8 @@ struct NotesPage: View {
     }
 
     private func select(_ note: StudyMaterial) {
-        if isDirty { save() }
+        saveIfDirty()
+        savedPathAwaitingEntry = nil
         selectedNoteID = note.id
         draftTitle = note.title
         let fullText = library.noteText(for: note)
@@ -234,7 +243,8 @@ struct NotesPage: View {
     }
 
     private func newNote() {
-        if isDirty { save() }
+        saveIfDirty()
+        savedPathAwaitingEntry = nil
         selectedNoteID = nil
         draftTitle = "Untitled note"
         draftText = ""
@@ -243,15 +253,39 @@ struct NotesPage: View {
 
     /// The student's own writing is always theirs to save, whatever the study mode.
     private func save() {
+        autosaveTask?.cancel()
         let title = draftTitle.trimmingCharacters(in: .whitespaces).isEmpty ? "Untitled note" : draftTitle
-        let existingPath = library.notes.first(where: { $0.id == selectedNoteID })?.sourcePath
-        _ = library.saveNote(title: title, markdown: "# \(title)\n\n\(draftText)", replacing: existingPath)
+        let existingPath = library.notes.first(where: { $0.id == selectedNoteID })?.sourcePath ?? savedPathAwaitingEntry
+        let savedURL = library.saveNote(title: title, markdown: "# \(title)\n\n\(draftText)", replacing: existingPath)
         isDirty = false
-        // A new or renamed note gets a new entry once it has been read; pick it then.
-        let previousID = selectedNoteID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            guard selectedNoteID == previousID, previousID == nil || !library.notes.contains(where: { $0.id == previousID }) else { return }
-            selectedNoteID = library.notes.first(where: { $0.title == StudyLibrary.displayTitle(forFileName: title + ".md") })?.id ?? library.notes.first?.id
+        // A new or renamed note gets its library entry once the file has been read; it is picked
+        // by its file then (pickSavedNoteOnceListed), never guessed by title after a fixed delay.
+        if let savedURL, library.notes.first(where: { $0.id == selectedNoteID })?.sourcePath != savedURL.path {
+            savedPathAwaitingEntry = savedURL.path
+            pickSavedNoteOnceListed()
         }
+    }
+
+    private func saveIfDirty() {
+        guard isDirty else { return }
+        // An untouched new note is not worth a file.
+        if selectedNoteID == nil, savedPathAwaitingEntry == nil, draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
+        save()
+    }
+
+    /// Saves about 2 seconds after the last key press.
+    private func scheduleAutosave() {
+        autosaveTask?.cancel()
+        autosaveTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            guard !Task.isCancelled else { return }
+            saveIfDirty()
+        }
+    }
+
+    private func pickSavedNoteOnceListed() {
+        guard let path = savedPathAwaitingEntry, let note = library.notes.first(where: { $0.sourcePath == path }) else { return }
+        selectedNoteID = note.id
+        savedPathAwaitingEntry = nil
     }
 }

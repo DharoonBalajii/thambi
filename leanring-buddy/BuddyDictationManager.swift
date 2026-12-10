@@ -444,12 +444,20 @@ final class BuddyDictationManager: NSObject, ObservableObject {
 
     private var transcriptionProvider: any BuddyTranscriptionProvider
 
-    /// Picks the recogniser again after the "speech for questions" setting changed.
+    /// Picks the recogniser again after the "speech for questions" setting changed, or after
+    /// signing in or out (AssemblyAI needs a Thambi Cloud token; without one it is Apple Speech).
+    /// During a recording the change waits until that recording ends.
     func reloadTranscriptionProvider() {
-        guard !isDictationInProgress else { return }
+        guard !isDictationInProgress else {
+            needsTranscriptionProviderReload = true
+            return
+        }
+        needsTranscriptionProviderReload = false
         transcriptionProvider = BuddyTranscriptionProviderFactory.makeDefaultProvider()
         transcriptionProviderDisplayName = transcriptionProvider.displayName
     }
+    private var needsTranscriptionProviderReload = false
+    private var accountObservers: [NSObjectProtocol] = []
     /// Set for one recording when it must use a different recogniser (typing by voice is always on-device).
     private var transcriptionProviderForCurrentSession: (any BuddyTranscriptionProvider)?
     private var activeTranscriptionProvider: any BuddyTranscriptionProvider {
@@ -495,12 +503,20 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in self?.handleAudioDeviceChange() }
         }
+        // The recogniser was picked at launch; a student who signs in during onboarding (or signs
+        // out) would otherwise keep the wrong one until Thambi is relaunched.
+        for name in [ThambiCloud.changedNotification, ThambiAccount.changedNotification] {
+            accountObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.reloadTranscriptionProvider() }
+            })
+        }
     }
 
     deinit {
         if let audioEngineConfigurationObserver {
             NotificationCenter.default.removeObserver(audioEngineConfigurationObserver)
         }
+        for observer in accountObservers { NotificationCenter.default.removeObserver(observer) }
     }
 
     func updateContextualKeyterms(_ contextualKeyterms: [String]) {
@@ -983,6 +999,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         activeTranscriptionSession = nil
         draftCallbacks = nil
         activeStartSource = nil
+        if needsTranscriptionProviderReload {
+            // isDictationInProgress may still be true for a moment; reload once this turn ends.
+            Task { @MainActor [weak self] in self?.reloadTranscriptionProvider() }
+        }
         draftTextBeforeCurrentDictation = ""
         latestRecognizedText = ""
         shouldAutomaticallySubmitFinalDraft = false

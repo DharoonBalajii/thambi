@@ -82,7 +82,13 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
             {
                 return await CaptureWithGraphicsCaptureAsync(monitor, width, height, hidden, cancellationToken).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException)
+            {
+                // Our own 2-second frame wait ran out (sleeping monitor, remote session, protected
+                // content): BitBlt this time, and try Graphics.Capture again next question.
+                _log.Warn("Graphics.Capture gave no frame in time, using BitBlt");
+            }
             catch (Exception error)
             {
                 _graphicsCaptureFailed = true; // don't retry a failing path on every question

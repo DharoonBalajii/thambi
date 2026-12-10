@@ -143,7 +143,8 @@ not only on a Windows machine.
 | `CompanionManager.resolvePointTarget` / `resolveScreenMark` | `Core/Pointing/ScreenMapping` |
 | `TargetArrowLayout`, `ScreenBusynessMap` | `Core/Pointing/TargetArrowLayout`, `ScreenBusynessMap` |
 | `ClaudeAPI.makeRequestBody` + SSE loop | `Core/Ai/AnthropicRequest`, `Core/Ai/SseReader`, `Services/Ai/CloudAnswerModel` (through Thambi Cloud) |
-| `ThambiCloud` (address rules, sign-up, server errors) | `Core/Cloud/ThambiCloud`, `Services/Cloud/CloudSignup` |
+| `ThambiCloud` (address rules, account replies, daily limits, server errors) | `Core/Cloud/ThambiCloud`, `Services/Cloud/CloudSignup` |
+| `ThambiAccount` (Clerk sign-in, token trade, limits, sign out) | `Services/Cloud/CloudAccount` + `LoopbackSignin` (sign-in in the browser on the server's `/account/windows` page, handed back to 127.0.0.1; no Clerk SDK for Windows) |
 | `OnlineChat` (sealing, codes, events) | `Core/Chat/OnlineChat`, `Core/Chat/X25519`, `Core/Chat/ChaChaPoly` |
 | `OnlineChatStore` | `Services/Social/OnlineFriendsStore` + `App/Pages/OnlineFriendsPanel` |
 | `ScreenPrivacy` (left-out windows, erase) | `Core/Privacy/ScreenPrivacy` + `Platform/Capture/PrivateWindows`, `ThambiHost.EraseEverythingAsync` |
@@ -238,9 +239,13 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 
 ## 6. Security and privacy (unchanged from the Mac)
 
-- Only three hosts: the Thambi server (its Tailscale Funnel address is built in; https only, plain
-  http only to this PC), `streaming.assemblyai.com`, and `github.com` once per model download. No
-  analytics, no updater. Funnel's relays pass the TLS connection on unopened.
+- Only four hosts: the Thambi server (`https://api.dhelix.site` is built in, reached through
+  Cloudflare), `streaming.assemblyai.com`, Sentry for crash reports (`Services/Diagnostics/CrashReports`,
+  only while "Send crash reports" is on; type and stack only, scrubbed by `Core/Privacy/CrashReportRules`),
+  and `github.com` once per model download. No
+  analytics, no updater. Account sign-in happens in the student's browser (the server's page and
+  Clerk); the app only listens on 127.0.0.1 for the page to hand the sign-in back, checks a
+  random state, and sends that short-lived pass to the server once.
 - The Thambi Cloud token and the chat key live only in Credential Manager, are
   never logged or written to disk; the `.env` they came from is deleted after import. The token is
   stripped from any error text. HTTP clients carry no cookie store and no cache. A new chat key is
@@ -292,7 +297,7 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 | Flashcards (FSRS) and quizzes | Ported (`PracticeStore`, Practice page), cards in the Mac's `Practice\cards.json` format |
 | Exam planner from past papers | Ported (`PlanStore`, Exam plan page), plans in the Mac's `Practice\plans.json` format; ticks made on the Mac match |
 | Study streak and focus timer | Ported (`StudyProgressStore`, `FocusTimer`) |
-| Thambi Cloud answers and invite sign-up | Ported (`CloudAnswerModel`, `CloudSignup`, Settings) |
+| Thambi Cloud answers and account sign-in (server chooses the model) | Ported (`CloudAnswerModel`, `CloudAccount`, `LoopbackSignin`, Settings) |
 | Online friends (codes, requests, presence, end-to-end encrypted text, safety codes) | Ported (`OnlineFriendsStore`, Friends page, Online); works with the Mac |
 | Same-Wi-Fi friends | Ported for Windows to Windows (`LanTransport`, `FriendsStore`, Friends page, Same Wi-Fi). The Mac uses Apple's MultipeerConnectivity, so a Mac and a PC do not see each other on the same Wi-Fi |
 | Screenshot privacy and Erase everything | Ported (painted over, see §5) |

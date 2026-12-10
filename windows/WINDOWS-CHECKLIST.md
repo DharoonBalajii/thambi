@@ -19,14 +19,21 @@ Use a test Thambi Cloud token with a small daily allowance while doing it.
 
 ## 2. Thambi Cloud and keys
 
-- [ ] Saving the server address and token in Settings shows "saved" and creates
-      `Thambi/ThambiCloud` under Windows Credential Manager → Generic credentials. Forget deletes it.
+- [ ] Settings has no server address field and no model list.
+- [ ] Sign in opens the browser at the Thambi server's sign-in page; after Continue the tab says
+      to go back to Thambi, Settings says "Signed in as <username>." with today's limits, and
+      `Thambi/ThambiCloud` appears under Windows Credential Manager → Generic credentials. Sign out
+      deletes it. Windows Firewall asks nothing.
+- [ ] Pasting a token under "I have an access token" shows "saved"; Forget deletes it.
 - [ ] A question is answered through the server; a wrong token says so in plain words and the
       token never appears in the log.
-- [ ] "I have an invite code": a test invite and a new username make a token and save it; a used
-      invite or a taken name shows the server's sentence.
+- [ ] If the server asks for an invite (only with `ACCOUNTS_NEED_INVITE=1` on the server), the
+      invite and username fields appear; a used invite or a taken name shows the server's sentence.
 - [ ] A `.env` with `THAMBI_CLOUD_TOKEN=` in the run folder is imported on launch and then deleted.
 - [ ] `%LOCALAPPDATA%\Thambi\thambi.log` contains no key, transcript or answer text.
+- [ ] Settings, Privacy has "Send crash reports", on. With `sentry.env` filled in by the owner, a
+      test crash shows in Sentry with type and stack only (no message, user, PC name, breadcrumbs);
+      with the switch off nothing arrives.
 
 ## 3. Push-to-talk (priority 1)
 
@@ -177,8 +184,8 @@ Use a test Thambi Cloud token with a small daily allowance while doing it.
 - [ ] Adding a Mac friend's code, accepting on the Mac, and messages both ways work; the safety
       codes match on both screens; "They match" is remembered.
 - [ ] Reinstalling on one side shows "safety code changed" on the other.
-- [ ] Through the built-in server address (Tailscale Funnel), online status and messages arrive
-      over the live stream within a second or two.
+- [ ] Through the built-in server address (`api.dhelix.site`, through Cloudflare), online status
+      and messages arrive over the live stream within a second or two.
 - [ ] A message sent offline shows "not sent" with Try again; a 2,000-character limit is shown
       as you near it.
 - [ ] Typing in the message box is not interrupted when a friend comes online or a message arrives.

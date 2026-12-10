@@ -22,7 +22,11 @@ public sealed class PushToTalkSession
     private readonly IOverlayPresenter _overlay;
     private readonly ITextFileStore _dictionary;
     private readonly IThambiLog _log;
-    private readonly AudioHandoffBuffer _audio = new();
+    /// <summary>
+    /// A fresh buffer per question. With one shared buffer, a quick second press was spoiled by the
+    /// first question's finish resetting it (and by the first socket still attached to it).
+    /// </summary>
+    private volatile AudioHandoffBuffer _audio = new();
     private readonly object _gate = new();
 
     private CancellationTokenSource? _utterance;
@@ -38,7 +42,7 @@ public sealed class PushToTalkSession
         _overlay = overlay;
         _dictionary = dictionary;
         _log = log ?? NullLog.Instance;
-        _microphone.AudioAvailable += _audio.Write;
+        _microphone.AudioAvailable += pcm => _audio.Write(pcm);
         _microphone.LevelChanged += level => _overlay.SetListeningLevel(level);
     }
 
@@ -84,7 +88,8 @@ public sealed class PushToTalkSession
         }
         // Talking to Thambi again always stops whatever it was saying.
         _pipeline.Stop();
-        _audio.Reset();
+        var audio = new AudioHandoffBuffer();
+        _audio = audio;
         _overlay.SetStatus(BuddyStatus.Listening);
         _speech.WarmUp();
         try { _microphone.Start(); }
@@ -94,17 +99,17 @@ public sealed class PushToTalkSession
         }
 
         var keyterms = DictionaryRules.Keyterms(_dictionary.Load());
-        var opening = OpenTranscriptionAsync(keyterms, utterance.Token);
+        var opening = OpenTranscriptionAsync(keyterms, audio, utterance.Token);
         lock (_gate) _opening = opening;
         return opening;
     }
 
-    private async Task<ITranscriptionSession?> OpenTranscriptionAsync(IReadOnlyList<string> keyterms, CancellationToken token)
+    private async Task<ITranscriptionSession?> OpenTranscriptionAsync(IReadOnlyList<string> keyterms, AudioHandoffBuffer audio, CancellationToken token)
     {
         try
         {
             var session = await _transcriber.OpenAsync(keyterms, token).ConfigureAwait(false);
-            _audio.Attach(session.SendAudio);
+            audio.Attach(session.SendAudio);
             return session;
         }
         catch (OperationCanceledException) { return null; }
@@ -144,11 +149,19 @@ public sealed class PushToTalkSession
             catch (Exception error) { _log.Warn($"Speech-to-text failed: {error.GetType().Name}"); }
             finally { await session.DisposeAsync().ConfigureAwait(false); }
         }
-        _audio.Reset();
         utterance.Dispose();
 
         // The learned dictionary fixes names and course terms the recogniser got wrong.
         var fixedTranscript = DictionaryRules.Applying(_dictionary.Load(), transcript).Trim();
+        // Pressed again while this one was still being heard: the newer question wins: this one
+        // must not speak over it, nor set the buddy back to idle while the new one listens.
+        bool superseded;
+        lock (_gate) superseded = _utterance is not null;
+        if (superseded)
+        {
+            _log.Info("Transcript dropped: a newer question started");
+            return;
+        }
         if (fixedTranscript.Length == 0)
         {
             _overlay.SetStatus(BuddyStatus.Idle);
@@ -174,7 +187,6 @@ public sealed class PushToTalkSession
         if (utterance is null) return;
         _microphone.Stop();
         utterance.Cancel();
-        _audio.Reset();
         if (opening is not null && await opening.ConfigureAwait(false) is { } session) await session.DisposeAsync().ConfigureAwait(false);
         utterance.Dispose();
         _overlay.SetStatus(BuddyStatus.Idle);

@@ -27,6 +27,18 @@
     <DefineConstants>$(DefineConstants);THAMBI_UNPACKAGED</DefineConstants>
   </PropertyGroup>
 
+  <!-- Crash reports: the Sentry address comes from the git-ignored sentry.env at the repository root
+       (SENTRY_DSN_WINDOWS=...). Without it the build sends no reports. Never commit the address. -->
+  <PropertyGroup>
+    <ThambiSentryEnvFile>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../sentry.env'))</ThambiSentryEnvFile>
+    <ThambiSentryEnvText Condition="Exists('$(ThambiSentryEnvFile)')">$([System.IO.File]::ReadAllText('$(ThambiSentryEnvFile)'))</ThambiSentryEnvText>
+    <ThambiSentryDsn Condition="'$(ThambiSentryEnvText)' != '' and $([System.Text.RegularExpressions.Regex]::IsMatch('$(ThambiSentryEnvText)', '(?m)^SENTRY_DSN_WINDOWS=[ \t]*https://'))">$([System.Text.RegularExpressions.Regex]::Replace('$(ThambiSentryEnvText)', '(?sm)\A.*?^SENTRY_DSN_WINDOWS=[ \t]*(https://[^\s"]+).*\z', '$1'))</ThambiSentryDsn>
+    <ThambiSentryEnvText />
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ThambiSentryDsn)' != ''">
+    <AssemblyMetadata Include="ThambiSentryDsn" Value="$(ThambiSentryDsn)" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="Assets\*.png;Assets\Thambi.ico" CopyToOutputDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />

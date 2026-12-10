@@ -52,6 +52,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if ThambiTestRun.isActive { return }
         #endif
+        ThambiCrashReports.start()
         print("🎯 Thambi: Starting...")
         // "Sign in" in the menu bar panel opens setup at the account step.
         NotificationCenter.default.addObserver(forName: ThambiAccount.openSignInNotification, object: nil, queue: .main) { [weak self] _ in
@@ -161,6 +162,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         companionManager.stop()
+        // Saves are queued off the main thread; without this, a change made just before
+        // Command + Q never reaches the disk.
+        ThambiFiles.waitForWrites()
     }
 }
 

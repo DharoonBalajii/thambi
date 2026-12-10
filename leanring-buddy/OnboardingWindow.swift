@@ -729,6 +729,7 @@ struct OnboardingView: View {
         case .privacy:
             primary("Agree and continue", isDefault: false) {
                 ThambiPrivacy.acceptCurrentVersion()
+                ThambiCrashReports.start()   // only now: the policy that describes them was agreed to
                 goForward()
             }
         case .permissions:

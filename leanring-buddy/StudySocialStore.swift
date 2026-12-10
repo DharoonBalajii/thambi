@@ -60,13 +60,13 @@ final class StudySocialStore: ObservableObject {
     init(transport: StudySocialTransport? = nil) {
         self.transport = transport ?? NearbyTransport()
         isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
-        if let data = try? Data(contentsOf: Self.file("profile.json")), let saved = try? JSONDecoder().decode(StudyProfile.self, from: data) {
+        if let saved = ThambiFiles.load(StudyProfile.self, from: Self.file("profile.json")) {
             profile = saved
         } else {
             profile = StudyProfile(name: StudySocial.cleanedName(NSFullUserName().components(separatedBy: " ").first ?? ""))
         }
-        if let data = try? Data(contentsOf: Self.file("friends.json")), let saved = try? JSONDecoder().decode([StudyFriend].self, from: data) { friends = saved }
-        if let data = try? Data(contentsOf: Self.file("messages.json")), let saved = try? JSONDecoder().decode([StudyMessage].self, from: data) { messages = saved }
+        if let saved = ThambiFiles.load([StudyFriend].self, from: Self.file("friends.json")) { friends = saved }
+        if let saved = ThambiFiles.load([StudyMessage].self, from: Self.file("messages.json")) { messages = saved }
         self.transport.onEvent = { [weak self] event in self?.handle(event) }
         observers.append(NotificationCenter.default.addObserver(forName: StudyFocusTimer.changedNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.broadcastStatus() }
@@ -80,11 +80,9 @@ final class StudySocialStore: ObservableObject {
         StudyLibraryStore.baseDirectory.appendingPathComponent("Friends", isDirectory: true).appendingPathComponent(name)
     }
 
+    /// In order on ThambiFiles' queue, so an older snapshot can never land after a newer one.
     private func save<T: Encodable & Sendable>(_ value: T, to name: String) {
-        Task.detached(priority: .utility) {
-            try? FileManager.default.createDirectory(at: Self.file(name).deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let data = try? JSONEncoder().encode(value) { try? data.write(to: Self.file(name), options: .atomic) }
-        }
+        ThambiFiles.write(value, to: Self.file(name))
     }
 
     private func saveFriends() { save(friends, to: "friends.json") }

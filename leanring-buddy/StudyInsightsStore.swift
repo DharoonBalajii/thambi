@@ -41,7 +41,7 @@ final class StudyInsightsStore: ObservableObject {
     func loadIfNeeded() {
         guard !isLoaded else { return }
         isLoaded = true
-        attempts = ThambiFiles.read([StudyAttempt].self, from: Self.file) ?? []
+        attempts = ThambiFiles.load([StudyAttempt].self, from: Self.file) ?? []
     }
 
     private func save() { ThambiFiles.write(attempts, to: Self.file) }

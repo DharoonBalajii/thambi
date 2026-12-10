@@ -41,11 +41,50 @@ public class CloudTests
     }
 
     [Fact]
-    public void Models_MapOntoWhatTheServerOffers()
+    public void TheServerChoosesTheModel()
     {
-        Assert.Equal(ThambiCloud.DeepSeekModelId, ThambiCloud.ServerModel("anthropic/claude-sonnet-5.5"));
-        Assert.Equal(ThambiCloud.HaikuModelId, ThambiCloud.ServerModel("anthropic/claude-haiku-5.5"));
+        Assert.Equal(ThambiCloud.HaikuModelId, ThambiCloud.ServerModel("anthropic/claude-sonnet-5.5"));
         Assert.Equal(ThambiCloud.HaikuModelId, ThambiCloud.ServerModel("evil/model"));
+    }
+
+    [Fact]
+    public void TheBuiltInServer_IsUsed_AndItsEndpoints()
+    {
+        Assert.Equal("https://api.dhelix.site", ThambiCloud.ServerInUse("https://other.example.com"));
+        Assert.Equal("https://api.dhelix.site/v1/account/token", ThambiCloud.AccountTokenUri(ThambiCloud.BuiltInServer)!.ToString());
+        Assert.Equal("https://api.dhelix.site/v1/me", ThambiCloud.MeUri(ThambiCloud.BuiltInServer)!.ToString());
+        var state = new string('a', 43);
+        Assert.Equal($"https://api.dhelix.site/account/windows?port=50123&state={state}", ThambiCloud.SigninPageUri(ThambiCloud.BuiltInServer, 50123, state)!.ToString());
+        Assert.Null(ThambiCloud.SigninPageUri(ThambiCloud.BuiltInServer, 80, state));
+        Assert.Null(ThambiCloud.SigninPageUri(ThambiCloud.BuiltInServer, 50123, "short"));
+        Assert.Null(ThambiCloud.SigninPageUri(ThambiCloud.BuiltInServer, 50123, new string('a', 40) + "&x=1"));
+    }
+
+    [Fact]
+    public void AccountReplies_AreRead()
+    {
+        var token = "thb_" + new string('a', 43);
+        Assert.Equal(new ThambiCloud.AccountReply.Connected("asha", token, true),
+            ThambiCloud.ParseAccountReply(200, $$"""{"name":"asha","token":"{{token}}","new_account":true}"""));
+        Assert.Equal(new ThambiCloud.AccountReply.Connected("asha", token, false),
+            ThambiCloud.ParseAccountReply(200, $$"""{"name":"asha","token":"{{token}}"}"""));
+        Assert.IsType<ThambiCloud.AccountReply.Problem>(ThambiCloud.ParseAccountReply(200, """{"name":"asha","token":"sk-nope"}"""));
+        Assert.IsType<ThambiCloud.AccountReply.NeedsInvite>(ThambiCloud.ParseAccountReply(403, """{"error":{"type":"invite_required","message":"x"}}"""));
+        Assert.IsType<ThambiCloud.AccountReply.SignInAgain>(ThambiCloud.ParseAccountReply(401, "not json"));
+        Assert.Equal(new ThambiCloud.AccountReply.Problem("That invite code was already used."),
+            ThambiCloud.ParseAccountReply(400, """{"error":{"type":"invalid_request_error","message":"That invite code was already used."}}"""));
+        Assert.Equal(new ThambiCloud.AccountReply.Problem("The server said no (500)."), ThambiCloud.ParseAccountReply(500, ""));
+    }
+
+    [Fact]
+    public void DailyLimits_AreReadAndSaid()
+    {
+        var limits = ThambiCloud.ParseDailyLimits("""{"name":"asha","limits":{"questions_per_day":50,"uploads_per_day":25},"left":{"questions":47,"uploads":1}}""");
+        Assert.Equal(new ThambiCloud.DailyLimits(50, 25, 47, 1), limits);
+        Assert.Equal("50 questions and 25 pictures a day. 47 questions and 1 picture left today.", ThambiCloud.DailyLimitsText(limits!));
+        Assert.Null(ThambiCloud.ParseDailyLimits("""{"limits":{"questions_per_day":-1,"uploads_per_day":25},"left":{"questions":0,"uploads":0}}"""));
+        Assert.Null(ThambiCloud.ParseDailyLimits("""{"limits":{"questions_per_day":"50"}}"""));
+        Assert.Null(ThambiCloud.ParseDailyLimits("nope"));
     }
 
     [Fact]

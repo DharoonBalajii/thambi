@@ -8,21 +8,12 @@ using Thambi.Core.ComputerControl;
 using Thambi.Core.Dictation;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
-using Thambi.Core.Routing;
 
 namespace Thambi.App.Pages;
 
-/// <summary>Thambi Cloud, keys, shortcut, study mode, model, voice speed, privacy, memory files. Every change is saved at once.</summary>
+/// <summary>Thambi account, keys, shortcut, study mode, voice speed, privacy, memory files. Every change is saved at once.</summary>
 public sealed partial class SettingsPage : Page
 {
-    private static readonly (string Id, string Title)[] Models =
-    [
-        (ModelRouter.AutoModeIdentifier, "Auto (Haiku, DeepSeek for hard questions)"),
-        (ModelRouter.HaikuModelId, "Haiku 5.5 (fast, sees pictures)"),
-        // Through Thambi Cloud the stronger model's place goes to DeepSeek, which reads text only;
-        // the server still answers anything with a screenshot with Haiku.
-        (ModelRouter.SonnetModelId, "DeepSeek V4 Flash (text only)"),
-    ];
     private static readonly StudyMode[] Modes = [StudyMode.Write, StudyMode.Read, StudyMode.Restricted];
 
     private static readonly (ControlApprovalMode Mode, string Title)[] Approvals =
@@ -49,9 +40,6 @@ public sealed partial class SettingsPage : Page
         ModeButtons.SelectedIndex = Array.IndexOf(Modes, settings.StudyMode);
         ModeExplanation.Text = settings.StudyMode.Explanation();
 
-        foreach (var model in Models) ModelBox.Items.Add(model.Title);
-        ModelBox.SelectedIndex = Math.Max(0, Array.FindIndex(Models, m => m.Id == settings.SelectedModel));
-
         SpeedSlider.Value = settings.VoiceSpeed;
         SpeedText.Text = settings.VoiceSpeed.ToString("0.00", CultureInfo.InvariantCulture) + "×";
         OnDeviceToggle.IsOn = settings.QuestionSpeechOnDevice;
@@ -69,11 +57,12 @@ public sealed partial class SettingsPage : Page
         ControlLongToggle.IsOn = settings.ControlLongTasks;
         ControlStepsToggle.IsOn = settings.ControlStepsVisible;
         FriendsToggle.IsOn = settings.FriendsEnabled;
-        ServerBox.Text = App.Host.CloudServer;
         PrivateWindowsToggle.IsOn = settings.LeaveOutPrivateWindows;
+        CrashReportsToggle.IsOn = settings.CrashReportsEnabled;
         _ = FillOpenAppsAsync();
         ShowNeverCapture();
         ShowKeyStates();
+        _ = ShowLimitsAsync();
         _loading = false;
     }
 
@@ -93,7 +82,11 @@ public sealed partial class SettingsPage : Page
         // Whether a key is saved, never the key itself.
         var hasToken = !string.IsNullOrWhiteSpace(App.Host.Secrets.Read(SecretKind.ThambiCloud));
         CloudTokenState.Text = hasToken ? (App.Host.IsCloudReady ? "saved: ready to answer" : "saved") : "not saved";
-        ServerState.Text = ThambiCloud.AddressProblem(App.Host.CloudServer) ?? "";
+        var name = App.Host.CloudAccountName;
+        if (!_signingIn) AccountState.Text = name is not null ? $"Signed in as {name}." : hasToken ? "Ready to ask with your access token." : "Not signed in.";
+        SignInButton.Visibility = name is null ? Visibility.Visible : Visibility.Collapsed;
+        SignOutButton.Visibility = hasToken ? Visibility.Visible : Visibility.Collapsed;
+        if (!hasToken) LimitsText.Visibility = Visibility.Collapsed;
 #if DEBUG
         OwnSpeechKeyRow.Visibility = AssemblyAIState.Visibility = Visibility.Visible;
 #endif
@@ -112,15 +105,6 @@ public sealed partial class SettingsPage : Page
 
     private void OnSaveAssemblyAI(object sender, RoutedEventArgs e) => SaveKey(SecretKind.AssemblyAI, AssemblyAIBox);
 
-    private void OnSaveServer(object sender, RoutedEventArgs e)
-    {
-        var address = ServerBox.Text.Trim();
-        if (ThambiCloud.AddressProblem(address) is { } problem) { ServerState.Text = problem; return; }
-        App.Host.Settings.Update(s => s with { CloudServer = address });
-        ShowKeyStates();
-        ServerState.Text = "saved";
-    }
-
     private void OnSaveCloudToken(object sender, RoutedEventArgs e)
     {
         var token = CloudTokenBox.Password.Trim();
@@ -130,27 +114,95 @@ public sealed partial class SettingsPage : Page
             CloudTokenState.Text = "that doesn't look like an access token (it starts with thb_)";
             return;
         }
-        SaveKey(SecretKind.ThambiCloud, CloudTokenBox);
+        CloudTokenBox.Password = "";
+        if (token.Length == 0) return;
+        try { App.Host.SaveAccessToken(token); }
+        catch (InvalidOperationException) { CloudTokenState.Text = "could not be saved"; return; }
+        ShowKeyStates();
+        _ = ShowLimitsAsync();
     }
 
     private void OnForgetCloudToken(object sender, RoutedEventArgs e)
     {
-        App.Host.Secrets.Delete(SecretKind.ThambiCloud);
+        App.Host.SignOut();
         ShowKeyStates();
     }
 
-    private async void OnSignUp(object sender, RoutedEventArgs e)
+    private bool _signingIn;
+
+    private void OnSignIn(object sender, RoutedEventArgs e) => _ = SignInAsync(null, null);
+
+    private void OnSignInWithInvite(object sender, RoutedEventArgs e) => _ = SignInAsync(InviteBox.Text, UsernameBox.Text);
+
+    /// <summary>Opens the sign-in page in the browser and waits for it to hand the sign-in back.</summary>
+    private async Task SignInAsync(string? invite, string? username)
     {
-        var address = ServerBox.Text.Trim();
-        SignUpButton.IsEnabled = false;
-        SignUpState.Text = "signing up…";
+        if (_signingIn) return;
+        _signingIn = true;
+        SignInButton.IsEnabled = InviteButton.IsEnabled = false;
+        CancelSignInButton.Visibility = Visibility.Visible;
+        AccountState.Text = "Finish in your browser, then come back here.";
         try
         {
-            var problem = await App.Host.SignUpAsync(address, InviteBox.Text, UsernameBox.Text);
-            SignUpState.Text = problem ?? "Signed up. Your access token is saved; you can ask now.";
-            if (problem is null) InviteBox.Text = "";
+            var reply = await App.Host.SignInAsync(invite, username);
+            switch (reply)
+            {
+                case ThambiCloud.AccountReply.Connected connected:
+                    InvitePanel.Visibility = Visibility.Collapsed;
+                    InviteBox.Text = "";
+                    AccountState.Text = connected.IsNewAccount ? $"Welcome, {connected.Name}. You can ask now." : $"Signed in as {connected.Name}.";
+                    break;
+                case ThambiCloud.AccountReply.NeedsInvite:
+                    InvitePanel.Visibility = Visibility.Visible;
+                    AccountState.Text = "This account is new to Thambi.";
+                    break;
+                case ThambiCloud.AccountReply.SignInAgain:
+                    AccountState.Text = "That sign-in ended. Sign in again.";
+                    break;
+                case ThambiCloud.AccountReply.Problem problem:
+                    AccountState.Text = problem.Message;
+                    break;
+            }
         }
-        finally { SignUpButton.IsEnabled = true; ShowKeyStates(); }
+        catch (OperationCanceledException)
+        {
+            AccountState.Text = "Sign-in stopped.";
+        }
+        catch (Exception)
+        {
+            AccountState.Text = "Something went wrong signing in. Try again.";
+        }
+        finally
+        {
+            _signingIn = false;
+            CancelSignInButton.Visibility = Visibility.Collapsed;
+            SignInButton.IsEnabled = InviteButton.IsEnabled = true;
+            var said = AccountState.Text;
+            ShowKeyStates();
+            AccountState.Text = said;
+            _ = ShowLimitsAsync();
+        }
+    }
+
+    private void OnCancelSignIn(object sender, RoutedEventArgs e) => App.Host.CancelSignIn();
+
+    private void OnSignOut(object sender, RoutedEventArgs e)
+    {
+        App.Host.SignOut();
+        InvitePanel.Visibility = Visibility.Collapsed;
+        ShowKeyStates();
+    }
+
+    /// <summary>Today's limits under the account row, once the server says them.</summary>
+    private async Task ShowLimitsAsync()
+    {
+        try
+        {
+            var limits = App.Host.IsCloudReady ? await App.Host.DailyLimitsAsync() : null;
+            LimitsText.Text = limits is null ? "" : ThambiCloud.DailyLimitsText(limits);
+            LimitsText.Visibility = limits is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        catch (Exception) { LimitsText.Visibility = Visibility.Collapsed; }
     }
 
     private void ShowNeverCapture()
@@ -161,6 +213,14 @@ public sealed partial class SettingsPage : Page
     private void OnPrivateWindowsToggled(object sender, RoutedEventArgs e)
     {
         if (!_loading) App.Host.Settings.Update(s => s with { LeaveOutPrivateWindows = PrivateWindowsToggle.IsOn });
+    }
+
+    private void OnCrashReportsToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var on = CrashReportsToggle.IsOn;
+        App.Host.Settings.Update(s => s with { CrashReportsEnabled = on });
+        Thambi.Services.Diagnostics.CrashReports.SetEnabled(on);
     }
 
     private void OnAddNeverCapture(object sender, RoutedEventArgs e)
@@ -230,13 +290,6 @@ public sealed partial class SettingsPage : Page
         ModeExplanation.Text = mode.Explanation();
         if (_loading) return;
         App.Host.Settings.Update(s => s with { StudyMode = mode });
-    }
-
-    private void OnModelChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading || ModelBox.SelectedIndex < 0) return;
-        var id = Models[ModelBox.SelectedIndex].Id;
-        App.Host.Settings.Update(s => s with { SelectedModel = id });
     }
 
     private void OnSpeedChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)

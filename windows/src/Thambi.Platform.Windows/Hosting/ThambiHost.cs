@@ -206,8 +206,10 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     /// <summary>Something the study window should say on opening (null when all is well).</summary>
     public string? StartupProblem { get; private set; }
 
-    /// <summary>The Thambi server address in use (the saved one, or the built-in one).</summary>
-    public string CloudServer => Settings.Current.CloudServer is { Length: > 0 } saved ? saved : ThambiCloud.BuiltInServer;
+    /// <summary>The Thambi server address in use (the built-in one; the saved one only in a build without it).</summary>
+    public string CloudServer => ThambiCloud.ServerInUse(Settings.Current.CloudServer);
+    /// <summary>The signed-in account's username, or null.</summary>
+    public string? CloudAccountName => Settings.Current.CloudAccountName is { Length: > 0 } name && IsCloudReady ? name : null;
     /// <summary>True when a server address and an access token are saved, so questions can be asked.</summary>
     public bool IsCloudReady => _model.IsReady;
     public bool HasAssemblyAIKey => _assemblyAI.HasKey;
@@ -218,7 +220,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         {
             if (signal == ShortcutSignal.Pressed && !IsCloudReady)
             {
-                Notice?.Invoke("Set up Thambi Cloud in Settings first.");
+                Notice?.Invoke("Sign in to Thambi in Settings first.");
                 return;
             }
             // Draw while talking: while the keys are held, a drag marks part of the screen.
@@ -273,17 +275,75 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         catch (Exception error) { Log.Warn($"Warm-up failed: {error.GetType().Name}"); }
     }
 
-    /// <summary>Signs up with an invite code and saves the access token. Returns a problem to show, or null.</summary>
-    public async Task<string?> SignUpAsync(string server, string invite, string username)
+    /// <summary>Signs in with a Thambi account in the browser and saves the access token.
+    /// <paramref name="invite"/> and <paramref name="username"/> only for a new account.
+    /// A second sign-in, or <see cref="CancelSignIn"/>, stops one that is still waiting (it then
+    /// throws <see cref="OperationCanceledException"/>).</summary>
+    public async Task<ThambiCloud.AccountReply> SignInAsync(string? invite, string? username)
     {
-        var problem = await CloudSignup.SignUpAsync(server, invite, username, Secrets).ConfigureAwait(false);
-        if (problem is null)
+        var cancel = new CancellationTokenSource();
+        Interlocked.Exchange(ref _signIn, cancel)?.Cancel();
+        try { return await SignInCoreAsync(invite, username, cancel.Token).ConfigureAwait(false); }
+        finally
         {
-            if (server != CloudServer) Settings.Update(s => s with { CloudServer = server });
+            Interlocked.CompareExchange(ref _signIn, null, cancel);
+            cancel.Dispose();
+        }
+    }
+
+    private CancellationTokenSource? _signIn;
+
+    /// <summary>Stops a sign-in that is waiting for the browser.</summary>
+    public void CancelSignIn()
+    {
+        try { Volatile.Read(ref _signIn)?.Cancel(); } catch (ObjectDisposedException) { /* it just finished */ }
+    }
+
+    private async Task<ThambiCloud.AccountReply> SignInCoreAsync(string? invite, string? username, CancellationToken cancellationToken)
+    {
+        var current = Settings.Current;
+        var oldToken = current.CloudAccountUsed ? null : Secrets.Read(SecretKind.ThambiCloud);
+        var reply = await CloudAccount.SignInAsync(CloudServer, invite, username, oldToken, Secrets,
+            page => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page.AbsoluteUri) { UseShellExecute = true })?.Dispose(),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        Log.Info(reply switch
+        {
+            ThambiCloud.AccountReply.Connected { IsNewAccount: true } => "Account sign-in: new account.",
+            ThambiCloud.AccountReply.Connected => "Account sign-in: connected.",
+            ThambiCloud.AccountReply.NeedsInvite => "Account sign-in: needs an invite.",
+            ThambiCloud.AccountReply.SignInAgain => "Account sign-in: the server asked to sign in again.",
+            _ => "Account sign-in: did not finish.",
+        });
+        if (reply is ThambiCloud.AccountReply.Connected connected)
+        {
+            Settings.Update(s => s with { CloudAccountName = connected.Name, CloudAccountUsed = true });
             _ = WarmUpAsync();
             if (OnlineFriends.IsEnabled) OnlineFriends.Start();
         }
-        return problem;
+        return reply;
+    }
+
+    /// <summary>Today's limits for this PC's access token, or null when unknown.</summary>
+    public Task<ThambiCloud.DailyLimits?> DailyLimitsAsync() => CloudAccount.DailyLimitsAsync(CloudServer, Secrets);
+
+    /// <summary>Signs out on this PC: forgets the access token and the username. The browser keeps
+    /// its own Clerk sign-in until "Use another account" there.</summary>
+    public void SignOut()
+    {
+        Secrets.Delete(SecretKind.ThambiCloud);
+        Settings.Update(s => s with { CloudAccountName = "", CloudAccountUsed = false });
+        if (OnlineFriends.IsEnabled) OnlineFriends.Start();   // with no token it stops and says so
+        Log.Info("Signed out of the Thambi account.");
+    }
+
+    /// <summary>Saves an access token pasted in Settings. It may be someone else's account, so the
+    /// signed-in username is forgotten.</summary>
+    public void SaveAccessToken(string token)
+    {
+        Secrets.Write(SecretKind.ThambiCloud, token);
+        Settings.Update(s => s with { CloudAccountName = "", CloudAccountUsed = false });
+        _ = WarmUpAsync();
+        if (OnlineFriends.IsEnabled) OnlineFriends.Start();
     }
 
     /// <summary>Programs with a window open now, by file name ("notion.exe"), for the "Never capture" list.</summary>

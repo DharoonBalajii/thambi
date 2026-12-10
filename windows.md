@@ -22,10 +22,10 @@ Each row is checked in the running Windows app.
 
 | # | Check | Where | Status | Last log entry |
 |---|-------|-------|--------|----------------|
-| T1 | Builds; all 466 unit tests pass (347 Core, 119 Services) | §2, §2b | todo | |
+| T1 | Builds; all 485 unit tests pass (355 Core, 130 Services) | §2, §2b | todo | |
 | T2 | First launch: window, tray mascot, single instance, log clean | §3 | todo | |
 | T3 | Every page looks right (light/dark, 100/150 %, contrast) | §4 | todo | |
-| T4 | Invite-code sign-up, key saved/removed, no secrets in log | §5 | todo | |
+| T4 | Account sign-in or pasted token, key saved/removed, no secrets in log | §5 | todo | |
 | T5 | Push-to-talk (Notepad/Explorer/browser menu-bar check) | §6, checklist §3 | todo | |
 | T6 | Screen reading never includes Thambi's own windows | checklist §4 | todo | |
 | T7 | Overlay pointing lands on target at 150 % | checklist §5 | todo | |
@@ -38,16 +38,17 @@ Each row is checked in the running Windows app.
 | T14 | Friends off by default, private networks only | checklist §13 | todo | |
 | T15 | Sleep/wake, monitors, no Wi-Fi, quitting, speed | §7 | todo | |
 | T16 | MSIX package (only with the owner's OK) | checklist §8 | todo | |
-| T17 | Sign in with a Thambi account (Clerk) in onboarding, daily limit shown | Mac first | n/a | not on Windows yet; the Mac will add a log entry when it is |
+| T17 | Sign in with a Thambi account in the browser from Settings, daily limit shown | §6b | todo | ported by the Mac on 2026-12-08, see the log |
 | T18 | Unit tests by area all pass, and each fix comes with a test | §2b | todo | |
-| T19 | Built-in server: no address to type, answers come from `https://api.dhelix.site` | §6b | todo | needs a small change in `windows/`, see the 2026-12-08 Mac log entry |
-| T20 | No model choice in Settings; the server's model answers | §6b | todo | needs a small change in `windows/`, see the 2026-12-08 Mac log entry |
+| T19 | Built-in server: no address to type, answers come from `https://api.dhelix.site` | §6b | todo | changed by the Mac on 2026-12-08, see the log |
+| T20 | No model choice in Settings; the server's model answers | §6b | todo | changed by the Mac on 2026-12-08, see the log |
 | T21 | Daily limits (questions and pictures left) shown and they go down | §6b | todo | |
 | T22 | Screenshot privacy: password managers, private windows, "Never capture", password fields | checklist §4b | todo | |
 | T23 | Draw while talking (Ctrl + Alt drag) | checklist §4c | todo | |
 | T24 | Hearing on the PC with Moonshine (111 MB download, checked, then offline) | §6b | todo | |
 | T25 | Online friends between Windows and the Mac | checklist §13 Online | todo | needs the owner's Mac |
 | T26 | Erase everything | checklist §9b | todo | do it last |
+| T27 | Crash reports: switch in Settings, Privacy; a test crash reaches Sentry with no personal data | §6b | todo | needs `sentry.env` on the PC, see the 2026-12-09 log |
 
 Instructions for Claude Code on the owner's Windows laptop. The owner will say something like
 "follow windows.md". Read this whole file first, then work through it in order.
@@ -248,9 +249,9 @@ The tray menu and the Settings page should work without any key entered.
 
 ## 5. Keys
 
-Ask the owner to open Settings in Thambi and sign up with an invite code (or paste a test Thambi
-Cloud token). Remember: you never see or type it. There are no other keys. Then check
-WINDOWS-CHECKLIST §2:
+Ask the owner to open Settings in Thambi and press **Sign in** (it opens their browser), or paste
+a test Thambi Cloud token under "I have an access token". Remember: you never see or type their
+email, password or token. There are no other keys. Then check WINDOWS-CHECKLIST §2:
 - Settings shows "saved".
 - Credential Manager, Windows Credentials, Generic credentials has a `Thambi/...` entry (only
   check that the entry exists).
@@ -313,8 +314,17 @@ questions start here, so tell the owner and start counting. Notes for each secti
 
 ## 6b. Thambi Cloud, the server's choices, and hearing on the PC
 
-These follow what the Mac app does since 2026-12-08. T19 and T20 need a small change in
-`windows/` first (the Mac's log entry of 2026-12-08 says what); make it, add tests, then check:
+These follow what the Mac app does since 2026-12-08. The Mac made the changes in `windows/` for
+T17, T19 and T20 (see the last log entry); check them in the running app:
+
+- **T17 Account sign-in:** Settings, Thambi account, **Sign in** opens the default browser at
+  `https://api.dhelix.site/account/windows?port=...&state=...`. The owner signs in there (never
+  you). After **Continue to Thambi** the tab says "Signed in. You can close this tab and go back to
+  Thambi." and Settings shows "Signed in as <username>." and today's limits. Check: Windows
+  Firewall asks nothing (Thambi listens on 127.0.0.1 only); closing the browser without signing in
+  leaves Settings saying "Sign-in didn't finish in time" after 5 minutes, and a second Sign in
+  works; Sign out removes the token from Credential Manager; signing in again in the browser shows
+  "Signed in as <email>" with Continue and "Use another account". Note which browser was used.
 
 - **T19 Built-in server:** Settings and first-run setup ask for no server address; questions go to
   `https://api.dhelix.site`. A token pasted in Settings still works. A saved old address (a
@@ -324,6 +334,13 @@ These follow what the Mac app does since 2026-12-08. T19 and T20 need a small ch
   old `settings.json` with a `SelectedModel` value still loads without an error.
 - **T21 Daily limits:** after setup, Settings shows the questions and pictures left today. Ask one
   question and check the number goes down by one (one live question).
+- **T27 Crash reports:** only with the owner's OK. The owner copies `sentry.env.example` to
+  `sentry.env` at the repository root on the PC and fills in `SENTRY_DSN_WINDOWS` themselves (never
+  you; the file is git-ignored and never goes in a bundle). Rebuild. Settings, Privacy shows "Send
+  crash reports", on. For one test crash run a Debug build with `THAMBI_SENTRY_IN_DEBUG=1`, make it
+  crash once on purpose (a throwaway local change, not committed), and ask the owner to check in
+  Sentry that the report has the exception type and stack, and no message, user, PC name, IP
+  address or breadcrumbs. Turn the switch off and check nothing more arrives.
 - **T24 Hearing on the PC (Moonshine):** turn it on in Settings. It downloads once (111 MB, ask the
   owner first if they are on a metered connection), then works with Wi-Fi off. Check that a
   spoken question is heard right, that nothing about the audio is in the log, and that turning it
@@ -417,3 +434,71 @@ Newest entry at the bottom. One entry per sitting or per group of checks. Format
   - `WINDOWS-CHECKLIST.md` §13 Online still says Tailscale Funnel: the server is reached through
     Cloudflare at `api.dhelix.site` now. Fix that line.
 - Next: Windows starts at section 0 and works down the table from T1; do T19 and T20 before §5.
+
+### 2026-12-08 — Mac
+- Did: ported the Mac's account sign-in to `windows/` (T17, T19, T20):
+  - `ThambiCloud.BuiltInServer` is `https://api.dhelix.site` and is the only address used; the
+    server address field is gone from Settings.
+  - Settings, Thambi account: **Sign in** opens the browser at the server's new page
+    `/account/windows` (Clerk sign-in). On Continue the page posts a short-lived Clerk pass to
+    `http://127.0.0.1:<port>/thambi-callback` (`LoopbackSignin`, random state, 127.0.0.1 only), and
+    `CloudAccount` trades it at `POST /v1/account/token`. Today's limits come from `/v1/me`. Invite
+    and username fields appear only if the server asks for an invite. "I have an access token" still
+    works (and forgets the username, since it may be another account); Sign out forgets the token and username. A Cancel button stops a sign-in that is waiting.
+  - Model list removed; `AskPipeline` always sends the placeholder (`ModelRouter.ServerChosen`).
+    Old `settings.json` files with `SelectedModel` still load.
+  - Server: the sign-in page is live behind nginx (backup taken first).
+  - Tests: 350 Core and 127 Services pass on the Mac, including a loopback sign-in with a fake
+    server. `Thambi.App` (XAML) can't be compiled on a Mac, so the Settings page is unchecked by
+    any compiler: build it first.
+- Result: nothing tested on Windows yet.
+- Live questions used: 0 this time, 0 so far.
+- Open questions for Windows: does the default browser hand the sign-in back to 127.0.0.1 without
+  a prompt (Chrome's local network access, Edge, Firefox)? Say which browser and what it showed.
+- Next: build `Thambi.App` and fix any compile error in `SettingsPage`, then T1 onwards; T17, T19
+  and T20 in §6b.
+
+### 2026-12-09 — Mac
+- Did: crash reports to Sentry in both apps (T27). Windows: `Sentry` 7.1.0 NuGet in Services,
+  `Services/Diagnostics/CrashReports` (scrubs every report: no exception messages, user, PC name,
+  tags or breadcrumbs; home-folder names cut from paths by `Core/Privacy/CrashReportRules`),
+  started in `App.xaml.cs`, WinUI's unhandled exceptions sent at once, "Send crash reports" in
+  Settings, Privacy (default on, `CrashReportsEnabled` in settings.json). The DSN comes from the
+  git-ignored `sentry.env` at build time (`Thambi.App.csproj`, assembly metadata). Privacy policy v9.
+  Tests: 355 Core and 130 Services pass on the Mac. `Thambi.App` (XAML) is still uncompiled.
+- Result: nothing tested on Windows yet.
+- Live questions used: 0 this time, 0 so far.
+- Open questions for Windows: none.
+- Next: build `Thambi.App` first; T27 only after the owner has made `sentry.env` on the PC.
+
+### 2026-12-09 — Mac
+- Did: data-loss fixes from `FIXES-TO-BE-MADE.md`. Windows part: `StudyLibraryStore.Load()` reads
+  each passages file on its own, so one damaged file no longer empties the library; an unreadable
+  `materials.json` or passages file is renamed `*.bad-<time>` instead of being overwritten;
+  `materials.json` and passages files are written to a unique temp file, then moved into place.
+  Two new tests in `StorageAndLibraryTests`. Services tests: 132 pass on the Mac.
+- Result: nothing tested on Windows yet.
+- Live questions used: 0 this time, 0 so far.
+- Open questions for Windows: none.
+- Next: unchanged; build `Thambi.App` first.
+
+### 2026-12-09 — Mac
+- Did: the rest of section 1 of `FIXES-TO-BE-MADE.md`, Windows part:
+  - `PushToTalkSession`: a fresh `AudioHandoffBuffer` per question; an older question still
+    finishing when a new one starts is dropped instead of answered over it.
+  - `WindowsScreenCapturer`: the 2 s frame timeout falls back to BitBlt (and doesn't turn
+    Graphics.Capture off for good); a real cancel still cancels.
+  - `WindowsSpeechTranscriber.FinishAsync`: a timeout returns the words heard so far.
+  - `AssemblyAITranscriber.OpenAsync`: 6 s connect timeout, then Windows speech takes over.
+  - `EnvKeyImporter` never throws at launch (file kept unless all keys were saved); `App.Quit`
+    always releases the mutex and exits.
+  - `SettingsStore.Update` writes first, then changes memory; temp files have unique names.
+  - Library list save logs a disk error instead of throwing; the Add files handler catches too.
+  - Tests: 356 Core and 134 Services pass on the Mac. `Thambi.Platform.Windows` compiles on the
+    Mac with `EnableWindowsTargeting`; `Thambi.App` (`App.xaml.cs`, `LibraryPage.xaml.cs`) is
+    still uncompiled.
+- Result: nothing tested on Windows yet.
+- Live questions used: 0 this time, 0 so far.
+- Open questions for Windows: none.
+- Next: build `Thambi.App` first; then in T5 press the talk keys twice quickly and check the
+  second question is heard whole.

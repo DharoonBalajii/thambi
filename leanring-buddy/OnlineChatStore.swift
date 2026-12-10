@@ -80,10 +80,10 @@ final class OnlineChatStore: ObservableObject {
         isEnabled = defaults.bool(forKey: Self.enabledKey)
         name = defaults.string(forKey: Self.nameKey) ?? StudySocial.cleanedName(NSFullUserName().components(separatedBy: " ").first ?? "")
         showOnline = defaults.object(forKey: Self.showOnlineKey) as? Bool ?? true
-        if let data = try? Data(contentsOf: Self.file("online-messages.json")), let saved = try? JSONDecoder().decode([Line].self, from: data) { lines = saved }
-        if let data = try? Data(contentsOf: Self.file("online-read.json")), let saved = try? JSONDecoder().decode([String: Date].self, from: data) { lastRead = saved }
-        if let data = try? Data(contentsOf: Self.file("online-checked.json")), let saved = try? JSONDecoder().decode([String: String].self, from: data) { checkedKeys = saved }
-        if let data = try? Data(contentsOf: Self.file("online-seen.json")), let saved = try? JSONDecoder().decode([String].self, from: data) { seen = saved }
+        if let saved = ThambiFiles.load([Line].self, from: Self.file("online-messages.json")) { lines = saved }
+        if let saved = ThambiFiles.load([String: Date].self, from: Self.file("online-read.json")) { lastRead = saved }
+        if let saved = ThambiFiles.load([String: String].self, from: Self.file("online-checked.json")) { checkedKeys = saved }
+        if let saved = ThambiFiles.load([String].self, from: Self.file("online-seen.json")) { seen = saved }
         seenSet = Set(seen)
         // Messages from before the seen list existed count as seen.
         for line in lines where !line.isMine && seenSet.insert(line.friendCode + "|" + line.id).inserted { seen.append(line.friendCode + "|" + line.id) }
@@ -227,7 +227,7 @@ final class OnlineChatStore: ObservableObject {
         me = nil
         seen = []
         seenSet = []
-        for name in ["online-messages.json", "online-read.json", "online-checked.json", "online-seen.json"] { try? FileManager.default.removeItem(at: Self.file(name)) }
+        for name in ["online-messages.json", "online-read.json", "online-checked.json", "online-seen.json"] { ThambiFiles.delete(Self.file(name)) }
         UserDefaults.standard.removeObject(forKey: Self.nameKey)
         ThambiKeychain.delete(.chatIdentity)
         identity = nil
@@ -574,14 +574,8 @@ final class OnlineChatStore: ObservableObject {
         #if DEBUG
         guard !ThambiTestRun.isActive else { return }
         #endif
-        Task.detached(priority: .utility) {
-            let url = Self.file(name)
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            if let data = try? JSONEncoder().encode(value) {
-                try? data.write(to: url, options: .atomic)
-                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
-            }
-        }
+        // In order on ThambiFiles' queue, so an older snapshot can never land after a newer one.
+        ThambiFiles.write(value, to: Self.file(name))
     }
 
     private func saveLines() {

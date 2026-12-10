@@ -1,6 +1,6 @@
 # Thambi Privacy Policy
 
-Version 8, 8 December 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
+Version 9, 9 December 2026. Draft: have a lawyer review this before public release, and fill in the items in [square brackets].
 
 ## The short version
 
@@ -10,6 +10,7 @@ Version 8, 8 December 2026. Draft: have a lawyer review this before public relea
 - To answer a question, Thambi sends that question and the few passages it needs through Thambi Cloud to the AI service, using your access token. To understand your voice, it sends the audio of your question to the speech service, unless you choose on-device speech.
 - Friends is off until you turn it on. On the same Wi-Fi it works directly between Macs. Online friends goes through the Thambi server, encrypted end to end, so the server cannot read your messages.
 - Screenshots leave out password apps, private browser windows, apps you choose, and the app you are typing a password into.
+- When Thambi crashes, it sends a crash report to Sentry: the kind of error and where in Thambi's code it happened, never your screen, questions, answers, files, name or address. Turn it off with "Send crash reports" in the panel's Privacy section.
 
 ## Who is responsible
 
@@ -89,16 +90,20 @@ Notes go to Notion or elsewhere only by your own copy and paste, or as a Markdow
 
 **5. Photos from your iPhone.** "From iPhone" uses macOS's own Continuity Camera between your own devices. The picture comes straight to your Mac; Thambi sends it nowhere unless you then ask Thambi to read it with AI.
 
-Nothing else is sent. Thambi does not check for updates, or report usage or crashes.
+**6. Crash reports, to Sentry.** On the Mac, only after you agree to this policy; and only while "Send crash reports" is on in the panel's Privacy section (it starts on). When Thambi crashes or stops responding, a report goes to Sentry (`sentry.io`, Functional Software, Inc.), the next time Thambi opens if it crashed. A report holds the kind of error (for example `EXC_BAD_ACCESS`), the list of Thambi's functions that were running, the versions of Thambi and macOS, and facts about the Mac: model, processor, memory and disk space free, language and time zone. It never holds your screen, questions, answers, notes, files, messages, account, username, the Mac's name, or the error's own wording when that could contain any of them; folder names that include your user name are cut out on your Mac before sending. Thambi asks Sentry not to keep your internet address, but Sentry sees it as any website does. Sentry keeps reports for [30] days, and its handling is covered by its own privacy policy. Reports are used only to fix Thambi. Turning the switch off stops them at once and deletes any report still waiting on your Mac to be sent.
+
+Nothing else is sent. Thambi does not check for updates or report how you use it.
 
 ## Thambi for Windows
 
 The Windows version keeps the same promises, with these differences:
 
 - Your files are in `%LOCALAPPDATA%\Thambi`, and your access token and online friends key in Windows Credential Manager.
-- Questions, spoken questions, online friends and invite sign-up go through Thambi Cloud exactly as described above.
+- Questions, spoken questions, online friends and account sign-in go through Thambi Cloud exactly as described above.
+- Signing in happens in your web browser, on the Thambi server's sign-in page (`api.dhelix.site`), which shows Clerk's sign-in. When you press Continue there, the page hands a short-lived sign-in pass to Thambi on your PC only (to `127.0.0.1`, which never leaves the PC), and Thambi sends it to the Thambi server once, as on the Mac. Your browser keeps its Clerk sign-in until you choose "Use another account" on that page; "Sign out" in Thambi's Settings removes the token from the PC.
 - Screenshots paint over what is left out (password managers, programs you add to "Never capture", private windows of Firefox, Chrome, Edge, Brave, Vivaldi and Opera, and the program you are typing a password into) instead of removing it, and the AI is told that something was left out.
 - "Erase everything" (Settings, Privacy) removes the same things from the PC and the server, then closes Thambi.
+- Crash reports work as in section 6, switched in Settings, Privacy, with the Windows version and PC facts instead of the Mac's. A crash the window catches is sent at once. On Windows there is no agreement step yet, so they start with the first launch.
 - Choose "Hear questions on this PC" in Settings and spoken questions are turned into text on the PC by a speech model (Moonshine, 111 MB) that Thambi downloads once from GitHub, like the voice. Dictation always works this way. Until that model has downloaded, Windows' own speech recognition is used, which sends the audio to Microsoft if "Online speech recognition" is on in Windows.
 - Same-Wi-Fi friends works between Windows PCs: a small "I'm here" packet with your chosen name is broadcast on that network while it is on, and everything between friends is encrypted. A Mac and a PC do not see each other on the same Wi-Fi; online friends works between them.
 

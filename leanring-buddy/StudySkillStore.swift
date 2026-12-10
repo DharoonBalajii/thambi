@@ -43,7 +43,7 @@ final class StudySkillStore: ObservableObject {
     func loadIfNeeded() {
         guard !isLoaded else { return }
         isLoaded = true
-        if let saved = ThambiFiles.read(Saved.self, from: Self.file) {
+        if let saved = ThambiFiles.load(Saved.self, from: Self.file) {
             skills = saved.skills
             routines = saved.routines
             // A job cut off by quitting waits to be carried on; it never restarts by itself.

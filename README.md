@@ -141,6 +141,14 @@ zsh scripts/fetch-sherpa-onnx.sh
 
 Skip it and Thambi still builds, but talks with the macOS voice. The voice model itself (98 MB) is downloaded by the app the first time it opens and checked against a fixed SHA-256.
 
+**Optional: crash reports.** To get crash reports from your own builds, fetch Sentry's framework (87 MB, checked by SHA-256) into `Vendor/`, then copy `sentry.env.example` to `sentry.env` (git ignores it) and put your Sentry project's DSN after `SENTRY_DSN_MAC=`:
+
+```bash
+zsh scripts/fetch-sentry.sh
+```
+
+Without either, Thambi builds and sends no crash reports. Students can turn reports off in the panel's Privacy section.
+
 **2. Build it.** Open `leanring-buddy.xcodeproj` (yes, "leanring". It's a long story and the folder name stays), pick your own signing team (a free Apple ID works), and build. Copy `Thambi.app` into your Applications folder.
 
 > Use a real signing team. With "Sign to Run Locally", macOS forgets Thambi's permissions every time you rebuild, and you'll be granting Screen Recording until the heat death of the universe.
@@ -177,6 +185,7 @@ leanring-buddy/                Swift source
   Legal/PRIVACY.md, TERMS.md     shown before first use, and again when they change
 windows/                       the Windows version (.NET 10, WinUI 3)
 scripts/fetch-sherpa-onnx.sh   the voice libraries, pinned and checked
+scripts/fetch-sentry.sh        the crash report framework, pinned and checked
 ```
 
 ## Windows

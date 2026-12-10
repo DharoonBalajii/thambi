@@ -24,7 +24,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnClosing;
 
         if (host.StartupProblem is { } problem) ShowNotice(problem);
-        else if (!host.IsCloudReady) ShowNotice("Set up Thambi Cloud in Settings to start asking.");
+        else if (!host.IsCloudReady) ShowNotice("Sign in to Thambi in Settings to start asking.");
 
         Navigation.SelectedItem = host.IsCloudReady ? AskItem : SettingsItem;
     }

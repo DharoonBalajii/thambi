@@ -65,7 +65,12 @@ public sealed class WindowsSpeechTranscriber(IThambiLog? log = null) : ITranscri
             // StopAsync lets the last phrase finish; Completed fires after its result.
             try { await _recognizer.ContinuousRecognitionSession.StopAsync().AsTask(cancellationToken).ConfigureAwait(false); }
             catch (InvalidOperationException) { /* already stopped (silence timeout) */ }
-            await _completed.Task.WaitAsync(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false);
+            try { await _completed.Task.WaitAsync(TimeSpan.FromSeconds(3), cancellationToken).ConfigureAwait(false); }
+            catch (TimeoutException)
+            {
+                // Completed never came; what was already heard is still the question.
+                _log.Info("Windows recognition didn't finish in time; using the words heard so far");
+            }
             lock (_text) return _text.ToString();
         }
 

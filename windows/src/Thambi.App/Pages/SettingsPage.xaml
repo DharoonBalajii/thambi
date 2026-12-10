@@ -6,34 +6,34 @@
         <StackPanel MaxWidth="680" HorizontalAlignment="Left" Spacing="6">
             <TextBlock Text="Settings" Style="{StaticResource ThambiPageTitleStyle}" />
 
-            <TextBlock Text="Thambi Cloud" Style="{StaticResource ThambiSectionTitleStyle}" />
-            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Answers come through the Thambi server. Ask whoever runs it for the address and an access token, or an invite code." />
-            <Grid ColumnSpacing="8" Margin="0,8,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBox x:Name="ServerBox" Header="Server address" PlaceholderText="https://…" IsSpellCheckEnabled="False" />
-                <Button Grid.Column="1" Content="Save" Click="OnSaveServer" VerticalAlignment="Bottom" />
-            </Grid>
-            <TextBlock x:Name="ServerState" Style="{StaticResource ThambiHintStyle}" />
-            <Grid ColumnSpacing="8" Margin="0,8,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <PasswordBox x:Name="CloudTokenBox" Header="Access token" PlaceholderText="thb_…" />
-                <Button Grid.Column="1" Content="Save" Click="OnSaveCloudToken" VerticalAlignment="Bottom" Style="{StaticResource ThambiPrimaryButtonStyle}" />
-                <Button Grid.Column="2" Content="Forget" Click="OnForgetCloudToken" VerticalAlignment="Bottom" />
-            </Grid>
-            <TextBlock x:Name="CloudTokenState" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
-            <Expander Header="I have an invite code" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,6,0,0">
+            <TextBlock Text="Thambi account" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Sign in to ask. Sign-in opens in your browser, and Thambi keeps only a username, never your email." />
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                <Button x:Name="SignInButton" Content="Sign in" Click="OnSignIn" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                <Button x:Name="CancelSignInButton" Content="Cancel" Click="OnCancelSignIn" Visibility="Collapsed" />
+                <Button x:Name="SignOutButton" Content="Sign out" Click="OnSignOut" Visibility="Collapsed" />
+            </StackPanel>
+            <TextBlock x:Name="AccountState" Style="{StaticResource ThambiHintStyle}" />
+            <TextBlock x:Name="LimitsText" Style="{StaticResource ThambiHintStyle}" Visibility="Collapsed" />
+            <StackPanel x:Name="InvitePanel" Spacing="8" Margin="0,6,0,0" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource ThambiHintStyle}" Text="New account. Enter your invite code and pick a username. You need them only once." />
+                <TextBox x:Name="InviteBox" Header="Invite code" PlaceholderText="INV-ABCD-EFGH-JKLM" IsSpellCheckEnabled="False" />
+                <TextBox x:Name="UsernameBox" Header="Pick a username" PlaceholderText="letters, numbers, dots" IsSpellCheckEnabled="False" />
+                <Button x:Name="InviteButton" Content="Continue in browser" Click="OnSignInWithInvite" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+            </StackPanel>
+            <Expander Header="I have an access token" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,6,0,0">
                 <StackPanel Spacing="8">
-                    <TextBox x:Name="InviteBox" Header="Invite code" PlaceholderText="INV-ABCD-EFGH-JKLM" IsSpellCheckEnabled="False" />
-                    <TextBox x:Name="UsernameBox" Header="Pick a username" PlaceholderText="letters, numbers, dots" IsSpellCheckEnabled="False" />
-                    <Button x:Name="SignUpButton" Content="Sign up" Click="OnSignUp" Style="{StaticResource ThambiPrimaryButtonStyle}" />
-                    <TextBlock x:Name="SignUpState" Style="{StaticResource ThambiHintStyle}" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <PasswordBox x:Name="CloudTokenBox" Header="Access token" PlaceholderText="thb_…" />
+                        <Button Grid.Column="1" Content="Save" Click="OnSaveCloudToken" VerticalAlignment="Bottom" />
+                        <Button Grid.Column="2" Content="Forget" Click="OnForgetCloudToken" VerticalAlignment="Bottom" />
+                    </Grid>
+                    <TextBlock x:Name="CloudTokenState" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
                 </StackPanel>
             </Expander>
 
@@ -63,7 +63,6 @@
             <TextBlock x:Name="ModeExplanation" Style="{StaticResource ThambiHintStyle}" />
 
             <TextBlock Text="Answers" Style="{StaticResource ThambiSectionTitleStyle}" />
-            <ComboBox x:Name="ModelBox" Header="Model" SelectionChanged="OnModelChanged" MinWidth="260" />
             <Slider x:Name="SpeedSlider" Header="Voice speed" Minimum="0.5" Maximum="1.5" StepFrequency="0.05" ValueChanged="OnSpeedChanged" MaxWidth="320" HorizontalAlignment="Left" />
             <TextBlock x:Name="SpeedText" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
 
@@ -91,6 +90,8 @@
             <TextBlock Text="Privacy" Style="{StaticResource ThambiSectionTitleStyle}" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Password managers are never in a screenshot. Neither is the app in front while you type a password." />
             <ToggleSwitch x:Name="PrivateWindowsToggle" Header="Leave private and incognito windows out of screenshots" Toggled="OnPrivateWindowsToggled" />
+            <ToggleSwitch x:Name="CrashReportsToggle" Header="Send crash reports" Toggled="OnCrashReportsToggled" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="When Thambi crashes, it sends Sentry the kind of error and where in Thambi's code it happened. Never your screen, questions, answers, files, name or address." />
             <Grid ColumnSpacing="8" Margin="0,4,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

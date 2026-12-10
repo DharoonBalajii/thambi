@@ -641,13 +641,17 @@ final class CompanionManager: ObservableObject {
     // MARK: - Stop, and typed questions
 
     /// Stops the answer right away: the request, the voice, the pointing and the captions.
+    func stopErrorSpeech() {
+        if errorSpeechSynthesizer.isSpeaking { errorSpeechSynthesizer.stopSpeaking() }
+    }
+
     func stopAnswer() {
         stopComputerControl()
         currentResponseTask?.cancel()
         currentResponseTask = nil
         systemSpeechTTSClient.stopPlayback()
         bargeInMonitor.stop()
-        if errorSpeechSynthesizer.isSpeaking { errorSpeechSynthesizer.stopSpeaking() }
+        stopErrorSpeech()
         clearDetectedElementLocation()
         clearScreenMarks()
         clearStudentSketches()
@@ -709,6 +713,8 @@ final class CompanionManager: ObservableObject {
             pendingTypeAnywhereStartTask = nil
             isTypingByVoice = false
             bargeInMonitor.stop()
+            // An apology still being spoken would be picked up by the microphone as the question.
+            stopErrorSpeech()
             // Talking to Thambi again always stops whatever it was doing on the Mac.
             stopComputerControl()
 

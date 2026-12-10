@@ -112,6 +112,7 @@
 				28F22CBC2F56440300A0FC59 /* Frameworks */,
 				28F22CBD2F56440300A0FC59 /* Resources */,
 				7A11CE0D2F56440300A0FC59 /* Embed voice libraries */,
+				7A11CE0E2F56440300A0FC59 /* Add crash report address */,
 			);
 			buildRules = (
 			);
@@ -264,6 +265,27 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "SRC=\"${SRCROOT}/Vendor/sherpa-onnx/lib\"\nif [ ! -f \"$SRC/libsherpa-onnx-c-api.dylib\" ]; then\n  echo \"note: sherpa-onnx is not in Vendor (scripts/fetch-sherpa-onnx.sh); this build speaks with the macOS voice\"\n  exit 0\nfi\nDEST=\"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}\"\nmkdir -p \"$DEST\"\nfor LIB in libsherpa-onnx-c-api.dylib libonnxruntime.dylib; do\n  cp -f \"$SRC/$LIB\" \"$DEST/$LIB\"\n  codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY:--}\" --timestamp=none \"$DEST/$LIB\"\ndone\n";
+			showEnvVarsInLog = 0;
+		};
+		7A11CE0E2F56440300A0FC59 /* Add crash report address */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Add crash report address";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "ENV_FILE=\"${SRCROOT}/sentry.env\"\nAPP=\"${TARGET_BUILD_DIR}/${WRAPPER_NAME}\"\nPLIST=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n# The address is read from the git-ignored sentry.env and never printed.\nDSN=\"\"\nif [ ! -d \"${SRCROOT}/Vendor/sentry/Sentry.framework\" ]; then\n  echo \"note: Sentry is not in Vendor (scripts/fetch-sentry.sh); this build sends no crash reports\"\nelif [ -f \"$ENV_FILE\" ]; then\n  DSN=$(sed -n 's/^SENTRY_DSN_MAC=//p' \"$ENV_FILE\" | tail -n 1 | tr -d '\\r\" ')\n  if [ -n \"$DSN\" ] && ! printf '%s' \"$DSN\" | grep -Eq '^https://[0-9a-f]{16,64}@[A-Za-z0-9.-]+/[0-9]+$'; then\n    echo \"warning: SENTRY_DSN_MAC in sentry.env doesn't look like a Sentry DSN; this build sends no crash reports\"\n    DSN=\"\"\n  fi\nfi\n[ -z \"$DSN\" ] && echo \"note: no Sentry address for this build; it sends no crash reports\"\nCURRENT=$(/usr/libexec/PlistBuddy -c \"Print :ThambiSentryDSN\" \"$PLIST\" 2>/dev/null || true)\n[ \"$CURRENT\" = \"$DSN\" ] && exit 0\n/usr/libexec/PlistBuddy -c \"Delete :ThambiSentryDSN\" \"$PLIST\" >/dev/null 2>&1 || true\nif [ -n \"$DSN\" ]; then\n  /usr/libexec/PlistBuddy -c \"Add :ThambiSentryDSN string $DSN\" \"$PLIST\" >/dev/null\nfi\n# An incremental build may not sign again after this change, so an app that is already signed is signed here.\nif codesign -d \"$APP\" >/dev/null 2>&1; then\n  codesign --force --sign \"${EXPANDED_CODE_SIGN_IDENTITY:--}\" --preserve-metadata=identifier,entitlements,flags,runtime --timestamp=none \"$APP\" >/dev/null\nfi\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -452,6 +474,10 @@
 					"$(inherited)",
 					"$(SRCROOT)/Vendor/sherpa-onnx/lib",
 				);
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor/sentry",
+				);
 				SWIFT_INCLUDE_PATHS = (
 					"$(inherited)",
 					"$(SRCROOT)/Vendor/sherpa-onnx/include",
@@ -498,6 +524,10 @@
 				LIBRARY_SEARCH_PATHS = (
 					"$(inherited)",
 					"$(SRCROOT)/Vendor/sherpa-onnx/lib",
+				);
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Vendor/sentry",
 				);
 				SWIFT_INCLUDE_PATHS = (
 					"$(inherited)",

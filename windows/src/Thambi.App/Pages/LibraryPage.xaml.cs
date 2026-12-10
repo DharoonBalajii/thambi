@@ -89,6 +89,11 @@ public sealed partial class LibraryPage : Page
                 ? $"Added {result.Added.Count}."
                 : $"Added {result.Added.Count}. Not added: " + string.Join("; ", result.Failed.Select(f => $"{f.File} ({f.Reason})"));
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // An async void handler that throws takes the whole app down.
+            ProgressText.Text = "Couldn't save to the library. Check there is free space, then try again.";
+        }
         finally
         {
             AddButton.IsEnabled = true;

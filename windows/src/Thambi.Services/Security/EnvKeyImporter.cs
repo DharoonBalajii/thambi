@@ -39,14 +39,32 @@ public static class EnvKeyImporter
         return found;
     }
 
-    /// <summary>Imports from the first file that exists, then deletes it. Returns the kinds imported.</summary>
+    /// <summary>
+    /// Imports from the first file that exists, then deletes it. Returns the kinds imported.
+    /// Never throws: it runs while the app starts, and a locked file (antivirus) or a Credential
+    /// Manager failure must not stop Thambi from opening. The file is kept unless every key was saved.
+    /// </summary>
     public static IReadOnlyList<SecretKind> ImportAndDelete(ISecretStore store, IEnumerable<string> candidatePaths, IThambiLog? log = null)
     {
         foreach (var path in candidatePaths)
         {
             if (!File.Exists(path)) continue;
-            var keys = Parse(File.ReadAllText(path));
-            foreach (var (kind, value) in keys) store.Write(kind, value);
+            IReadOnlyDictionary<SecretKind, string> keys;
+            try { keys = Parse(File.ReadAllText(path)); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                log?.Warn($"Key file could not be read: {error.GetType().Name}");
+                continue;
+            }
+            try
+            {
+                foreach (var (kind, value) in keys) store.Write(kind, value);
+            }
+            catch (Exception error)
+            {
+                log?.Warn($"Keys could not be saved to the secret store: {error.GetType().Name}; the key file is kept");
+                return [];
+            }
             try
             {
                 if (keys.Count > 0) File.Delete(path);

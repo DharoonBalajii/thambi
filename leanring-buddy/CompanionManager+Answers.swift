@@ -123,6 +123,7 @@ extension CompanionManager {
         clearScreenMarks()
         currentResponseTask?.cancel()
         systemSpeechTTSClient.stopPlayback()
+        stopErrorSpeech()
         pendingSpeechSyncedPointTargetCount = 0
         isAnswerInProgress = true
 

@@ -43,7 +43,9 @@ class ClaudeAPI {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 120
         config.timeoutIntervalForResource = 300
-        config.waitsForConnectivity = true
+        // Not waiting for a connection: offline, the request fails at once and the error is spoken,
+        // instead of waiting silently for the 300 s resource timeout.
+        config.waitsForConnectivity = false
         config.urlCache = nil
         config.httpCookieStorage = nil
         self.session = URLSession(configuration: config)

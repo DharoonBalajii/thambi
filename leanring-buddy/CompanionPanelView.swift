@@ -29,6 +29,7 @@ struct CompanionPanelView: View {
     @AppStorage("panelSectionPrivacyExpanded") private var isPrivacySectionExpanded = false
     @State private var neverCaptureApps = ScreenPrivacy.neverCapture
     @State private var leaveOutPrivateWindows = ScreenPrivacy.leaveOutPrivateWindows
+    @State private var sendCrashReports = ThambiCrashReports.isEnabled
     @State private var dictationLocaleIdentifiers: [String] = []
     @State private var appearance = ThambiSettings.appearance
     @State private var studyMode: StudyMode = ThambiSettings.studyMode
@@ -86,6 +87,7 @@ struct CompanionPanelView: View {
                 }
                 PanelSection(title: "Privacy", summary: privacySummary, isExpanded: $isPrivacySectionExpanded) {
                     privateWindowsRow
+                    crashReportsRow
                     neverCaptureRows
                     eraseRow
                 }
@@ -699,6 +701,15 @@ struct CompanionPanelView: View {
                 get: { leaveOutPrivateWindows },
                 set: { leaveOutPrivateWindows = $0; ScreenPrivacy.leaveOutPrivateWindows = $0 }
             ), label: "Hide private windows")
+        }
+    }
+
+    private var crashReportsRow: some View {
+        settingRow("Send crash reports", help: "When Thambi crashes, it sends Sentry the kind of error and where in Thambi's code it happened. Never your screen, questions, answers, files, name or address.") {
+            smallToggle(Binding(
+                get: { sendCrashReports },
+                set: { sendCrashReports = $0; ThambiCrashReports.isEnabled = $0 }
+            ), label: "Send crash reports")
         }
     }
 

@@ -225,7 +225,7 @@ public sealed class AskPipeline
         if (sketchNote is not null) _log.Info("Your marks go with the screenshot");
 
         // 2. Think: model, instructions, memory, library.
-        var decision = ModelRouter.ChooseModel(transcript, _settings.SelectedModel);
+        var decision = ModelRouter.ServerChosen;
         _log.Info($"Model routing: {decision.ModelId} ({decision.Reason})");
         var memoryFile = _memory.Load();
         var userAskedForDrawing = DrawingRules.UserAskedToDraw(transcript);
@@ -421,7 +421,7 @@ public sealed class AskPipeline
             ? ""
             : "\n- study mode is " + studyMode.Title().ToLowerInvariant() + ": explain and give hints; do not write finished notes, assignments or essays for them to hand in.";
         var system = Prompts.StudyChatSystemPrompt + writeRule + MemoryRules.PromptSection(_memory.Load());
-        var decision = ModelRouter.ChooseModel(question, _settings.SelectedModel);
+        var decision = ModelRouter.ServerChosen;
         var answer = await _model.StreamAsync(new AnswerRequest
         {
             Model = decision.ModelId,

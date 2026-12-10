@@ -1,5 +1,7 @@
+using System.Reflection;
 using Microsoft.UI.Xaml;
 using Thambi.Platform.Windows.Hosting;
+using Thambi.Services.Diagnostics;
 
 namespace Thambi.App;
 
@@ -23,10 +25,12 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
+        CrashReports.Configure(CrashReportAddress(), "thambi-windows@" + (typeof(App).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev"));
         UnhandledException += (_, e) =>
         {
             // Type names only: exception messages can carry text from the screen or the answer.
             Host?.Log.Warn($"Unhandled UI exception: {e.Exception.GetType().Name}");
+            CrashReports.CaptureCrash(e.Exception);
         };
     }
 
@@ -48,6 +52,7 @@ public partial class App : Application
 #else
         Host = new ThambiHost();
 #endif
+        CrashReports.SetEnabled(Host.Settings.Current.CrashReportsEnabled);
         _window = new MainWindow(Host);
         _drawings = new DrawingWindow(Host.Drawings);
         _controlCard = new ControlCardWindow(Host.Control);
@@ -65,13 +70,32 @@ public partial class App : Application
         _window.ShowAndFocus(false);
     }
 
+    /// <summary>The Sentry address built in from sentry.env (Thambi.App.csproj); null in builds without one.
+    /// Debug builds report only with THAMBI_SENTRY_IN_DEBUG=1, so development crashes stay here.</summary>
+    private static string? CrashReportAddress()
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("THAMBI_SENTRY_IN_DEBUG") != "1") return null;
+#endif
+        return typeof(App).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "ThambiSentryDsn")?.Value;
+    }
+
     private void Quit()
     {
-        _window?.CloseForReal();
-        Host.Dispose();
-        _instanceMutex?.ReleaseMutex();
-        _instanceMutex?.Dispose();
-        _showEvent?.Dispose();
-        Exit();
+        // Whatever fails while closing, the single-instance mutex is released and the app exits;
+        // otherwise the next launch finds the mutex held and silently quits.
+        try
+        {
+            _window?.CloseForReal();
+            Host.Dispose();
+        }
+        finally
+        {
+            try { CrashReports.SetEnabled(false); } catch (Exception) { }
+            try { _instanceMutex?.ReleaseMutex(); } catch (ApplicationException) { /* not owned */ }
+            _instanceMutex?.Dispose();
+            _showEvent?.Dispose();
+            Exit();
+        }
     }
 }

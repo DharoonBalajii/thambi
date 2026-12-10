@@ -164,7 +164,7 @@ public class AskPipelineTests
         Assert.Equal("user's screen (cursor is here) (image dimensions: 1152x720 pixels)", first.Images[0].Label);
         Assert.Empty(first.History);
         var second = f.Model.Requests[1];
-        Assert.Equal(ModelRouter.SonnetModelId, second.Model);
+        Assert.Equal(ModelRouter.HaikuModelId, second.Model);   // the server chooses; the app always sends the placeholder
         Assert.Equal([new ConversationTurn("what is this", "Hello.")], second.History);
         Assert.EndsWith("(shortened)", f.Pipeline.History[^1].AssistantText);
         // "Do it for me" is not shipped, so the prompt doesn't mention it.
@@ -415,6 +415,53 @@ public class PushToTalkSessionTests
         Assert.True(stt.Session.Disposed);
         Assert.Equal("the Kerberos protocol", heard);
         Assert.Equal("the Kerberos protocol", f.Model.Requests.Single().UserPrompt);
+    }
+
+    private sealed class SlowFinishTranscriber : ITranscriber
+    {
+        public readonly List<SlowSession> Sessions = [];
+        public Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken)
+        {
+            var session = new SlowSession(Sessions.Count == 0 ? "first question" : "second question");
+            Sessions.Add(session);
+            return Task.FromResult<ITranscriptionSession>(session);
+        }
+    }
+
+    private sealed class SlowSession(string transcript) : ITranscriptionSession
+    {
+        public readonly List<byte> Audio = [];
+        public readonly TaskCompletionSource Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void SendAudio(byte[] pcm) => Audio.AddRange(pcm);
+        public async Task<string> FinishAsync(CancellationToken cancellationToken) { await Release.Task; return transcript; }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task PressingAgainQuickly_KeepsTheNewQuestionWholeAndDropsTheOld()
+    {
+        var f = new Fakes();
+        var mic = new FakeMicrophone();
+        var stt = new SlowFinishTranscriber();
+        var session = new PushToTalkSession(mic, stt, f.Pipeline, f.Speech, f.Overlay, f.Dictionary);
+
+        await session.Handle(ShortcutSignal.Pressed);
+        mic.Emit([1]);
+        var firstFinish = session.Handle(ShortcutSignal.Released); // still waiting for its last words
+        await session.Handle(ShortcutSignal.Pressed);
+        mic.Emit([2]);
+        stt.Sessions[0].Release.SetResult(); // the old finish completes mid-recording
+        await firstFinish;
+        mic.Emit([3]);
+
+        Assert.Equal([1], stt.Sessions[0].Audio);
+        Assert.Equal([2, 3], stt.Sessions[1].Audio); // nothing reset or stolen by the old finish
+        Assert.Empty(f.Model.Requests);              // the old question doesn't answer over the new one
+        Assert.Equal(BuddyStatus.Listening, f.Overlay.Status);
+
+        stt.Sessions[1].Release.SetResult();
+        await session.Handle(ShortcutSignal.Released);
+        Assert.Equal("second question", f.Model.Requests.Single().UserPrompt);
     }
 
     [Fact]

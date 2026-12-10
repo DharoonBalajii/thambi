@@ -30,7 +30,7 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 | Practice | Flashcards on a spaced schedule (free), quizzes from your own notes and answers checked by the AI (a few paise each). |
 | Exam plan | Units and past papers in, a day-by-day plan out, with the questions that keep coming back. Exports to your calendar. |
 | Friends | Off by default. **Online**: add friends anywhere by friend code and chat through your Thambi server, encrypted end to end (the server can't read messages), with who is online and a safety code to check. Works with Thambi on a Mac too. **Same Wi-Fi**: see what friends are studying, chat, focus together and share notes, drawings and cards, PC to PC with no server (PCs only). |
-| Thambi Cloud | Answers come through your Thambi server with an access token (or sign up with an invite code in Settings). No AI key on your PC. |
+| Thambi Cloud | Sign in with a Thambi account in Settings (it opens your browser), or paste an access token. Answers come through the Thambi server, which chooses the model. No AI key on your PC. |
 | Erase everything | Settings, Privacy: removes your online friends profile from the server, every token and key from Credential Manager, and the whole Thambi folder, then closes. |
 
 Not yet on Windows: barge-in, reading an open PDF, teach-back, lecture capture and iPhone import.
@@ -42,8 +42,8 @@ See ARCHITECTURE.md §7.
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (10.0.100 or later).
 - To build the app: Visual Studio 2026 with the **WinUI application development** workload, or
   the .NET SDK alone for an unpackaged `dotnet run`.
-- An invite code from whoever runs the Thambi server. The server address is built in, and there
-  are no API keys to add.
+- A Thambi account (made when you first sign in). The server address is built in, and there are
+  no API keys to add.
 
 ## Build and run
 
@@ -69,10 +69,23 @@ A package needs a signing certificate whose subject matches `Publisher` in
 
 ### Keys
 
-Sign up with an invite code (or paste a Thambi Cloud token) in **Settings** in the app. The token
+Press **Sign in** in **Settings** in the app. Your browser opens the Thambi server's sign-in page
+(Clerk); once you are signed in there and press Continue, the page hands a short-lived pass to
+Thambi on this PC only (127.0.0.1), and Thambi trades it for an access token. Your email stays
+with Clerk. You can also paste a Thambi Cloud token under "I have an access token". The token
 is the only secret. They go straight into Windows Credential Manager (this account, this PC,
 not roamed) and are never shown, logged or written to a file. The online friends key is made on
 this PC, kept there, and only its public half is sent.
+
+### Crash reports
+
+Builds send crash reports to Sentry only if the repository root has a `sentry.env` (git-ignored;
+copy `sentry.env.example`) with `SENTRY_DSN_WINDOWS=` filled in. The address is built into the app
+as assembly metadata. Debug builds send nothing unless `THAMBI_SENTRY_IN_DEBUG=1` is set. Reports
+hold the error's type and stack only (no messages, user, PC name or breadcrumbs), and students can
+turn them off in Settings, Privacy.
+
+### Key file
 
 If you prefer a file: copy `.env.example` to `.env` in the folder you run `dotnet run` from, or to
 `%LOCALAPPDATA%\Thambi\thambi-keys.env`, and fill it in. On the next launch Thambi moves the keys

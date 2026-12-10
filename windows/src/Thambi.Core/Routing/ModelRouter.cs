@@ -20,6 +20,10 @@ public static class ModelRouter
 
     public sealed record Decision(string ModelId, string Reason);
 
+    /// <summary>Thambi Cloud: the app never chooses a model. Every question asks for the same
+    /// placeholder and the server's owner decides which model answers (`thambi-admin model`).</summary>
+    public static readonly Decision ServerChosen = new(HaikuModelId, "chosen by the Thambi server");
+
     private static readonly string[] CorrectionOrRetryPhrases =
     [
         "that's wrong", "that is wrong", "you're wrong", "you are wrong", "not right",

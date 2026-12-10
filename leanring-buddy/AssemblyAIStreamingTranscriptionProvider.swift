@@ -298,6 +298,10 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
 
     private var webSocketTask: URLSessionWebSocketTask?
     private var readyContinuation: CheckedContinuation<Void, Error>?
+    /// The ready/failed result when it arrives before `open()` has stored its continuation.
+    private var earlyReadyResult: Result<Void, Error>?
+    /// A server that upgrades the socket and then says nothing must not leave `open()` waiting forever.
+    private static let openTimeoutSeconds: TimeInterval = 8
     private var hasResolvedReadyContinuation = false
     private var hasDeliveredFinalTranscript = false
     private var isAwaitingExplicitFinalTranscript = false
@@ -344,7 +348,17 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
 
         try await withCheckedThrowingContinuation { continuation in
             stateQueue.async {
-                self.readyContinuation = continuation
+                if let earlyReadyResult = self.earlyReadyResult {
+                    self.earlyReadyResult = nil
+                    continuation.resume(with: earlyReadyResult)
+                } else {
+                    self.readyContinuation = continuation
+                }
+            }
+            stateQueue.asyncAfter(deadline: .now() + Self.openTimeoutSeconds) { [weak self] in
+                guard let self, !self.hasResolvedReadyContinuation else { return }
+                webSocketTask.cancel(with: .goingAway, reason: nil)
+                self.resolveReadyContinuationIfNeeded(with: .failure(AssemblyAIStreamingTranscriptionProviderError(message: "The speech service didn't answer in time.")))
             }
         }
     }
@@ -604,14 +618,12 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
         stateQueue.async {
             guard !self.hasResolvedReadyContinuation else { return }
             self.hasResolvedReadyContinuation = true
-
-            switch result {
-            case .success:
-                self.readyContinuation?.resume()
-            case .failure(let error):
-                self.readyContinuation?.resume(throwing: error)
+            guard let readyContinuation = self.readyContinuation else {
+                // open() hasn't stored its continuation yet; it picks this up when it does.
+                self.earlyReadyResult = result
+                return
             }
-
+            readyContinuation.resume(with: result)
             self.readyContinuation = nil
         }
     }

@@ -39,7 +39,7 @@ public class CloudClientTests
         var (request, body) = handler.Requests.Single();
         Assert.Equal("https://thambi.example.com/v1/messages", request.RequestUri!.ToString());
         Assert.Equal("Bearer " + Token, request.Headers.Authorization!.ToString());
-        Assert.Equal(ThambiCloud.DeepSeekModelId, JsonNode.Parse(body!)!["model"]!.GetValue<string>());
+        Assert.Equal(ThambiCloud.HaikuModelId, JsonNode.Parse(body!)!["model"]!.GetValue<string>());   // the server chooses
         Assert.False(request.Headers.Contains("X-Title"));
     }
 

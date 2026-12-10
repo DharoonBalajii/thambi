@@ -295,5 +295,37 @@ check(abs(leveledRMS - 0.1) < 0.005 && leveled.map(abs).max()! <= 0.9, "quiet vo
 check(PocketVoiceWav.leveled([0, 0, 0], targetRMS: 0.1, peakLimit: 0.9) == [0, 0, 0] && PocketVoiceWav.monoSamples(fromWav: Data(count: 100)) == nil, "silence stays silent, junk is refused")
 check(ThambiCloud.speechTokenURL(server: "https://thambi.example")?.absoluteString == "https://thambi.example/v1/speech/token", "speech token address")
 
+
+// MARK: Crash reports
+check(ThambiCrashScrub.isPlausibleDSN("https://0123456789abcdef0123456789abcdef@o12345.ingest.example.io/678"), "a Sentry address is accepted")
+check(!ThambiCrashScrub.isPlausibleDSN("http://0123456789abcdef@o1.ingest.example.io/1") && !ThambiCrashScrub.isPlausibleDSN("https://o1.example.io/1") && !ThambiCrashScrub.isPlausibleDSN(nil), "anything else is refused")
+check(ThambiCrashScrub.scrub("/Users/asha/Library/Application Support/Thambi/x.json") == "/Users/~/Library/Application Support/Thambi/x.json", "home folder name scrubbed")
+check(ThambiCrashScrub.scrub(#"C:\Users\Asha Rao\AppData"#) == #"C:\Users\~\AppData"#, "Windows home folder scrubbed")
+check(ThambiCrashScrub.scrub(#"D:\users\asha\x"#) == #"D:\Users\~\x"#, "lowercase users folder scrubbed")
+check(ThambiCrashScrub.scrub("mail asha.rao@college.edu") == "mail <email>", "email scrubbed")
+check(ThambiCrashScrub.scrub("t thb_" + String(repeating: "a", count: 43)) == "t thb_<token>", "access token scrubbed")
+check(ThambiCrashScrub.scrub("k sk-or-v1-abcdef123456") == "k <key>", "API key scrubbed")
+check(ThambiCrashScrub.scrub("c INV-ABCD-EFGH-JKLM") == "c <invite>", "invite scrubbed")
+check(ThambiCrashScrub.scrub(String(repeating: "x", count: 50), maxLength: 10).count == 10, "length capped")
+check(ThambiCrashScrub.scrub("/Users/Asha Rao/Documents/x") == "/Users/~/Documents/x", "home folder with a space scrubbed whole")
+check(ThambiCrashScrub.scrub("/Volumes/Asha USB/notes.pdf") == "/Volumes/~/notes.pdf", "drive name scrubbed")
+check(ThambiCrashScrub.scrub(#"\\ASHA-PC\share\x"#) == #"\\~\~\x"#, "network share scrubbed")
+check(ThambiCrashScrub.keptExceptionValue("Signal 6, Code 0", mechanism: "signal") != nil && ThambiCrashScrub.keptExceptionValue("App hanging for at least 2000 ms.", mechanism: "AppHang") != nil, "signal and hang words kept")
+check(ThambiCrashScrub.keptExceptionValue("EXC_BREAKPOINT > Fatal error: the answer was osmosis", mechanism: "mach") == nil && ThambiCrashScrub.keptExceptionValue("SIGABRT\nFatal error: osmosis", mechanism: "signal") == nil, "extra words after a system crash dropped")
+check(ThambiCrashScrub.keptExceptionValue("EXC_BAD_ACCESS > KERN_INVALID_ADDRESS at 0x10", mechanism: "mach") == "EXC_BAD_ACCESS > KERN_INVALID_ADDRESS at 0x10", "system crash words kept")
+check(ThambiCrashScrub.keptExceptionValue("Fatal error: the answer was photosynthesis", mechanism: "NSException") == nil && ThambiCrashScrub.keptExceptionValue("x", mechanism: nil) == nil, "other crash words dropped")
+
+// MARK: Saved files
+let savedFolder = FileManager.default.temporaryDirectory.appendingPathComponent("thambi-files-\(UUID().uuidString)")
+let savedFile = savedFolder.appendingPathComponent("cards.json")
+ThambiFiles.write(["a", "b"], to: savedFile)
+check(ThambiFiles.load([String].self, from: savedFile) == ["a", "b"], "queued write is read back")
+try? Data("[\"half a fi".utf8).write(to: savedFile)
+check(ThambiFiles.load([String].self, from: savedFile) == nil && !FileManager.default.fileExists(atPath: savedFile.path), "damaged file is not loaded and is moved away")
+let asideFiles = (try? FileManager.default.contentsOfDirectory(atPath: savedFolder.path)) ?? []
+check(asideFiles.count == 1 && asideFiles[0].hasPrefix("cards.json.corrupt-"), "damaged file kept beside it for recovery")
+check(ThambiFiles.load([String].self, from: savedFolder.appendingPathComponent("missing.json")) == nil && ((try? FileManager.default.contentsOfDirectory(atPath: savedFolder.path)) ?? []).count == 1, "a missing file is just empty")
+try? FileManager.default.removeItem(at: savedFolder)
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

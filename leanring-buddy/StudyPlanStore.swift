@@ -68,7 +68,7 @@ final class StudyPlanStore: ObservableObject {
     func loadIfNeeded() {
         guard !isLoaded else { return }
         isLoaded = true
-        if let data = try? Data(contentsOf: Self.file), let decoded = try? JSONDecoder().decode([SavedStudyPlan].self, from: data) {
+        if let decoded = ThambiFiles.load([SavedStudyPlan].self, from: Self.file) {
             plans = decoded.sorted { $0.examDate < $1.examDate }
         }
     }

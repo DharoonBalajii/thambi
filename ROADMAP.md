@@ -30,7 +30,7 @@ Every feature below is judged against three rules:
 - [x] Screenshot privacy: password apps, private windows, a never-capture list, and the app in front while a password is typed are left out
 - [x] Erase everything, on this Mac and the online friends profile on the server
 - [x] Thambi Cloud reachable from anywhere through a Cloudflare quick tunnel (address changes on restart; chat polls through it)
-- [x] A fixed address for Thambi Cloud, built into the app (Tailscale Funnel): an invite code is the only setup step
+- [x] A fixed address for Thambi Cloud, built into the app (`api.dhelix.site` through Cloudflare); students sign in with a Thambi account
 - [x] Spoken questions with no key on the student's computer: the server hands out short-lived AssemblyAI passes and rotates between several keys
 - [x] Thambi's voice inside the app (Pocket TTS through sherpa-onnx, Mac and Windows), downloaded once; the Python voice server is gone
 - [x] Speech recognition on a Windows PC with no Windows setting (Moonshine), for dictation and, if chosen, questions
@@ -80,7 +80,7 @@ Each of these is off by default and needs the user's explicit OK.
 
 - [x] A separate .NET 10 / WinUI 3 app in `windows/` with the same rules, reading the Mac's library, cards and plans files
 - [x] Drawings and 3D, do it for me, typing by voice, captions, flashcards, exam plans, friends (between PCs)
-- [x] Thambi Cloud answers and invite sign-up, online friends (works with the Mac, same encryption), screenshot privacy, Erase everything, draw while talking and all 20 3D models
+- [x] Thambi Cloud answers and account sign-in in the browser (server chooses the model), online friends (works with the Mac, same encryption), screenshot privacy, Erase everything, draw while talking and all 20 3D models
 - [ ] Run and check it on a real Windows PC (`windows/WINDOWS-CHECKLIST.md`)
 - [ ] Thambi's voice and Moonshine on ARM64 Windows PCs (needs the win-arm64 sherpa-onnx runtime)
 - [ ] Barge-in, reading an open PDF, teach-back, lecture capture and phone import on Windows

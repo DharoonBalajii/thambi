@@ -29,6 +29,33 @@ nonisolated enum ThambiFiles {
         return try? JSONDecoder().decode(type, from: data)
     }
 
+    /// Reads a saved file. One that exists but can't be decoded (half-written, damaged, or from a
+    /// newer version with a field this one doesn't know) is moved aside to
+    /// `<name>.corrupt-<date>` first, so the store starting empty can't overwrite it on its next save.
+    static func load<Value: Decodable>(_ type: Value.Type, from file: URL) -> Value? {
+        // Waits for queued writes so it never reads a file that is about to be replaced.
+        waitForWrites()
+        guard let data = try? Data(contentsOf: file) else { return nil }
+        if let value = try? JSONDecoder().decode(type, from: data) { return value }
+        moveAside(file)
+        return nil
+    }
+
+    /// Renames an unreadable file so it is kept for recovery. Returns the new location.
+    @discardableResult
+    static func moveAside(_ file: URL, now: Date = Date()) -> URL? {
+        let stamp = ISO8601DateFormatter.string(from: now, timeZone: .current, formatOptions: [.withFullDate, .withTime])
+        let aside = file.deletingLastPathComponent().appendingPathComponent("\(file.lastPathComponent).corrupt-\(stamp)")
+        do {
+            try FileManager.default.moveItem(at: file, to: aside)
+            print("⚠️ \(file.lastPathComponent) couldn't be read; kept as \(aside.lastPathComponent)")
+            return aside
+        } catch {
+            print("⚠️ \(file.lastPathComponent) couldn't be read or moved aside")
+            return nil
+        }
+    }
+
     /// Runs after every write queued so far (before quitting, and in tests).
     static func waitForWrites() { queue.sync {} }
 

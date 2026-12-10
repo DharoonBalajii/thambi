@@ -194,48 +194,113 @@ public sealed class StudyLibraryStore : IStudyLibrarySearch
 
     private void Load()
     {
+        List<StudyMaterial> materials;
         try
         {
             if (!File.Exists(MaterialsFile)) return;
             var stored = JsonSerializer.Deserialize<List<StoredMaterial>>(File.ReadAllText(MaterialsFile), StoredJson.Options) ?? [];
-            var materials = stored.Select(s => s.ToMaterial()).Where(m => m is not null).Select(m => m!).ToList();
-            var passages = new Dictionary<Guid, IReadOnlyList<StudyPassage>>();
-            foreach (var material in materials)
+            materials = stored.Select(s => s.ToMaterial()).Where(m => m is not null).Select(m => m!).ToList();
+        }
+        catch (JsonException)
+        {
+            // Starting empty would let the next import's Save() overwrite the whole list, so the
+            // unreadable file is kept beside it for recovery.
+            MoveAside(MaterialsFile);
+            return;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.Warn($"Library could not be read: {error.GetType().Name}");
+            return;
+        }
+
+        // One damaged passages file costs only that material's search, never the whole library:
+        // the material stays listed so the next Save() keeps it.
+        var passages = new Dictionary<Guid, IReadOnlyList<StudyPassage>>();
+        foreach (var material in materials)
+        {
+            var file = PassagesFile(material.Id);
+            if (!File.Exists(file)) file = Path.Combine(_directory, "passages", material.Id.ToString("D") + ".json");
+            if (!File.Exists(file)) continue;
+            try
             {
-                var file = PassagesFile(material.Id);
-                if (!File.Exists(file)) file = Path.Combine(_directory, "passages", material.Id.ToString("D") + ".json");
-                if (!File.Exists(file)) continue;
                 var storedPassages = JsonSerializer.Deserialize<List<StoredPassage>>(File.ReadAllText(file), StoredJson.Options) ?? [];
                 passages[material.Id] = storedPassages.Select(p => p.ToPassage()).ToList();
             }
-            lock (_gate)
+            catch (JsonException)
             {
-                _materials = materials;
-                _passages = passages;
-                RebuildIndexUnlocked();
+                MoveAside(file);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                _log.Warn($"Library passages could not be read: {error.GetType().Name}");
             }
         }
-        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+        lock (_gate)
         {
-            _log.Warn($"Library could not be read: {error.GetType().Name}");
+            _materials = materials;
+            _passages = passages;
+            RebuildIndexUnlocked();
         }
     }
 
+    /// <summary>Renames an unreadable file to <c>name.bad-yyyyMMdd-HHmmss</c> so it is never overwritten.</summary>
+    private void MoveAside(string file)
+    {
+        var aside = $"{file}.bad-{DateTime.Now:yyyyMMdd-HHmmss}";
+        try
+        {
+            File.Move(file, aside, overwrite: false);
+            _log.Warn($"Unreadable library file kept as {Path.GetFileName(aside)}");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.Warn($"Unreadable library file could not be moved aside: {error.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// Saves the list. A full disk or a locked file is logged, not thrown: it is called from button
+    /// handlers, and the whole list is still in memory, so the next successful save writes it all.
+    /// </summary>
     private void Save()
     {
         List<StoredMaterial> snapshot;
         lock (_gate) snapshot = _materials.Select(StoredMaterial.From).ToList();
-        Directory.CreateDirectory(_directory);
-        var temporary = MaterialsFile + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(snapshot, StoredJson.Options));
-        File.Move(temporary, MaterialsFile, overwrite: true);
+        try
+        {
+            Directory.CreateDirectory(_directory);
+            WriteReplacing(MaterialsFile, JsonSerializer.Serialize(snapshot, StoredJson.Options));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.Warn($"Library list could not be saved: {error.GetType().Name}");
+        }
         Changed?.Invoke();
     }
 
     private void WritePassages(Guid id, IReadOnlyList<StudyPassage> passages)
     {
         Directory.CreateDirectory(Path.Combine(_directory, "passages"));
-        File.WriteAllText(PassagesFile(id), JsonSerializer.Serialize(passages.Select(StoredPassage.From).ToList(), StoredJson.Options));
+        WriteReplacing(PassagesFile(id), JsonSerializer.Serialize(passages.Select(StoredPassage.From).ToList(), StoredJson.Options));
+    }
+
+    /// <summary>
+    /// Writes beside the file, then moves it into place, so a crash or a full disk leaves the old
+    /// file whole instead of half a new one. The temporary name is unique, so two saves can't collide.
+    /// </summary>
+    private static void WriteReplacing(string file, string contents)
+    {
+        var temporary = $"{file}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temporary, contents);
+            File.Move(temporary, file, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) try { File.Delete(temporary); } catch (IOException) { }
+        }
     }
 
     private void RebuildIndexUnlocked() =>

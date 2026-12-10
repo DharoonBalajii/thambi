@@ -108,7 +108,7 @@ final class StudyPracticeStore: ObservableObject {
     func loadIfNeeded() {
         guard !isLoaded else { return }
         isLoaded = true
-        if let data = try? Data(contentsOf: Self.cardsFile), let decoded = try? JSONDecoder().decode([StudyCard].self, from: data) {
+        if let decoded = ThambiFiles.load([StudyCard].self, from: Self.cardsFile) {
             cards = decoded
         }
     }

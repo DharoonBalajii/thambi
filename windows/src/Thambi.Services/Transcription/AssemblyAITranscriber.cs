@@ -110,6 +110,9 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
         _log.Warn($"The speech service turned away a token from key {slot + 1}; asking Thambi Cloud for another key.");
     }
 
+    /// <summary>How long opening the AssemblyAI socket may take before on-device speech takes over.</summary>
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(6);
+
     public async Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken)
     {
         (string Token, int? Slot)? token = null;
@@ -122,7 +125,26 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
         var slot = token.Value.Slot;
 
         var socket = _socketFactory();
-        await socket.ConnectAsync(TurnTranscriptAssembler.WebsocketUri(token.Value.Token, keyterms), cancellationToken).ConfigureAwait(false);
+        // A stalled connect must not leave the buddy on "Thinking": after ConnectTimeout it fails
+        // with TimeoutException, and TranscriberSelector falls back to on-device speech.
+        using (var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            connectTimeout.CancelAfter(ConnectTimeout);
+            try
+            {
+                await socket.ConnectAsync(TurnTranscriptAssembler.WebsocketUri(token.Value.Token, keyterms), connectTimeout.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                socket.Dispose();
+                throw new TimeoutException("The speech service didn't answer in time.");
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
         var session = new Session(socket, _log, () => NoteRefused(slot));
         session.StartReceiving();
         _ = PrefetchTokenAsync(CancellationToken.None); // keep one warm for the next press

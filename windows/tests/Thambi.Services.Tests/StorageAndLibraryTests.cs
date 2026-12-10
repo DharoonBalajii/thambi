@@ -162,6 +162,50 @@ public class StudyLibraryStoreTests
     }
 
     [Fact]
+    public async Task OneDamagedPassagesFile_KeepsTheRestOfTheLibrary()
+    {
+        using var folder = new TempFolder();
+        var first = folder.File("a.txt");
+        var second = folder.File("b.txt");
+        await File.WriteAllTextAsync(first, "paging splits memory into fixed size frames");
+        await File.WriteAllTextAsync(second, "segmentation splits memory into variable segments");
+        var store = Open(folder);
+        await store.AddFilesAsync([first, second], "OS", null, CancellationToken.None);
+        var damagedID = store.Materials.First(m => m.Title == "a").Id;
+        var passages = Directory.GetFiles(folder.File(Path.Combine("Library", "passages")), damagedID.ToString("D").ToUpperInvariant() + ".json").Single();
+        await File.WriteAllTextAsync(passages, "[{\"half a fi");
+
+        var reopened = Open(folder);
+        Assert.Equal(2, reopened.Materials.Count); // both still listed
+        var (sources, _) = await reopened.FindSourcesAsync("segmentation", null, 4, CancellationToken.None);
+        Assert.Equal("b", sources[0].MaterialTitle);
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(passages)!, "*.bad-*"));
+
+        // The next import keeps both old entries.
+        var third = folder.File("c.txt");
+        await File.WriteAllTextAsync(third, "thrashing happens when pages swap constantly");
+        await reopened.AddFilesAsync([third], "OS", null, CancellationToken.None);
+        Assert.Equal(3, Open(folder).Materials.Count);
+    }
+
+    [Fact]
+    public async Task UnreadableMaterialsList_IsMovedAsideNotOverwritten()
+    {
+        using var folder = new TempFolder();
+        var file = folder.File("a.txt");
+        await File.WriteAllTextAsync(file, "deadlock needs four conditions");
+        await Open(folder).AddFilesAsync([file], "OS", null, CancellationToken.None);
+        var list = folder.File(Path.Combine("Library", "materials.json"));
+        await File.WriteAllTextAsync(list, "{ not json");
+
+        var reopened = Open(folder);
+        Assert.True(reopened.IsEmpty);
+        var aside = Directory.GetFiles(folder.File("Library"), "materials.json.bad-*").Single();
+        Assert.Equal("{ not json", await File.ReadAllTextAsync(aside));
+        Assert.Empty(Directory.GetFiles(folder.File("Library"), "*.tmp"));
+    }
+
+    [Fact]
     public async Task Storage_MatchesTheMacFormat()
     {
         using var folder = new TempFolder();
@@ -268,6 +312,19 @@ public class StorageTests
     }
 
     [Fact]
+    public void FailedSettingsWrite_KeepsTheOldValueInMemory()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllText(folder.File("blocker"), "a file where the folder should be");
+        var store = new SettingsStore(folder.File("blocker/settings.json"));
+        var changed = false;
+        store.Changed += _ => changed = true;
+        Assert.ThrowsAny<IOException>(() => store.Update(s => s with { StudyMode = StudyMode.Restricted }));
+        Assert.Equal(StudyMode.Write, store.StudyMode); // memory and disk still agree
+        Assert.False(changed);
+    }
+
+    [Fact]
     public void BrokenSettings_FallBackToDefaults()
     {
         using var folder = new TempFolder();
@@ -312,6 +369,28 @@ public class EnvKeyImporterTests
         Assert.Equal([SecretKind.AssemblyAI], imported);
         Assert.Equal("aai-test", secrets.Read(SecretKind.AssemblyAI));
         Assert.False(File.Exists(env));
+        Assert.DoesNotContain(log.Lines, line => line.Contains("aai-test"));
+    }
+
+    private sealed class BrokenSecrets : ISecretStore
+    {
+        public string? Read(SecretKind kind) => null;
+        public void Write(SecretKind kind, string value) => throw new InvalidOperationException("Credential Manager is unavailable");
+        public void Delete(SecretKind kind) { }
+    }
+
+    [Fact]
+    public void Import_WhenTheSecretStoreFails_DoesNotThrowAndKeepsTheFile()
+    {
+        using var folder = new TempFolder();
+        var env = folder.File(".env");
+        File.WriteAllText(env, "ASSEMBLYAI_API_KEY=aai-test\n");
+        var log = new RecordingLog();
+
+        var imported = EnvKeyImporter.ImportAndDelete(new BrokenSecrets(), [env], log);
+
+        Assert.Empty(imported);
+        Assert.True(File.Exists(env)); // nothing was saved, so nothing is lost
         Assert.DoesNotContain(log.Lines, line => line.Contains("aai-test"));
     }
 

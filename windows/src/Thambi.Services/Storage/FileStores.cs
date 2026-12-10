@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Thambi.Core;
+using Thambi.Core.Cloud;
 using Thambi.Core.ComputerControl;
 using Thambi.Core.Dictation;
 using Thambi.Core.Input;
@@ -29,9 +30,17 @@ public sealed class FileTextStore(string path, string header) : ITextFileStore
     public void Save(string contents)
     {
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
-        var temporary = Path + ".tmp";
-        File.WriteAllText(temporary, contents, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        File.Move(temporary, Path, overwrite: true);
+        // A unique temporary name: two saves at once (memory from an answer, an edit) can't collide.
+        var temporary = $"{Path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(temporary, contents, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(temporary, Path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) try { File.Delete(temporary); } catch (IOException) { }
+        }
     }
 
     /// <summary>Creates the file with its explanatory header if missing, so "Edit" has something to open.</summary>
@@ -72,6 +81,10 @@ public sealed record ThambiSettings
     public bool FriendsEnabled { get; init; }
     /// <summary>The Thambi server's address (the token is in Credential Manager). Empty means the built-in one.</summary>
     public string CloudServer { get; init; } = "";
+    /// <summary>The Thambi account's username once signed in (the email stays with the server).</summary>
+    public string CloudAccountName { get; init; } = "";
+    /// <summary>Set after the first account sign-in, so an old access token is offered to the server only once.</summary>
+    public bool CloudAccountUsed { get; init; }
     /// <summary>Online friends through the Thambi server (off until the student turns it on).</summary>
     public bool OnlineFriendsEnabled { get; init; }
     public string OnlineFriendsName { get; init; } = "";
@@ -81,6 +94,8 @@ public sealed record ThambiSettings
     /// <summary>Executable names (such as "keepass.exe") whose windows never go in a screenshot.</summary>
     public IReadOnlyList<string> NeverCaptureApps { get; init; } = [];
     public bool LeaveOutPrivateWindows { get; init; } = true;
+    /// <summary>Send crash reports (the error's type and place, nothing personal) to Sentry. On until turned off.</summary>
+    public bool CrashReportsEnabled { get; init; } = true;
 
     public ThambiSettings Normalized() => this with
     {
@@ -92,6 +107,7 @@ public sealed record ThambiSettings
         DictationCleanup = Enum.IsDefined(DictationCleanup) ? DictationCleanup : DictationCleanupMode.Simple,
         ControlApprovalMode = Enum.IsDefined(ControlApprovalMode) ? ControlApprovalMode : ControlApprovalMode.EveryStep,
         CloudServer = (CloudServer ?? "").Trim() is { Length: <= 200 } server ? server : "",
+        CloudAccountName = ThambiCloud.IsPlausibleUsername(CloudAccountName) ? CloudAccountName : "",
         OnlineFriendsName = (OnlineFriendsName ?? "").Trim() is { Length: <= 40 } name ? name : "",
         FriendsPageMode = FriendsPageMode is "wifi" ? "wifi" : "online",
         NeverCaptureApps = (NeverCaptureApps ?? []).Select(app => app.Trim().ToLowerInvariant()).Where(app => app.Length is > 0 and <= 260).Distinct().Take(200).ToList(),
@@ -134,11 +150,20 @@ public sealed class SettingsStore : IAskSettings, IControlSettings
         lock (_gate)
         {
             updated = change(_current).Normalized();
-            _current = updated;
+            // Saved first: if the write fails, memory keeps the old value too, so the page and the
+            // keyboard hook (which only hears Changed) can't disagree.
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            var temporary = _path + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(updated, Json));
-            File.Move(temporary, _path, overwrite: true);
+            var temporary = $"{_path}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(temporary, JsonSerializer.Serialize(updated, Json));
+                File.Move(temporary, _path, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(temporary)) try { File.Delete(temporary); } catch (IOException) { }
+            }
+            _current = updated;
         }
         Changed?.Invoke(updated);
     }
