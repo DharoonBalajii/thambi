@@ -174,6 +174,12 @@ enum DesignGalleryDebug {
                 await render(CommandPalette(items: items, findPassages: { _ in [] }, onClose: {}).padding(40), width: 720, to: output, name: "palette", dark: dark)
             }
         }
+        if wanted("connect-phone") {
+            for dark in [false, true] {
+                await render(ConnectPhoneView(model: .preview(connected: false)), width: ConnectPhoneView.width, to: output, name: "connect-phone", dark: dark)
+                await render(ConnectPhoneView(model: .preview(connected: true)), width: ConnectPhoneView.width, to: output, name: "connect-phone-done", dark: dark)
+            }
+        }
         print("🖼️ Gallery written to \(output.path)")
         NSApp.terminate(nil)
     }

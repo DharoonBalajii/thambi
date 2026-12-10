@@ -47,6 +47,7 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     let companionManager = CompanionManager()
     private let mainWindowController = MainWindowController()
     private let onboardingWindowController = OnboardingWindowController()
+    private let connectPhoneWindowController = ConnectPhoneWindowController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -62,6 +63,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                     self?.showMainWindow()
                 }
             }
+        }
+        // "Connect phone" in the menu bar panel: the pairing code for the Thambi Phone app.
+        NotificationCenter.default.addObserver(forName: ConnectPhoneWindowController.openNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.connectPhoneWindowController.show() }
         }
         print("🎯 Thambi: Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")")
 
