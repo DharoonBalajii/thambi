@@ -86,11 +86,21 @@ public sealed partial class SettingsPage : Page
         if (!_signingIn) AccountState.Text = name is not null ? $"Signed in as {name}." : hasToken ? "Ready to ask with your access token." : "Not signed in.";
         SignInButton.Visibility = name is null ? Visibility.Visible : Visibility.Collapsed;
         SignOutButton.Visibility = hasToken ? Visibility.Visible : Visibility.Collapsed;
+        // Pairing a phone needs this PC's own sign-in (its access token).
+        PhoneSection.Visibility = hasToken ? Visibility.Visible : Visibility.Collapsed;
         if (!hasToken) LimitsText.Visibility = Visibility.Collapsed;
 #if DEBUG
         OwnSpeechKeyRow.Visibility = AssemblyAIState.Visibility = Visibility.Visible;
 #endif
         AssemblyAIState.Text = App.Host.HasAssemblyAIKey ? "saved" : "not saved: Thambi Cloud is used";
+    }
+
+    private async void OnConnectPhone(object sender, RoutedEventArgs e)
+    {
+        ConnectPhoneButton.IsEnabled = false;
+        try { await ConnectPhoneDialog.ShowAsync(XamlRoot); }
+        catch (Exception) { /* another dialog was already open */ }
+        finally { ConnectPhoneButton.IsEnabled = true; }
     }
 
     private void SaveKey(SecretKind kind, PasswordBox box)

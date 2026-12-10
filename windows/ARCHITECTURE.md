@@ -145,6 +145,7 @@ not only on a Windows machine.
 | `ClaudeAPI.makeRequestBody` + SSE loop | `Core/Ai/AnthropicRequest`, `Core/Ai/SseReader`, `Services/Ai/CloudAnswerModel` (through Thambi Cloud) |
 | `ThambiCloud` (address rules, account replies, daily limits, server errors) | `Core/Cloud/ThambiCloud`, `Services/Cloud/CloudSignup` |
 | `ThambiAccount` (Clerk sign-in, token trade, limits, sign out) | `Services/Cloud/CloudAccount` + `LoopbackSignin` (sign-in in the browser on the server's `/account/windows` page, handed back to 127.0.0.1; no Clerk SDK for Windows) |
+| `ThambiPhone` + `ConnectPhoneWindow` (Connect phone: pairing QR code, phones on the account) | `Core/Cloud/ThambiPhone` + `Services/Cloud/PhoneDevices` (QR PNG with QRCoder) + `App/Pages/ConnectPhoneDialog` (Settings, Phone) |
 | `OnlineChat` (sealing, codes, events) | `Core/Chat/OnlineChat`, `Core/Chat/X25519`, `Core/Chat/ChaChaPoly` |
 | `OnlineChatStore` | `Services/Social/OnlineFriendsStore` + `App/Pages/OnlineFriendsPanel` |
 | `ScreenPrivacy` (left-out windows, erase) | `Core/Privacy/ScreenPrivacy` + `Platform/Capture/PrivateWindows`, `ThambiHost.EraseEverythingAsync` |

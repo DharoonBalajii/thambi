@@ -118,6 +118,7 @@ in one place, `windows/Directory.Packages.props`; never put a version in a `.csp
 | SkiaSharp | 3.119.4 | Services (rendering overlay frames, drawings) |
 | PdfPig | 0.1.16 | Services (reading PDFs) |
 | Sentry | 7.1.0 | Services (crash reports) |
+| QRCoder | 1.6.0 | Services (Connect phone QR code; keep 1.6.0, later versions pull in System.Drawing.Common) |
 | Microsoft.NET.Test.Sdk / xunit / xunit.runner.visualstudio | 18.11.1 / 2.9.3 / 3.1.5 | tests |
 
 Downloaded by the app at run time, not at build time (SHA-256 checked):
