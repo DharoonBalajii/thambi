@@ -68,6 +68,7 @@ struct CompanionPanelView: View {
 
                 PanelSection(title: "Answers", summary: answersSummary, isExpanded: $isAnswersSectionExpanded) {
                     answersFromRow
+                    phoneRow
                     studyModeRow
                     appearanceRow
                     voiceSpeedRow
@@ -505,6 +506,18 @@ struct CompanionPanelView: View {
                 .font(DS.font(11, .medium))
                 .foregroundColor(DS.Colors.accentText)
                 .pointerCursor()
+        }
+    }
+
+    /// The Thambi Phone app: exams, reminders and notes on the phone (ConnectPhoneWindow.swift).
+    @ViewBuilder
+    private var phoneRow: some View {
+        if isCloudReady {
+            settingRow("Phone", help: "Show a code to connect the Thambi app on your phone") {
+                outlinedButton("Connect phone", help: "Show a code to scan with the Thambi app on your phone") {
+                    NotificationCenter.default.post(name: ConnectPhoneWindowController.openNotification, object: nil)
+                }
+            }
         }
     }
 

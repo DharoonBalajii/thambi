@@ -103,6 +103,7 @@ Pure rules (no UI, unit-tested) sit next to a store (state and files) and a page
 | Molecules and crystals | `ThambiMolecules.swift` | | drawing window |
 | Answer language and length | `StudyLanguage.swift`, `StudyAnswerFormat.swift` | | Ask page |
 | Command palette (Command + K) | `StudyPalette.swift` | | `CommandPalette.swift` |
+| Connect phone (pairing code as a QR code, phones on the account) | `ThambiPhone.swift` | Thambi Cloud `/v1/devices` | `ConnectPhoneWindow.swift` (panel: Answers, Phone) |
 | Privacy consent and data folder permissions | `ThambiPrivacy.swift` (`currentVersion`, raise it when `Legal/PRIVACY.md` changes) | `ThambiFiles.swift` (0600 JSON writes) | consent sheet |
 
 `CompanionManager` is split by job: `+Answers`, `+Control`, `+Dictation`, `+Pointing`, `+Debug` (Debug builds only).
