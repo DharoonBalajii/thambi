@@ -148,7 +148,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               if (ok == true) {
                 store.remove('document', widget.id);
                 store.remove('reading_pos', widget.id);
-                if (context.mounted) context.pop();
+                // Opened from a link there is nothing behind it to go back to.
+                if (context.mounted) context.canPop() ? context.pop() : context.go('/notes');
               }
             }
           },
