@@ -13,6 +13,7 @@
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="PdfPig" />
     <PackageReference Include="Sentry" />
+    <PackageReference Include="QRCoder" />
   </ItemGroup>
   <ItemGroup>
     <!-- Thambi's voice: a CC0 recording from Kyutai's voice-donation project (see THIRD-PARTY-NOTICES.md). -->

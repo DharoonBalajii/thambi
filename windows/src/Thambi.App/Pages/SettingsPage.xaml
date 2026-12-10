@@ -37,6 +37,12 @@
                 </StackPanel>
             </Expander>
 
+            <StackPanel x:Name="PhoneSection" Spacing="6" Visibility="Collapsed">
+                <TextBlock Text="Phone" Style="{StaticResource ThambiSectionTitleStyle}" />
+                <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Your exams, reminders and notes on your phone too, with the Thambi app. Show a code here and scan it with the phone." />
+                <Button x:Name="ConnectPhoneButton" Content="Connect phone" Click="OnConnectPhone" Margin="0,4,0,0" />
+            </StackPanel>
+
             <TextBlock Text="Hearing you" Style="{StaticResource ThambiSectionTitleStyle}" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Spoken questions go through Thambi Cloud, so there is no key to add. Each one is turned into text by AssemblyAI." />
             <Grid x:Name="OwnSpeechKeyRow" ColumnSpacing="8" Margin="0,8,0,0" Visibility="Collapsed">

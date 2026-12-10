@@ -8,6 +8,8 @@
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="Sentry" Version="7.1.0" />
+    <!-- QR codes for Connect phone (MIT). 1.6.0, not later: from 1.7 the net6+ build pulls in System.Drawing.Common. -->
+    <PackageVersion Include="QRCoder" Version="1.6.0" />
     <!-- sherpa-onnx native libraries (Apache-2.0): only the platforms used. The C# wrapper is in src/ThirdParty.SherpaOnnx. -->
     <PackageVersion Include="org.k2fsa.sherpa.onnx.runtime.win-x64" Version="2.0.3" />
     <PackageVersion Include="org.k2fsa.sherpa.onnx.runtime.osx-arm64" Version="2.0.3" />

@@ -49,6 +49,7 @@ Each row is checked in the running Windows app.
 | T25 | Online friends between Windows and the Mac | checklist §13 Online | todo | needs the owner's Mac |
 | T26 | Erase everything | checklist §9b | todo | do it last |
 | T27 | Crash reports: switch in Settings, Privacy; a test crash reaches Sentry with no personal data | §6b | todo | needs `sentry.env` on the PC, see the 2026-12-09 log |
+| T28 | Connect phone: Settings, Phone shows a QR code and a typed code with a countdown; the phone app pairs; the phone appears in the list and Remove signs it out | §6b | todo | added by the Mac on 2026-12-10, see the log |
 
 Instructions for Claude Code on the owner's Windows laptop. The owner will say something like
 "follow windows.md". Read this whole file first, then work through it in order.
@@ -502,3 +503,25 @@ Newest entry at the bottom. One entry per sitting or per group of checks. Format
 - Open questions for Windows: none.
 - Next: build `Thambi.App` first; then in T5 press the talk keys twice quickly and check the
   second question is heard whole.
+
+### 2026-12-10 — Mac
+- Did: Connect phone for the Thambi Phone app (the Mac got the same today).
+  - `Thambi.Core/Cloud/ThambiPhone.cs` (port of `ThambiPhone.swift`): addresses, reading the
+    pairing code (a malformed code is refused, a lifetime over 5 minutes is not trusted), the QR
+    text `thambi-pair:CODE`, countdown, phone list, "last active" wording. 21 tests in
+    `PhoneTests`.
+  - `Thambi.Services/Cloud/PhoneDevices.cs`: pair code, list and remove through Thambi Cloud
+    `/v1/devices` with the token from Credential Manager; `QrPng` makes the picture with QRCoder
+    1.6.0 (MIT, no dependencies on net6+; later versions pull in System.Drawing.Common, so keep
+    1.6.0). 8 tests in `PhoneDevicesTests`. A QR PNG from it was decoded on the Mac and read back
+    exactly.
+  - `Thambi.App/Pages/ConnectPhoneDialog.cs` (built in code) and a Phone section in
+    `SettingsPage.xaml` (shown once signed in). Remove asks in a flyout, because WinUI allows one
+    ContentDialog at a time. The dialog file compiled against Windows App SDK 1.8 on the Mac with
+    no C# errors; the XAML change is uncompiled.
+  - Tests: 377 Core and 142 Services pass on the Mac.
+- Result: nothing tested on Windows yet.
+- Live questions used: 0 this time, 0 so far.
+- Open questions for Windows: none.
+- Next: build `Thambi.App` first; then T28 with the phone app (an Android phone or the emulator:
+  type the code if the camera can't see the screen).
