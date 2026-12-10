@@ -44,7 +44,7 @@ enum DS {
         static let textPrimary = Color(light: "#1C1C1E", dark: "#F3F3F4", lightContrast: "#000000", darkContrast: "#FFFFFF")
         static let textSecondary = Color(light: "#48484D", dark: "#BDBDC2", lightContrast: "#2C2C30", darkContrast: "#DADADE")
         /// Labels, timestamps and hints. Still at least 4.5:1 on every surface.
-        static let textTertiary = Color(light: "#68686E", dark: "#9A9AA0", lightContrast: "#46464B", darkContrast: "#BBBBC0")
+        static let textTertiary = Color(light: "#64646A", dark: "#9A9AA0", lightContrast: "#46464B", darkContrast: "#BBBBC0")
         /// Text on the amber fill.
         static let textOnAccent = Color(light: "#FFFFFF", dark: "#1E1405")
 
@@ -71,7 +71,7 @@ enum DS {
 
         // Cool blue: Thambi. A clear blue, never violet.
 
-        static let cool = Color(light: "#1F6BE0", dark: "#6AAEFF", lightContrast: "#0F4FB3", darkContrast: "#99C8FF")
+        static let cool = Color(light: "#1B60C9", dark: "#6AAEFF", lightContrast: "#0F4FB3", darkContrast: "#99C8FF")
         static let coolDeep = Color(light: "#1857BA", dark: "#3D8BF2")
         static let coolSubtle = Color(light: "#E7F0FD", dark: "#15263D", lightContrast: "#CFE0FA", darkContrast: "#1D3556")
         /// The buddy, its labels and its arrow on screen. Readable over light and dark pages.

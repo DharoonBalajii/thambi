@@ -18,11 +18,13 @@ class Group extends StatelessWidget {
       if (i > 0) rows.add(Divider(indent: Space.lg, color: c.border));
       rows.add(children[i]);
     }
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(color: c.surface1, borderRadius: BorderRadius.circular(Radii.lg)),
+    // Material, not a coloured box: list rows paint their tap ripple on the nearest Material, and a
+    // coloured box in between would hide it.
+    return Material(
+      color: c.surface1,
+      borderRadius: BorderRadius.circular(Radii.lg),
       clipBehavior: Clip.antiAlias,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+      child: Padding(padding: padding, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows)),
     );
   }
 }

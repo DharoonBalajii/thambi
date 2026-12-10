@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import 'api.dart';
 import 'local_store.dart';
+import 'loopback_signin.dart';
 import 'push.dart';
 import 'session.dart';
 import 'sync_engine.dart';
@@ -45,7 +46,9 @@ class AppController extends ChangeNotifier {
   }
 
   void _onSync() {
-    if (sync?.state == SyncState.signedOut) unawaited(signOut(serverToo: false));
+    // After this notification ends: signing out disposes the sync engine, which must not happen
+    // while it is still notifying its listeners.
+    if (sync?.state == SyncState.signedOut) scheduleMicrotask(() => unawaited(signOut(serverToo: false)));
   }
 
   int _lastDirtyCheck = 0;
@@ -60,6 +63,35 @@ class AppController extends ChangeNotifier {
   /// Pairs with the code shown on the Mac (scanned or typed).
   Future<void> pair(String code, String deviceName) async {
     final result = await ThambiApi(baseUrl: server).pair(code, deviceName);
+    final s = Session(token: result.token, name: result.name, deviceId: result.deviceId, server: server);
+    await vault.save(s);
+    _useSession(s);
+    notifyListeners();
+  }
+
+  /// Signs in with a Thambi account through the browser. Returns the Clerk session token when the
+  /// server needs an invite code first (call [finishAccountSignIn] with it), otherwise null.
+  /// Null with no session also means the student gave up or the time ran out: see [signedIn].
+  Future<AccountSignIn> signInWithAccount(String deviceName, {Future<void>? cancel}) async {
+    final listener = await LoopbackSignin.start(server);
+    try {
+      if (!await listener.openBrowser(server)) return const AccountSignIn.noBrowser();
+      final clerkSession = await listener.waitForSession(cancel: cancel);
+      if (clerkSession == null) return const AccountSignIn.gaveUp();
+      try {
+        await finishAccountSignIn(clerkSession, deviceName);
+        return const AccountSignIn.done();
+      } on ApiError catch (e) {
+        if (e.type == 'invite_required') return AccountSignIn.needsInvite(clerkSession);
+        rethrow;
+      }
+    } finally {
+      await listener.close();
+    }
+  }
+
+  Future<void> finishAccountSignIn(String clerkSession, String deviceName, {String? invite}) async {
+    final result = await ThambiApi(baseUrl: server).accountToken(clerkSession, deviceName, invite: invite);
     final s = Session(token: result.token, name: result.name, deviceId: result.deviceId, server: server);
     await vault.save(s);
     _useSession(s);
@@ -86,6 +118,17 @@ class AppController extends ChangeNotifier {
     store.wipe();
     notifyListeners();
   }
+}
+
+enum AccountSignInOutcome { done, needsInvite, gaveUp, noBrowser }
+
+class AccountSignIn {
+  const AccountSignIn.done() : outcome = AccountSignInOutcome.done, clerkSession = null;
+  const AccountSignIn.needsInvite(String this.clerkSession) : outcome = AccountSignInOutcome.needsInvite;
+  const AccountSignIn.gaveUp() : outcome = AccountSignInOutcome.gaveUp, clerkSession = null;
+  const AccountSignIn.noBrowser() : outcome = AccountSignInOutcome.noBrowser, clerkSession = null;
+  final AccountSignInOutcome outcome;
+  final String? clerkSession;
 }
 
 /// Set in main() with the real controller.

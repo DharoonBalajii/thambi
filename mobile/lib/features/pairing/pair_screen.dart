@@ -1,5 +1,7 @@
 // First screen: link this phone to the student's Thambi account by scanning the code the Mac
-// shows (Settings, Connect phone), or typing it.
+// shows (Settings, Connect phone), typing it, or signing in with the account in the browser.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +29,9 @@ class _PairScreenState extends ConsumerState<PairScreen> {
   final _code = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  /// Set while the browser sign-in is open; completing it gives up the wait.
+  Completer<void>? _browserWait;
 
   @override
   void dispose() {
@@ -56,6 +61,69 @@ class _PairScreenState extends ConsumerState<PairScreen> {
     }
   }
 
+  Future<void> _signInWithAccount() async {
+    final cancel = Completer<void>();
+    setState(() {
+      _busy = true;
+      _browserWait = cancel;
+      _error = null;
+    });
+    final app = ref.read(appProvider);
+    try {
+      final result = await app.signInWithAccount('Android phone', cancel: cancel.future);
+      switch (result.outcome) {
+        case AccountSignInOutcome.done:
+          HapticFeedback.lightImpact();
+        case AccountSignInOutcome.gaveUp:
+          break;
+        case AccountSignInOutcome.noBrowser:
+          if (mounted) setState(() => _error = 'No browser opened. Install or turn on a browser, then try again.');
+        case AccountSignInOutcome.needsInvite:
+          if (!mounted) return;
+          final invite = await _askForInvite();
+          if (invite == null) return;
+          await app.finishAccountSignIn(result.clerkSession!, 'Android phone', invite: invite);
+          HapticFeedback.lightImpact();
+      }
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not reach Thambi Cloud. Check your connection.');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _browserWait = null;
+        });
+      }
+    }
+  }
+
+  Future<String?> _askForInvite() {
+    final field = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Invite code'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Enter your invite code once to turn on Thambi Cloud for this account. Do it within a minute, or sign in again.'),
+          const SizedBox(height: Space.md),
+          TextField(
+            controller: field,
+            autofocus: true,
+            autocorrect: false,
+            style: const TextStyle(fontFamily: monoFamily),
+            onSubmitted: (v) => Navigator.of(context).pop(v),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(field.text), child: const Text('Continue')),
+        ],
+      ),
+    ).whenComplete(field.dispose);
+  }
+
   Future<void> _scan() async {
     final raw = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const _ScanPage(), fullscreenDialog: true));
     if (raw != null) await _submit(raw);
@@ -69,12 +137,16 @@ class _PairScreenState extends ConsumerState<PairScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(Space.xl, Space.xxl * 2, Space.xl, Space.xl),
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: c.coolSubtle, borderRadius: BorderRadius.circular(Radii.md)),
-              child: Icon(Icons.school_outlined, color: c.cool, size: 28),
+            // A ListView stretches its children; Align keeps the tile square.
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                width: 56,
+                height: 56,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: c.coolSubtle, borderRadius: BorderRadius.circular(Radii.md)),
+                child: Icon(Icons.school_outlined, color: c.cool, size: 28),
+              ),
             ),
             const SizedBox(height: Space.xl),
             Text('Thambi on your phone', style: context.text.headlineMedium),
@@ -102,6 +174,22 @@ class _PairScreenState extends ConsumerState<PairScreen> {
               ),
               onSubmitted: _submit,
             ),
+            const SizedBox(height: Space.xxl),
+            Text('No Mac? Use Thambi on your phone alone.', style: context.text.labelMedium),
+            const SizedBox(height: Space.sm),
+            if (_browserWait == null)
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _signInWithAccount,
+                icon: const Icon(Icons.person_outline),
+                label: const Text('Sign in with a Thambi account'),
+              )
+            else
+              Row(children: [
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(width: Space.md),
+                Expanded(child: Text('Finish signing in in your browser, then come back here.', style: context.text.bodyMedium)),
+                TextButton(onPressed: () => _browserWait?.complete(), child: const Text('Cancel')),
+              ]),
             AnimatedSize(
               duration: Motion.of(context, Motion.fast),
               child: _error == null

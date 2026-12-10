@@ -1,5 +1,6 @@
 // Add an exam schedule: pick 1 to 3 screenshots, Thambi reads them in one AI call, then a sheet
 // checks every row with the student before anything is saved. Wrong rows are fixed right there.
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -380,15 +381,35 @@ class _VerifySheetState extends State<VerifySheet> {
   }
 }
 
-class _SavedDialog extends StatelessWidget {
+class _SavedDialog extends StatefulWidget {
   const _SavedDialog({required this.count});
   final int count;
 
   @override
+  State<_SavedDialog> createState() => _SavedDialogState();
+}
+
+class _SavedDialogState extends State<_SavedDialog> {
+  // Closes itself once; started here, not in build, so a redraw doesn't start another.
+  late final Timer _close = Timer(const Duration(milliseconds: 1100), () {
+    if (mounted) Navigator.of(context).maybePop();
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _close;
+  }
+
+  @override
+  void dispose() {
+    _close.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    Future.delayed(const Duration(milliseconds: 1100), () {
-      if (context.mounted) Navigator.of(context).maybePop();
-    });
+    final count = widget.count;
     return Dialog(
       child: Padding(
         padding: const EdgeInsets.all(Space.xxl),

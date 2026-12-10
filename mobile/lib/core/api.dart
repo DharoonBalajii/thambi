@@ -71,7 +71,8 @@ class ThambiApi {
     final request = http.Request(method, Uri.parse('$baseUrl$path'))..headers.addAll(_headers);
     if (body != null) request.body = jsonEncode(body);
     final response = await http.Response.fromStream(await _client.send(request).timeout(_timeout));
-    final text = response.body;
+    // JSON is always UTF-8 (RFC 8259); don't let a missing charset turn it into Latin-1.
+    final text = utf8.decode(response.bodyBytes, allowMalformed: true);
     Object? decoded;
     try {
       decoded = text.isEmpty ? <String, dynamic>{} : jsonDecode(text);
@@ -95,6 +96,28 @@ class ThambiApi {
   Future<PairResult> pair(String code, String deviceName) async {
     final json = await _json('POST', '/v1/devices/pair', {'code': code, 'name': deviceName, 'platform': 'android'});
     return PairResult(json['token'] as String, json['name'] as String, (json['device_id'] as num).toInt());
+  }
+
+  /// Trades a short-lived Clerk session token (from the browser sign-in) for this phone's own
+  /// device token. The Mac keeps its token: a phone gets a new device row, never a rotation.
+  Future<PairResult> accountToken(String clerkSession, String deviceName, {String? invite}) async {
+    final request = http.Request('POST', Uri.parse('$baseUrl/v1/account/token'))
+      ..headers['content-type'] = 'application/json'
+      ..headers['authorization'] = 'Bearer $clerkSession'
+      ..body = jsonEncode({
+        'device': {'name': deviceName, 'platform': 'android'},
+        if (invite != null && invite.trim().isNotEmpty) 'invite': invite.trim(),
+      });
+    final response = await http.Response.fromStream(await _client.send(request).timeout(_timeout));
+    Object? decoded;
+    try {
+      decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));
+    } catch (_) {}
+    if (response.statusCode >= 400) throw _errorFrom(response.statusCode, decoded);
+    if (decoded is! Map<String, dynamic> || decoded['token'] is! String || decoded['device_id'] is! num) {
+      throw ApiError(response.statusCode, 'api_error', 'Thambi Cloud sent an answer it could not read.');
+    }
+    return PairResult(decoded['token'] as String, '${decoded['name'] ?? ''}', (decoded['device_id'] as num).toInt());
   }
 
   Future<void> updateDevice({String? fcmToken, String? timeZone}) async {

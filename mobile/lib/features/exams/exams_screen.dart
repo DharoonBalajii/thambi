@@ -82,7 +82,8 @@ class ExamDetailScreen extends ConsumerWidget {
       if (result.deleted) {
         store.remove('exam', exam.id);
         HapticFeedback.lightImpact();
-        if (context.mounted) context.pop();
+        // Opened from a link there is nothing behind it to go back to.
+        if (context.mounted) context.canPop() ? context.pop() : context.go('/exams');
       } else if (result.exam != null) {
         store.putExam(result.exam!);
       }

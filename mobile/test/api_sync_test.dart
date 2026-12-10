@@ -1,0 +1,165 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:thambi_phone/core/api.dart';
+import 'package:thambi_phone/core/local_store.dart';
+import 'package:thambi_phone/core/sync_engine.dart';
+
+import 'support/fake_cloud.dart';
+import 'support/sample_data.dart';
+
+http.Response json(int status, Object body) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+
+void main() {
+  group('API client', () {
+    test('pairing sends the code and reads the device token', () async {
+      late Map<String, dynamic> sent;
+      final api = ThambiApi(client: MockClient((r) async {
+        expect(r.url.path, '/v1/devices/pair');
+        expect(r.headers.containsKey('authorization'), isFalse);
+        sent = jsonDecode(r.body) as Map<String, dynamic>;
+        return json(200, {'token': 'thb_phone', 'name': 'asha', 'device_id': 7});
+      }));
+      final result = await api.pair('ABCDE-FGHJK', 'Android phone');
+      expect(sent, {'code': 'ABCDE-FGHJK', 'name': 'Android phone', 'platform': 'android'});
+      expect((result.token, result.name, result.deviceId), ('thb_phone', 'asha', 7));
+    });
+
+    test("the server's error message reaches the student", () async {
+      final api = ThambiApi(client: MockClient((_) async => json(410, {'error': {'type': 'code_expired', 'message': 'That code has run out. Make a new one on your Mac.'}})));
+      expect(() => api.pair('ABCDE-FGHJK', 'p'), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('run out')).having((e) => e.type, 'type', 'code_expired')));
+    });
+
+    test('text is read as UTF-8 even when the server names no charset', () async {
+      final api = ThambiApi(token: 't', client: MockClient((_) async => http.Response.bytes(utf8.encode(jsonEncode({'name': 'அஷா – today’s'})), 200, headers: {'content-type': 'application/json'})));
+      expect((await api.me())['name'], 'அஷா – today’s');
+    });
+
+    test('a server failure without a body gets a plain message', () async {
+      final api = ThambiApi(client: MockClient((_) async => http.Response('<html>bad gateway</html>', 502)));
+      expect(() => api.me(), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('not answering'))));
+    });
+
+    test('account sign-in sends the Clerk pass, the device and the invite', () async {
+      late http.Request seen;
+      final api = ThambiApi(client: MockClient((r) async {
+        seen = r;
+        return json(200, {'token': 'thb_new', 'name': 'asha', 'device_id': 3, 'new_account': false});
+      }));
+      final result = await api.accountToken('clerk.session.jwt', 'Android phone', invite: '  INV-1 ');
+      expect(seen.url.path, '/v1/account/token');
+      expect(seen.headers['authorization'], 'Bearer clerk.session.jwt');
+      expect(jsonDecode(seen.body), {'device': {'name': 'Android phone', 'platform': 'android'}, 'invite': 'INV-1'});
+      expect(result.token, 'thb_new');
+    });
+
+    test('account sign-in: invite needed is reported by type', () async {
+      final api = ThambiApi(client: MockClient((_) async => json(403, {'error': {'type': 'invite_required', 'message': 'Enter your invite code.'}})));
+      expect(() => api.accountToken('jwt', 'p'), throwsA(isA<ApiError>().having((e) => e.type, 'type', 'invite_required')));
+    });
+
+    test('account sign-in: an answer without a token is refused', () async {
+      final api = ThambiApi(client: MockClient((_) async => json(200, {'name': 'asha'})));
+      expect(() => api.accountToken('jwt', 'p'), throwsA(isA<ApiError>()));
+    });
+
+    test('ask joins the text blocks of a whole answer', () async {
+      final api = ThambiApi(token: 'thb_phone', client: MockClient((r) async {
+        expect(r.headers['authorization'], 'Bearer thb_phone');
+        return json(200, {'content': [{'type': 'text', 'text': '[{"subject":'}, {'type': 'text', 'text': '"Physics"}]'}]});
+      }));
+      expect(await api.ask(system: 's', content: [{'type': 'text', 'text': 'q'}]), '[{"subject":"Physics"}]');
+    });
+  });
+
+  group('sync with Thambi Cloud', () {
+    late FakeCloud cloud;
+    late LocalStore store;
+    late SyncEngine sync;
+    setUp(() {
+      cloud = FakeCloud();
+      store = LocalStore.inMemory();
+      sync = SyncEngine(store, ThambiApi(token: 'thb_phone', client: cloud.client()));
+    });
+
+    test("the phone's exams and notes go up and stop being dirty", () async {
+      loadSampleData(store);
+      await sync.run();
+      expect(sync.state, SyncState.idle);
+      expect(cloud.items.keys, containsAll(['exam/e-physics', 'document/d-physics', 'reading_pos/d-physics']));
+      expect(store.dirtyItems(), isEmpty);
+      expect(store.syncedRev, cloud.rev);
+    });
+
+    test('a note written on the Mac comes down', () async {
+      cloud.writeFromMac('document', 'mac-1', '# Biology: cells\n\nCells are small.');
+      await sync.run();
+      expect(store.document('mac-1')!.title, 'Biology: cells');
+    });
+
+    test('a delete on the Mac removes it on the phone', () async {
+      loadSampleData(store);
+      await sync.run();
+      cloud.writeFromMac('document', 'd-chem', null, deleted: true);
+      await sync.run();
+      expect(store.document('d-chem'), isNull);
+    });
+
+    test('many changes come down page by page', () async {
+      cloud.pageSize = 3;
+      for (var i = 0; i < 10; i++) {
+        cloud.writeFromMac('document', 'n$i', '# Note $i');
+      }
+      await sync.run();
+      expect(store.documents(), hasLength(10));
+      expect(cloud.requests.where((r) => r == 'GET /v1/sync').length, 4);
+    });
+
+    test('a newer copy on the server wins over an older phone edit', () async {
+      cloud.writeFromMac('document', 'd1', '# Newer, from the Mac');
+      store.applyRemote(const []);
+      store.put('document', 'd1', '# Older phone edit');
+      // The phone edit is stamped now; the Mac's is 5 seconds ahead.
+      await sync.run();
+      expect(store.document('d1')!.markdown, '# Newer, from the Mac');
+      expect(store.dirtyItems(), isEmpty);
+    });
+
+    test('no network: edits stay on the phone and go up later', () async {
+      loadSampleData(store);
+      cloud.offline = true;
+      await sync.run();
+      expect(sync.state, SyncState.offline);
+      expect(sync.lastError, contains('saved on this phone'));
+      expect(store.dirtyItems(), isNotEmpty);
+      cloud.offline = false;
+      await sync.run();
+      expect(sync.state, SyncState.idle);
+      expect(store.dirtyItems(), isEmpty);
+    });
+
+    test('a removed phone is told it is signed out', () async {
+      cloud.signedOut = true;
+      await sync.run();
+      expect(sync.state, SyncState.signedOut);
+    });
+
+    test('full space is reported and the rows are not retried forever', () async {
+      cloud.full = true;
+      loadSampleData(store);
+      await sync.run();
+      expect(sync.lastError, contains('space is full'));
+      expect(store.dirtyItems(), isEmpty);
+    });
+
+    test('runs asked for during a run join it', () async {
+      loadSampleData(store);
+      final first = sync.run();
+      final second = sync.run();
+      await Future.wait([first, second]);
+      expect(cloud.requests.where((r) => r == 'POST /v1/sync').length, 1);
+    });
+  });
+}
