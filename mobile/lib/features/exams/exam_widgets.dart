@@ -1,7 +1,8 @@
-// Exam rows and the sheet for fixing or editing one exam.
+// Exam rows, the sheet for fixing or editing one exam, and the offer of reminders after saving.
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/app_controller.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
 import '../../rules/exam.dart';
@@ -65,6 +66,31 @@ class ExamRow extends StatelessWidget {
   }
 }
 
+/// After exams were saved: offers reminders, unless they are on, were switched off on purpose, or
+/// cannot work in this build.
+Future<void> offerReminders(BuildContext context, AppController app) async {
+  if (!app.push.available || !app.settings.examReminders) return;
+  final allowed = await app.push.isAllowed;
+  if (allowed || !context.mounted) return;
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Get reminders?'),
+      content: const Text('Thambi can remind you 7 days, 3 days and the day before each exam, and on the morning of it.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Not now')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), style: FilledButton.styleFrom(minimumSize: const Size(0, 48)), child: const Text('Turn on')),
+      ],
+    ),
+  );
+  if (yes != true) return;
+  try {
+    await app.turnReminders(on: true);
+  } catch (_) {
+    // The exams are saved all the same, and the switch in Settings shows how it is.
+  }
+}
+
 const _reminderLabels = {'d7': '7 days before', 'd3': '3 days before', 'd1': 'Day before', 'day': 'Morning of', 'h1': '1 hour before'};
 
 /// Result of the edit sheet: the edited exam, or null with [deleted] true.
@@ -110,21 +136,23 @@ class _ExamEditorState extends State<_ExamEditor> {
   bool get _valid => cleanText(_subject.text, 80).isNotEmpty && _date != null;
 
   Future<void> _pickDate() async {
-    final now = DateTime.now();
+    final now = DateTime.now(), first = DateTime(now.year - 1), last = DateTime(now.year + 3);
+    final date = _date == null ? now : DateTime.parse(_date!);
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date == null ? now : DateTime.parse(_date!),
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 3),
+      // A misread year can be far outside what the calendar offers.
+      initialDate: date.isBefore(first) ? first : (date.isAfter(last) ? last : date),
+      firstDate: first,
+      lastDate: last,
     );
-    if (picked != null) setState(() => _date = dateKey(picked));
+    if (picked != null && mounted) setState(() => _date = dateKey(picked));
   }
 
   Future<void> _pickTime(bool start) async {
     final current = start ? _start : _end;
     final initial = current == null ? const TimeOfDay(hour: 10, minute: 0) : TimeOfDay(hour: int.parse(current.substring(0, 2)), minute: int.parse(current.substring(3)));
     final picked = await showTimePicker(context: context, initialTime: initial);
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
     final text = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
     setState(() {
       if (start) {
@@ -145,6 +173,8 @@ class _ExamEditorState extends State<_ExamEditor> {
       start: _start,
       end: _start == null ? null : _end,
       venue: cleanText(_venue.text, 60).isEmpty ? null : cleanText(_venue.text, 60),
+      topics: widget.exam.topics,
+      others: widget.exam.others,
       reminders: _reminders.length == defaultReminders.length && _reminders.containsAll(defaultReminders) ? null : reminderKinds.where(_reminders.contains).toList(),
       // The student has looked at it: other flags are settled.
       flags: {if (_date != null && daysUntil(_date!, DateTime.now()) < 0) ExamFlag.pastDate},
@@ -215,10 +245,9 @@ class _PickerRow extends StatelessWidget {
       onTap: onTap,
       leading: Icon(icon, color: c.textSecondary),
       title: Text(label),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(value, style: TextStyle(color: missing ? c.accentText : c.textSecondary, fontWeight: missing ? FontWeight.w600 : FontWeight.w400)),
-        if (onClear != null) IconButton(icon: const Icon(Icons.close, size: 18), onPressed: onClear, tooltip: 'Clear'),
-      ]),
+      // Under the label, not beside it: a long day in large letters would push the label away.
+      subtitle: Text(value, style: TextStyle(color: missing ? c.accentText : c.textSecondary, fontWeight: missing ? FontWeight.w600 : FontWeight.w400)),
+      trailing: onClear == null ? null : IconButton(icon: const Icon(Icons.close, size: 18), onPressed: onClear, tooltip: 'Clear'),
     );
   }
 }

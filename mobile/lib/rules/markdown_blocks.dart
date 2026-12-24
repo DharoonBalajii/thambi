@@ -116,32 +116,47 @@ List<String> _cells(String line) {
   return text.split('|').map((c) => c.trim()).toList();
 }
 
-/// **bold**, *italic* / _italic_, `code`. Links keep only their text.
+final _link = RegExp(r'\[([^\]]+)\]\([^)]*\)');
+
+/// The same marks as on the computer (NoteBlocks.swift). A star or an underscore inside a word
+/// or a sum (student_id, 2*3*4) is left as typed.
+final _marks = RegExp(
+  r'\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\$([^$\n]+)\$|\[([^\]]+)\]\([^)]*\)'
+  r'|(?<![*\p{L}\p{M}\p{N}_])\*(?=\S)([^*\n]+)(?<=\S)\*(?![*\p{L}\p{M}\p{N}_])'
+  r'|(?<![\p{L}\p{M}\p{N}_])_(?=\S)([^_\n]+)(?<=\S)_(?![\p{L}\p{M}\p{N}_])',
+  unicode: true,
+);
+
+/// **bold**, *italic* / _italic_, `code`, $formula$. Links keep only their text.
 List<Run> parseRuns(String text) {
-  final plain = text.replaceAllMapped(RegExp(r'\[([^\]]+)\]\([^)]*\)'), (m) => m[1]!);
+  String words(String marked) => marked.replaceAllMapped(_link, (m) => m[1]!);
   final runs = <Run>[];
-  final pattern = RegExp(r'(\*\*([^*]+)\*\*|`([^`]+)`|\*([^*\s][^*]*)\*|_([^_\s][^_]*)_)');
   var last = 0;
-  for (final m in pattern.allMatches(plain)) {
-    if (m.start > last) runs.add(Run(plain.substring(last, m.start)));
-    if (m[2] != null) {
-      runs.add(Run(m[2]!, bold: true));
-    } else if (m[3] != null) {
-      runs.add(Run(m[3]!, code: true));
+  for (final m in _marks.allMatches(text)) {
+    if (m.start > last) runs.add(Run(text.substring(last, m.start)));
+    final bold = m[1] ?? m[2], code = m[3] ?? m[4], link = m[5], italic = m[6] ?? m[7];
+    if (bold != null) {
+      runs.add(Run(words(bold), bold: true));
+    } else if (code != null) {
+      runs.add(Run(code, code: true));
+    } else if (link != null) {
+      runs.add(Run(link));
     } else {
-      runs.add(Run(m[4] ?? m[5]!, italic: true));
+      runs.add(Run(words(italic!), italic: true));
     }
     last = m.end;
   }
-  if (last < plain.length) runs.add(Run(plain.substring(last)));
+  if (last < text.length) runs.add(Run(text.substring(last)));
   return runs;
 }
 
 String plainText(String text) => parseRuns(text).map((r) => r.text).join();
 
 /// The note's title: the first heading, else the first words.
-String titleOf(String markdown, {String fallback = 'Untitled'}) {
-  final blocks = parseBlocks(markdown);
+String titleOf(String markdown, {String fallback = 'Untitled'}) => titleOfBlocks(parseBlocks(markdown), fallback: fallback);
+
+/// The same for a note that is already cut into blocks.
+String titleOfBlocks(List<Block> blocks, {String fallback = 'Untitled'}) {
   for (final b in blocks) {
     if (b.kind == BlockKind.heading) return plainText(b.text);
   }

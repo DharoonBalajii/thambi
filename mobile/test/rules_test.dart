@@ -123,11 +123,21 @@ ATP -> ADP + P
     test('inline styles and titles', () {
       expect(parseRuns('The **cell** is `code` and *life* [link](http://x)'), [
         const Run('The '), const Run('cell', bold: true), const Run(' is '), const Run('code', code: true),
-        const Run(' and '), const Run('life', italic: true), const Run(' link'),
+        const Run(' and '), const Run('life', italic: true), const Run(' '), const Run('link'),
       ]);
+      expect(parseRuns('**[Cells](http://x)** and _so on_'), [const Run('Cells', bold: true), const Run(' and '), const Run('so on', italic: true)]);
       expect(titleOf(note), 'Cell biology');
       expect(titleOf('Just some words here'), 'Just some words here');
       expect(wordCount('One two, three.'), 3);
+    });
+
+    test('stars and underscores inside words and sums stay as typed', () {
+      for (final plain in ['student_id and course_id', 'Volume = 2*3*4 = 24', 'a * b * c', 'snake_case_name', 'மாணவர்_எண் மற்றும் பாட_எண்']) {
+        expect(parseRuns(plain), [Run(plain)], reason: plain);
+      }
+      expect(parseRuns('`handlers[i](event)`'), [const Run('handlers[i](event)', code: true)]);
+      expect(parseRuns(r'so $E = mc^2$ holds'), [const Run('so '), const Run('E = mc^2', code: true), const Run(' holds')]);
+      expect(plainText('(*important*), _this_'), '(important), this');
     });
   });
 

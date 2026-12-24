@@ -1,5 +1,5 @@
-// Today: the next exam with a day countdown, the ones after it, where you stopped reading, and
-// recent notes. Drawn from the phone's own copy, so it never waits for the network.
+// Today: the next exam with a day countdown, today's study, the exams after it, where you stopped
+// reading, and recent notes. Drawn from the phone's own copy, so it never waits for the network.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +10,8 @@ import '../../design/components.dart';
 import '../../design/tokens.dart';
 import '../../rules/exam.dart';
 import '../exams/exam_widgets.dart';
+import 'today_ask.dart';
+import 'today_study.dart';
 
 String greeting(DateTime now) => now.hour < 12 ? 'Good morning' : (now.hour < 17 ? 'Good afternoon' : 'Good evening');
 
@@ -49,6 +51,8 @@ class TodayScreen extends ConsumerWidget {
                   _NoExams()
                 else
                   Reveal(child: _NextExamCard(exam: next, today: now)),
+                const TodayAsk(),
+                const TodayStudy(),
                 if (later.isNotEmpty) ...[
                   SectionLabel('Coming up', trailing: TextButton(onPressed: () => context.go('/exams'), child: const Text('All exams'))),
                   Group(children: [for (final e in later) ExamRow(exam: e, today: now, onTap: () => context.push('/exams/${e.id}'))]),

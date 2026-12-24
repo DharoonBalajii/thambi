@@ -8,16 +8,17 @@ import 'package:thambi_phone/core/local_store.dart';
 import 'package:thambi_phone/core/session.dart';
 import 'package:thambi_phone/design/tokens.dart';
 import 'package:thambi_phone/main.dart';
+import 'package:thambi_phone/rules/policy.dart';
 
 import 'support/sample_data.dart';
 
 class Harness {
-  Harness({bool signedIn = true, bool withData = true}) {
+  Harness({bool signedIn = true, bool withData = true, bool agreed = true}) : store = agreed ? agreedStore() : LocalStore.inMemory() {
     if (withData) loadSampleData(store);
     app.ready = true;
     if (signedIn) app.session = const Session(token: 'thb_phone', name: 'asha', deviceId: 1, server: 'https://api.dhelix.site');
   }
-  final store = LocalStore.inMemory();
+  final LocalStore store;
   late final app = AppController(store: store, vault: SessionVault());
   late final GoRouter router = buildRouter(app);
 
@@ -102,7 +103,6 @@ void main() {
     final h = Harness();
     await h.pump(tester, '/notes');
     expect(find.text('Physics: motion'), findsOneWidget);
-    expect(find.text('Write for me'), findsOneWidget);
     await tester.tap(find.text('Physics: motion'));
     await tester.pumpAndSettle();
     expect(find.text('Equations'), findsOneWidget);
@@ -110,7 +110,19 @@ void main() {
     expect(find.textContaining('Acceleration'), findsOneWidget);
   });
 
-  testWidgets('a note can be deleted, and it is queued to leave the Mac too', (tester) async {
+  testWidgets('Add on the Notes page offers writing, Write for me and scanning', (tester) async {
+    final h = Harness();
+    await h.pump(tester, '/notes');
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Write a note'), findsOneWidget);
+    expect(find.text('Scan into my library'), findsOneWidget);
+    await tester.tap(find.text('Write for me'));
+    await tester.pumpAndSettle();
+    expect(h.router.state.matchedLocation, '/write');
+  });
+
+  testWidgets('a note can be deleted, and it is queued to leave the computer too', (tester) async {
     final h = Harness();
     h.store.markPushed(h.store.dirtyItems());
     await h.pump(tester, '/notes/d-chem');
@@ -152,7 +164,7 @@ void main() {
     expect(h.store.dirtyItems().single.id, 'e-maths');
   });
 
-  testWidgets('empty Notes explains Send to phone', (tester) async {
+  testWidgets('empty Notes explains Send to my phone', (tester) async {
     final h = Harness(withData: false);
     await h.pump(tester, '/notes');
     expect(find.text('No notes yet'), findsOneWidget);
@@ -162,19 +174,42 @@ void main() {
     final h = Harness();
     await h.pump(tester, '/settings');
     expect(find.text('asha'), findsOneWidget);
-    expect(find.text('Not available in this build.'), findsOneWidget);
-    expect(find.text('Sign out of this phone'), findsOneWidget);
+    expect(find.textContaining('Not available in this build.'), findsWidgets);
+    expect(find.text('Sign out of this phone', skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('the bottom bar moves between Today, Exams and Notes', (tester) async {
+  testWidgets('the bottom bar moves between all five pages', (tester) async {
     final h = Harness();
     await h.pump(tester);
-    await tester.tap(find.text('Exams').last);
+    for (final (label, location) in [('Practice', '/practice'), ('Ask', '/ask'), ('Notes', '/notes'), ('Exams', '/exams'), ('Today', '/today')]) {
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+      await tester.pumpAndSettle();
+      expect(h.router.state.matchedLocation, location);
+    }
+  });
+
+  testWidgets('a new student sees the welcome, then the privacy page, then signing in', (tester) async {
+    final h = Harness(signedIn: false, withData: false, agreed: false);
+    await h.pump(tester);
+    expect(h.router.state.matchedLocation, '/welcome');
+    h.app.settings.welcomeDone = true;
+    h.router.refresh();
     await tester.pumpAndSettle();
-    expect(h.router.state.matchedLocation, '/exams');
-    await tester.tap(find.text('Notes').last);
+    expect(h.router.state.matchedLocation, '/consent');
+    h.router.push('/policy');
     await tester.pumpAndSettle();
-    expect(h.router.state.matchedLocation, '/notes');
+    expect(h.router.state.matchedLocation, '/policy', reason: 'the policy can be read before agreeing to it');
+    h.router.pop();
+    h.app.settings.agreedPolicy = currentPolicyVersion;
+    h.router.refresh();
+    await tester.pumpAndSettle();
+    expect(h.router.state.matchedLocation, '/pair');
+  });
+
+  testWidgets('a page inside the app cannot be opened before agreeing to the policy', (tester) async {
+    final h = Harness(agreed: false);
+    await h.pump(tester, '/notes');
+    expect(h.router.state.matchedLocation, '/welcome');
   });
 
   testWidgets('dark mode draws too', (tester) async {

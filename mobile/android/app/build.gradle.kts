@@ -1,7 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// The owner's own signing key. android/key.properties (git-ignored) says where it is:
+// storePassword, keyPassword, keyAlias and storeFile.
+val signingFile = rootProject.file("key.properties")
+val hasSigningKey = signingFile.exists()
+val signing = Properties()
+if (hasSigningKey) {
+    signingFile.inputStream().use { signing.load(it) }
+} else if (gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }) {
+    logger.warn("android/key.properties is not there: this release build is signed with the debug key. Google Play does not take it.")
 }
 
 android {
@@ -30,11 +43,24 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasSigningKey) {
+            create("release") {
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+                storeFile = signing.getProperty("storeFile")?.let { file(it) }
+                storePassword = signing.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasSigningKey) "release" else "debug")
+            // Leaves out code and pictures nobody uses. Flutter adds its own rules and
+            // proguard-rules.pro; res/raw/keep.xml names what is only used by name.
+            isMinifyEnabled = true
+            isShrinkResources = true
         }
     }
 }

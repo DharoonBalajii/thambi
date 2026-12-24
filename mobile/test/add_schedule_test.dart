@@ -8,38 +8,50 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:thambi_phone/core/api.dart';
 import 'package:thambi_phone/core/app_controller.dart';
 import 'package:thambi_phone/core/local_store.dart';
+import 'package:thambi_phone/core/pictures.dart';
 import 'package:thambi_phone/core/session.dart';
 import 'package:thambi_phone/design/tokens.dart';
 import 'package:thambi_phone/main.dart';
+import 'package:thambi_phone/rules/exam.dart';
 
 import 'support/sample_data.dart';
 
-/// The smallest valid PNG, standing in for a screenshot.
-final png = Uint8List.fromList(base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='));
+/// A photo of a timetable, with a note inside it that must not leave the phone.
+Uint8List photo(int width, int height) {
+  final plain = img.encodeJpg(img.Image(width: width, height: height));
+  final note = ascii.encode('GPS 13.0827 80.2707');
+  return Uint8List.fromList([...plain.sublist(0, 2), 0xFF, 0xFE, 0, note.length + 2, ...note, ...plain.sublist(2)]);
+}
 
 class FakePicker extends ImagePickerPlatform with MockPlatformInterfaceMixin {
-  int count = 2;
+  FakePicker(this.pictures);
+  final List<Uint8List> pictures;
   @override
   Future<List<XFile>> getMultiImageWithOptions({MultiImagePickerOptions options = const MultiImagePickerOptions()}) async =>
-      [for (var i = 0; i < count; i++) XFile.fromData(Uint8List.fromList(png), name: 'shot$i.png', mimeType: 'image/png')];
+      [for (final (i, bytes) in pictures.indexed) XFile.fromData(bytes, name: 'shot$i.jpg', mimeType: 'image/jpeg')];
 }
 
 void main() {
   late List<Map<String, dynamic>> asked;
   late String reply;
 
-  Future<(LocalStore, GoRouter)> open(WidgetTester tester, {bool withData = false}) async {
+  // The work in another isolate would not end while a widget test waits.
+  setUp(() => Pictures.inBackground = false);
+  tearDown(() => Pictures.inBackground = true);
+
+  Future<(LocalStore, GoRouter)> open(WidgetTester tester, {bool withData = false, List<Uint8List>? pictures}) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.reset);
-    ImagePickerPlatform.instance = FakePicker();
+    ImagePickerPlatform.instance = FakePicker(pictures ?? [photo(40, 60), photo(30, 50)]);
     asked = [];
-    final store = LocalStore.inMemory();
+    final store = agreedStore();
     if (withData) loadSampleData(store);
     final app = AppController(store: store, vault: SessionVault())
       ..ready = true
@@ -76,7 +88,10 @@ void main() {
     expect(asked, hasLength(1), reason: 'one AI call for all the screenshots');
     final content = (asked.single['messages'] as List).single['content'] as List;
     expect(content.where((b) => b['type'] == 'image'), hasLength(2));
-    expect(content.firstWhere((b) => b['type'] == 'image')['source']['media_type'], 'image/png');
+    for (final block in content.where((b) => b['type'] == 'image')) {
+      expect(block['source']['media_type'], 'image/jpeg');
+      expect(latin1.decode(base64Decode(block['source']['data'] as String)), isNot(contains('GPS')), reason: 'where it was taken stays on the phone');
+    }
 
     expect(find.text('Biology'), findsOneWidget);
     expect(find.text('Geography'), findsOneWidget);
@@ -106,6 +121,44 @@ void main() {
     expect(physics, hasLength(1));
     expect(physics.single.id, 'e-physics');
     expect(physics.single.start, '10:00');
+  });
+
+  testWidgets('the syllabus and the reminders of a saved exam survive reading the timetable again', (tester) async {
+    reply = jsonEncode([
+      {'subject': 'Physics', 'date': dayFromToday(3), 'start': '10:00', 'confidence': 0.95},
+    ]);
+    final (store, _) = await open(tester, withData: true);
+    store.putExam(store.exam('e-physics')!.copyWith(topics: const [ExamTopic('Motion', done: true)], reminders: const ['d1']));
+    await pickAndRead(tester);
+    await tester.tap(find.text('Looks right, save 1'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 1200));
+    await tester.pumpAndSettle();
+    final physics = store.exam('e-physics')!;
+    expect(physics.start, '10:00');
+    expect(physics.venue, 'Hall A');
+    expect(physics.topics, const [ExamTopic('Motion', done: true)]);
+    expect(physics.reminders, ['d1']);
+  });
+
+  testWidgets('a big photo is made smaller before it is sent', (tester) async {
+    reply = '[]';
+    await open(tester, pictures: [photo(400, 2000)]);
+    await tester.tap(find.text('Choose screenshots'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Read schedule'));
+    await tester.pumpAndSettle();
+    final content = (asked.single['messages'] as List).single['content'] as List;
+    final sent = img.decodeJpg(base64Decode(content.firstWhere((b) => b['type'] == 'image')['source']['data'] as String))!;
+    expect((sent.width, sent.height), (320, 1600));
+  });
+
+  testWidgets('a file that is no picture is said, and the others stay', (tester) async {
+    await open(tester, pictures: [photo(40, 60), Uint8List.fromList([1, 2, 3, 4])]);
+    await tester.tap(find.text('Choose screenshots'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 3 · hold and drag to reorder'), findsOneWidget);
+    expect(find.textContaining('could not be read'), findsOneWidget);
   });
 
   testWidgets('a row without a date blocks saving until it is fixed', (tester) async {

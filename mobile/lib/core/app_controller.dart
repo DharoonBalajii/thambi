@@ -4,10 +4,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../rules/policy.dart';
 import 'api.dart';
+import 'app_lock.dart';
 import 'local_store.dart';
 import 'loopback_signin.dart';
+import 'notices.dart';
+import 'phone_parts.dart';
+import 'phone_settings.dart';
 import 'push.dart';
+import 'sent_counter.dart';
 import 'session.dart';
 import 'sync_engine.dart';
 
@@ -17,8 +23,22 @@ class AppController extends ChangeNotifier {
   final LocalStore store;
   final SessionVault vault;
   final String server;
-  late final PushService push = PushService(onSyncNudge: () => sync?.run(), onOpenExam: (id) => openExamRequests.add(id));
-  final openExamRequests = StreamController<String>.broadcast();
+  late final Notices notices = Notices(onOpen: (location) => openNext.value = location);
+  late final PushService push = PushService(onSyncNudge: () => sync?.run(), notices: notices, wanted: () => settings.examReminders);
+
+  /// Where a tapped notification wants to go. It waits here until the app can be used, so a tap
+  /// that also starts the app is not lost.
+  final openNext = ValueNotifier<String?>(null);
+
+  /// What another app shared into Thambi, waiting for the Ask page.
+  final shared = ValueNotifier<SharedItem?>(null);
+  late final PhoneSettings settings = PhoneSettings(store);
+
+  /// What left this phone today, as numbers.
+  late final SentCounter sent = SentCounter(store);
+
+  /// Whatever waits for the app to be usable (a tapped reminder, a share) also waits for this.
+  late final AppLock lock = AppLock(settings)..addListener(notifyListeners);
 
   Session? session;
   ThambiApi? api;
@@ -27,8 +47,16 @@ class AppController extends ChangeNotifier {
 
   bool get signedIn => session != null;
 
+  /// Nothing is sent, and no other service is started, before the student agreed to the current
+  /// privacy policy.
+  bool get hasAgreed => settings.agreedPolicy >= currentPolicyVersion;
+
+  /// Signed in, agreed, past the first pages and not locked: the app can be used.
+  bool get inUse => ready && signedIn && hasAgreed && !lock.locked;
+
   Future<void> start() async {
-    await push.init();
+    settings.addListener(_onSettings);
+    unawaited(notices.start());
     final saved = await vault.load();
     if (saved != null) _useSession(saved);
     ready = true;
@@ -36,13 +64,37 @@ class AppController extends ChangeNotifier {
   }
 
   void _useSession(Session s) {
+    _disconnect();
     session = s;
-    api = ThambiApi(baseUrl: s.server.isEmpty ? server : s.server, token: s.token);
-    sync?.dispose();
-    sync = SyncEngine(store, api!)..addListener(_onSync);
+    api = ThambiApi(baseUrl: s.server.isEmpty ? server : s.server, token: s.token, onSent: sent.add);
+    _connect();
+  }
+
+  void _onSettings() {
+    if (hasAgreed && settings.syncOn) {
+      _connect();
+    } else {
+      _disconnect();
+    }
+    notifyListeners();
+  }
+
+  /// Starts syncing and notifications, if the student is signed in, agreed, and has sync on.
+  void _connect() {
+    final api = this.api;
+    if (api == null || sync != null || _syncHeld || !hasAgreed || !settings.syncOn) return;
+    sync = SyncEngine(store, api)..addListener(_onSync);
     store.addListener(_onLocalEdit);
     unawaited(sync!.run());
-    unawaited(push.attach(api!));
+    unawaited(push.init().then((_) => push.attach(api)));
+  }
+
+  void _disconnect() {
+    store.removeListener(_onLocalEdit);
+    sync?.removeListener(_onSync);
+    sync?.dispose();
+    sync = null;
+    push.detach();
   }
 
   void _onSync() {
@@ -60,7 +112,7 @@ class AppController extends ChangeNotifier {
     if (store.dirtyItems(limit: 1).isNotEmpty) sync?.soon();
   }
 
-  /// Pairs with the code shown on the Mac (scanned or typed).
+  /// Pairs with the code shown on the computer (scanned or typed).
   Future<void> pair(String code, String deviceName) async {
     final result = await ThambiApi(baseUrl: server).pair(code, deviceName);
     final s = Session(token: result.token, name: result.name, deviceId: result.deviceId, server: server);
@@ -98,6 +150,77 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---- reminders
+
+  /// Exam reminders on this phone. Off: Thambi Cloud first forgets where to send them; when it
+  /// does not answer, this throws and the switch stays as it was. On: Android may ask first.
+  /// Returns whether reminders will come.
+  Future<bool> turnReminders({required bool on}) async {
+    final api = this.api;
+    if (!on) {
+      await api?.forgetNotifications();
+      settings.examReminders = false;
+      unawaited(push.forget());
+      return false;
+    }
+    settings.examReminders = true;
+    return api != null && await push.turnOn(api);
+  }
+
+  /// Whether a reminder on the lock screen names the subject. Thambi Cloud writes the reminders,
+  /// so it is told first; when it does not answer, this throws and the switch stays as it was.
+  Future<void> showSubjectInReminders(bool on) async {
+    await api?.updateDevice(reminderText: on ? 'full' : 'private');
+    settings.subjectInReminders = on;
+  }
+
+  // ---- deleting
+
+  /// While something is being deleted: a sync in the middle would bring it back.
+  bool _syncHeld = false;
+
+  Future<void> _holdSync() async {
+    _syncHeld = true;
+    final running = sync?.finished;
+    _disconnect();
+    notifyListeners();
+    await running;
+  }
+
+  void _releaseSync() {
+    _syncHeld = false;
+    _connect();
+    notifyListeners();
+  }
+
+  /// Deletes what was synced from Thambi Cloud, and only when that worked also from this phone.
+  Future<void> deleteSynced() async {
+    final api = this.api;
+    if (api == null) return;
+    await _holdSync();
+    try {
+      await api.deleteSynced();
+      store.forgetSynced();
+      unawaited(PhoneWidget.clear());
+    } finally {
+      _releaseSync();
+    }
+  }
+
+  /// Deletes the account in Thambi Cloud. Returns what the server says is left to do by hand, if
+  /// anything. The caller shows it and then calls [signOut]: until then nothing syncs.
+  Future<String?> deleteAccount() async {
+    final api = this.api;
+    if (api == null) return null;
+    await _holdSync();
+    try {
+      return await api.deleteAccount();
+    } catch (_) {
+      _releaseSync();
+      rethrow;
+    }
+  }
+
   /// Removes this phone from the account (unless the server already did) and forgets everything on it.
   Future<void> signOut({bool serverToo = true}) async {
     final s = session;
@@ -107,15 +230,18 @@ class AppController extends ChangeNotifier {
         await api?.removeDevice(s.deviceId);
       } catch (_) {}
     }
-    store.removeListener(_onLocalEdit);
-    sync?.removeListener(_onSync);
-    sync?.dispose();
-    sync = null;
-    push.detach();
+    _disconnect();
     api = null;
     session = null;
+    _syncHeld = false;
+    shared.value = null;
     await vault.clear();
+    // The welcome pages are about the app, not about the student who was signed in.
+    final welcomed = settings.welcomeDone;
     store.wipe();
+    settings.cleared(welcomeDone: welcomed);
+    unawaited(PhoneWidget.clear());
+    unawaited(PhoneShare.instance.clear());
     notifyListeners();
   }
 }
@@ -133,6 +259,9 @@ class AccountSignIn {
 
 /// Set in main() with the real controller.
 final appProvider = ChangeNotifierProvider<AppController>((ref) => throw UnimplementedError('override in main'));
+
+/// The student's choices on this phone.
+final settingsProvider = ChangeNotifierProvider<PhoneSettings>((ref) => ref.read(appProvider).settings);
 
 /// Rebuilds readers whenever the local copy changes.
 /// Set in main() with the same store as the controller's (never rebuilt, so never disposed early).

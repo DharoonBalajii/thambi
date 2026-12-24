@@ -1,6 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 import 'package:thambi_phone/core/api.dart';
 import 'package:thambi_phone/core/local_store.dart';
+import 'package:thambi_phone/rules/sync_format.dart';
 
 import 'support/sample_data.dart';
 
@@ -57,6 +62,83 @@ void main() {
       store.applyRemote([const SyncItem(kind: 'document', id: 'd1', updatedAt: '2000-01-01T00:00:00Z', body: '# Old server copy')]);
       expect(store.document('d1')!.markdown, '# Mine');
       expect(store.dirtyItems(), hasLength(1));
+    });
+
+    test('times are written with exactly three decimals', () {
+      expect(LocalStore.now(), matches(RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$')));
+      store.put('document', 'd1', '# Mine');
+      expect(store.dirtyItems().single.updatedAt, hasLength(24));
+      store.remove('document', 'd1');
+      expect(store.dirtyItems().single.updatedAt, hasLength(24));
+    });
+
+    test('times are compared as moments, however they are written', () {
+      store.put('document', 'd1', '# Mine');
+      final mine = SyncTime.milliseconds(store.dirtyItems().single.updatedAt)!;
+      // The same clock in India: 5 hours 30 minutes further on, so later as text.
+      String inIndia(int time) => SyncTime.text(time + 330 * 60000).replaceFirst('Z', '+05:30');
+      SyncItem theirs(String updatedAt) => SyncItem(kind: 'document', id: 'd1', updatedAt: updatedAt, body: '# Theirs');
+
+      store.applyRemote([theirs(inIndia(mine - 1))]);
+      expect(store.document('d1')!.markdown, '# Mine');
+      store.applyRemote([theirs('yesterday')]);
+      expect(store.document('d1')!.markdown, '# Mine');
+      expect(store.dirtyItems(), hasLength(1));
+      store.applyRemote([theirs(inIndia(mine))]);
+      expect(store.document('d1')!.markdown, '# Theirs');
+      expect(store.dirtyItems(), isEmpty);
+    });
+
+    test('the later change stays, as on the server and the computers', () {
+      final cases = (jsonDecode(File('../Tests/fixtures/sync/merge.json').readAsStringSync()) as Map)['cases'] as List;
+      for (final row in cases.cast<Map<String, dynamic>>()) {
+        final db = sqlite3.openInMemory();
+        final phone = LocalStore(db);
+        final mine = row['incoming'] as Map<String, dynamic>, server = row['server'] as Map<String, dynamic>;
+        db.execute("INSERT INTO items (kind, id, updated_at, deleted, body, dirty) VALUES ('document', 'n', ?, ?, ?, 1)", [mine['updated_at'], mine['body'] == null ? 1 : 0, mine['body']]);
+        phone.applyRemote([SyncItem(kind: 'document', id: 'n', updatedAt: server['updated_at'] as String, deleted: server['body'] == null, body: server['body'] as String?)]);
+        expect(phone.document('n')?.markdown, row['kept'], reason: '${row['name']}');
+      }
+    });
+
+    test("a change is later than the copy it replaces, also when the phone's clock is behind", () {
+      final ahead = DateTime.now().millisecondsSinceEpoch + 240000;
+      store.applyRemote([SyncItem(kind: 'document', id: 'd1', updatedAt: SyncTime.text(ahead), body: '# From the Mac')]);
+      store.put('document', 'd1', '# Mine, after reading it');
+      expect(SyncTime.milliseconds(store.dirtyItems().single.updatedAt), ahead + 1);
+      store.remove('document', 'd1');
+      expect(SyncTime.milliseconds(store.dirtyItems().single.updatedAt), ahead + 2);
+    });
+
+    test('notes are ordered by time, not by how the time is written', () {
+      store.applyRemote([
+        const SyncItem(kind: 'document', id: 'old', updatedAt: '2026-12-24T10:00:00Z', body: '# Old'),
+        const SyncItem(kind: 'document', id: 'new', updatedAt: '2026-12-24T10:00:00.500Z', body: '# New'),
+        const SyncItem(kind: 'reading_pos', id: 'old', updatedAt: '2026-12-24T11:00:00Z', body: '{"block":1}'),
+        const SyncItem(kind: 'reading_pos', id: 'new', updatedAt: '2026-12-24T11:00:00.500Z', body: '{"block":1}'),
+      ]);
+      expect(store.documents().map((d) => d.id), ['new', 'old']);
+      expect(store.lastReading()!.documentId, 'new');
+    });
+
+    test('a refused change waits: it is kept, not sent, and sent again when asked', () {
+      store.put('document', 'd1', '# One');
+      store.put('document', 'd2', '# Two');
+      final sent = store.dirtyItems();
+      store.markPushed(sent.where((i) => i.id == 'd1').toList());
+      store.markRefused(sent.where((i) => i.id == 'd2').toList());
+      expect(store.dirtyItems(), isEmpty);
+      expect(store.hasRefused, isTrue);
+      // An older copy from the server does not take its place.
+      store.applyRemote([const SyncItem(kind: 'document', id: 'd2', updatedAt: '2000-01-01T00:00:00Z', body: '# Old server copy')]);
+      expect(store.document('d2')!.markdown, '# Two');
+
+      expect(store.sendRefusedAgain(), isTrue);
+      expect(store.dirtyItems().single.updatedAt, sent.last.updatedAt);
+      expect(store.sendRefusedAgain(), isFalse);
+      store.markRefused(store.dirtyItems());
+      store.put('document', 'd2', '# Two, shorter');
+      expect(store.dirtyItems().single.body, '# Two, shorter');
     });
 
     test('a server delete removes the row', () {

@@ -64,7 +64,7 @@ class _WriterScreenState extends ConsumerState<WriterScreen> {
       _section = 0;
     });
     try {
-      final reply = await api.ask(system: writerSystem, content: [{'type': 'text', 'text': outlinePrompt(topic, _length, subject: _subject)}], maxTokens: 300);
+      final reply = await api.ask(system: writerSystem, content: [{'type': 'text', 'text': outlinePrompt(topic, _length, subject: _subject)}], maxTokens: 300, kind: 'writer');
       _outline = parseOutline(reply, topic, max: _length.sections);
     } on ApiError catch (e) {
       _fail(e.message);
@@ -85,7 +85,7 @@ class _WriterScreenState extends ConsumerState<WriterScreen> {
     _streamDone = false;
     final prompt = sectionPrompt(outline, _section, _length, previousTail: tailOf(_shown + _pending));
     if (!(_shown + _pending).endsWith('\n\n')) _pending += '\n\n';
-    _subscription = api.stream(system: writerSystem, prompt: prompt, maxTokens: _length.maxTokens).listen(
+    _subscription = api.stream(system: writerSystem, turns: [Turn.student(prompt)], maxTokens: _length.maxTokens, kind: 'writer').listen(
       (piece) => _pending += piece,
       onError: (Object e) => _fail(e is ApiError ? e.message : (e is StreamError ? e.message : 'The answer stopped. What was written is kept.')),
       onDone: () {

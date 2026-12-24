@@ -5,8 +5,19 @@ import 'dart:convert';
 
 import 'package:intl/intl.dart';
 import 'package:thambi_phone/core/local_store.dart';
+import 'package:thambi_phone/core/phone_settings.dart';
+import 'package:thambi_phone/rules/policy.dart';
 
 String dayFromToday(int days) => DateFormat('yyyy-MM-dd').format(DateTime.now().add(Duration(days: days)));
+
+/// An empty store of a student who has seen the welcome pages and agreed to the privacy policy.
+LocalStore agreedStore() {
+  final store = LocalStore.inMemory();
+  PhoneSettings(store)
+    ..welcomeDone = true
+    ..agreedPolicy = currentPolicyVersion;
+  return store;
+}
 
 const physicsNotes = '''# Physics: motion
 

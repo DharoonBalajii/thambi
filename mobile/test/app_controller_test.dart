@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:thambi_phone/core/app_controller.dart';
 import 'package:thambi_phone/core/local_store.dart';
 import 'package:thambi_phone/core/session.dart';
+import 'package:thambi_phone/rules/policy.dart';
 
 import 'support/sample_data.dart';
 
@@ -34,7 +35,7 @@ void main() {
   });
 
   test('a fresh phone starts signed out', () => http.runWithClient(() async {
-        final app = AppController(store: LocalStore.inMemory(), vault: SessionVault());
+        final app = AppController(store: agreedStore(), vault: SessionVault());
         await app.start();
         expect(app.ready, isTrue);
         expect(app.signedIn, isFalse);
@@ -42,7 +43,7 @@ void main() {
       }, () => cloud));
 
   test('pairing signs in, keeps the token in secure storage, and syncs at once', () => http.runWithClient(() async {
-        final app = AppController(store: LocalStore.inMemory(), vault: SessionVault());
+        final app = AppController(store: agreedStore(), vault: SessionVault());
         await app.start();
         await app.pair('ABCDE-FGHJK', 'Android phone');
         expect(app.signedIn, isTrue);
@@ -56,7 +57,7 @@ void main() {
 
   test('a saved session is picked up on the next launch', () => http.runWithClient(() async {
         await SessionVault().save(const Session(token: 'thb_phone', name: 'asha', deviceId: 9, server: 'https://api.dhelix.site'));
-        final app = AppController(store: LocalStore.inMemory(), vault: SessionVault());
+        final app = AppController(store: agreedStore(), vault: SessionVault());
         await app.start();
         expect(app.signedIn, isTrue);
         expect(app.api!.token, 'thb_phone');
@@ -68,7 +69,7 @@ void main() {
   });
 
   test('signing out removes the phone from the account and deletes its copy', () => http.runWithClient(() async {
-        final store = LocalStore.inMemory();
+        final store = agreedStore();
         final app = AppController(store: store, vault: SessionVault());
         await app.start();
         await app.pair('ABCDE-FGHJK', 'Android phone');
@@ -82,7 +83,7 @@ void main() {
       }, () => cloud));
 
   test('sign out still clears the phone when the server cannot be reached', () async {
-    final store = LocalStore.inMemory();
+    final store = agreedStore();
     final app = AppController(store: store, vault: SessionVault());
     await http.runWithClient(() async {
       await app.start();
@@ -95,7 +96,7 @@ void main() {
   });
 
   test('when the server says this phone was removed, it signs itself out', () async {
-    final store = LocalStore.inMemory();
+    final store = agreedStore();
     final app = AppController(store: store, vault: SessionVault());
     await http.runWithClient(() async {
       await app.start();
@@ -115,4 +116,60 @@ void main() {
       expect(store.exams(), isEmpty);
     }, () => removed);
   });
+
+  test('nothing is sent before the privacy policy is agreed to', () => http.runWithClient(() async {
+        await SessionVault().save(const Session(token: 'thb_phone', name: 'asha', deviceId: 9, server: 'https://api.dhelix.site'));
+        final store = LocalStore.inMemory();
+        final app = AppController(store: store, vault: SessionVault());
+        await app.start();
+        await pumpEventQueue();
+        expect(app.signedIn, isTrue);
+        expect(app.inUse, isFalse);
+        expect(app.sync, isNull);
+        expect(calls, isEmpty);
+
+        app.settings.agreedPolicy = currentPolicyVersion;
+        await app.sync!.run();
+        expect(app.inUse, isTrue);
+        expect(calls, contains('GET /v1/sync'));
+      }, () => cloud));
+
+  test('an older agreement is asked for again', () {
+    final store = LocalStore.inMemory();
+    final app = AppController(store: store, vault: SessionVault());
+    app.settings.agreedPolicy = currentPolicyVersion - 1;
+    expect(app.hasAgreed, isFalse);
+    app.settings.agreedPolicy = currentPolicyVersion;
+    expect(app.hasAgreed, isTrue);
+  });
+
+  test('with sync off the phone keeps its copy and sends nothing; on again it catches up', () => http.runWithClient(() async {
+        final store = agreedStore();
+        final app = AppController(store: store, vault: SessionVault());
+        await app.start();
+        await app.pair('ABCDE-FGHJK', 'Android phone');
+        await app.sync!.run();
+        app.settings.syncOn = false;
+        expect(app.sync, isNull);
+        calls.clear();
+        loadSampleData(store);
+        await pumpEventQueue();
+        expect(calls, isEmpty);
+        expect(store.exams(), isNotEmpty);
+
+        app.settings.syncOn = true;
+        await app.sync!.run();
+        expect(calls, contains('POST /v1/sync'));
+      }, () => cloud));
+
+  test('signing out asks the next student for the policy, but does not show the welcome pages again', () => http.runWithClient(() async {
+        final app = AppController(store: agreedStore(), vault: SessionVault());
+        await app.start();
+        await app.pair('ABCDE-FGHJK', 'Android phone');
+        app.settings.appLock = true;
+        await app.signOut();
+        expect(app.settings.welcomeDone, isTrue);
+        expect(app.hasAgreed, isFalse);
+        expect(app.settings.appLock, isFalse, reason: 'the last student\'s choices are gone');
+      }, () => cloud));
 }

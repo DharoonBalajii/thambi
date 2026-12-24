@@ -1,4 +1,4 @@
-// First screen: link this phone to the student's Thambi account by scanning the code the Mac
+// First screen: link this phone to the student's Thambi account by scanning the code the computer
 // shows (Settings, Connect phone), typing it, or signing in with the account in the browser.
 import 'dart:async';
 
@@ -9,6 +9,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/api.dart';
 import '../../core/app_controller.dart';
+import '../../core/phone_parts.dart';
+import '../../design/components.dart';
 import '../../design/tokens.dart';
 
 /// The QR code holds "thambi-pair:ABCDE-FGHJK". A bare code also works.
@@ -27,6 +29,7 @@ class PairScreen extends ConsumerStatefulWidget {
 
 class _PairScreenState extends ConsumerState<PairScreen> {
   final _code = TextEditingController();
+  final _codeFocus = FocusNode();
   bool _busy = false;
   String? _error;
 
@@ -36,6 +39,7 @@ class _PairScreenState extends ConsumerState<PairScreen> {
   @override
   void dispose() {
     _code.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
@@ -53,9 +57,9 @@ class _PairScreenState extends ConsumerState<PairScreen> {
       await ref.read(appProvider).pair(code, 'Android phone');
       HapticFeedback.lightImpact();
     } on ApiError catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) setState(() => _error = e.message);
     } catch (_) {
-      setState(() => _error = 'Could not reach Thambi Cloud. Check your connection.');
+      if (mounted) setState(() => _error = 'Could not reach Thambi Cloud. Check your connection.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -99,34 +103,36 @@ class _PairScreenState extends ConsumerState<PairScreen> {
     }
   }
 
-  Future<String?> _askForInvite() {
-    final field = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Invite code'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Enter your invite code once to turn on Thambi Cloud for this account. Do it within a minute, or sign in again.'),
-          const SizedBox(height: Space.md),
-          TextField(
-            controller: field,
-            autofocus: true,
-            autocorrect: false,
-            style: const TextStyle(fontFamily: monoFamily),
-            onSubmitted: (v) => Navigator.of(context).pop(v),
-          ),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.of(context).pop(field.text), child: const Text('Continue')),
-        ],
-      ),
-    ).whenComplete(field.dispose);
-  }
+  Future<String?> _askForInvite() => showDialog<String>(context: context, builder: (_) => const _InviteDialog());
 
+  /// Android asks for the camera only once or twice in the life of an app, so the student first
+  /// reads what it is for. After "no" the code can be typed.
   Future<void> _scan() async {
+    final allowed = await PhoneApp.cameraAllowed();
+    if (!mounted) return;
+    if (!allowed) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Scan with the camera'),
+          content: const Text('Thambi uses the camera here only to read the code on your computer. No picture is kept or sent. Android asks you next.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Type the code')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continue')),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (go == false) _codeFocus.requestFocus();
+      if (go != true) return;
+    }
     final raw = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const _ScanPage(), fullscreenDialog: true));
-    if (raw != null) await _submit(raw);
+    if (raw == null || !mounted) return;
+    if (raw == _ScanPage.typeInstead) {
+      _codeFocus.requestFocus();
+    } else {
+      await _submit(raw);
+    }
   }
 
   @override
@@ -151,9 +157,9 @@ class _PairScreenState extends ConsumerState<PairScreen> {
             const SizedBox(height: Space.xl),
             Text('Thambi on your phone', style: context.text.headlineMedium),
             const SizedBox(height: Space.sm),
-            Text('Your exams, reminders and the notes Thambi writes on your Mac, here too.', style: context.text.bodyLarge?.copyWith(color: c.textSecondary)),
+            Text('Your exams, reminders and the notes Thambi writes on your computer, here too.', style: context.text.bodyLarge?.copyWith(color: c.textSecondary)),
             const SizedBox(height: Space.xxl),
-            _Step(number: 1, text: 'On your Mac, open Thambi, then Settings, then Connect phone.'),
+            _Step(number: 1, text: 'On your computer, open Thambi, then Settings, then Connect phone.'),
             _Step(number: 2, text: 'Scan the code it shows. It works for 5 minutes.'),
             const SizedBox(height: Space.xxl),
             FilledButton.icon(onPressed: _busy ? null : _scan, icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan the code')),
@@ -162,6 +168,7 @@ class _PairScreenState extends ConsumerState<PairScreen> {
             const SizedBox(height: Space.sm),
             TextField(
               controller: _code,
+              focusNode: _codeFocus,
               enabled: !_busy,
               textCapitalization: TextCapitalization.characters,
               autocorrect: false,
@@ -170,12 +177,12 @@ class _PairScreenState extends ConsumerState<PairScreen> {
                 hintText: 'ABCDE-FGHJK',
                 suffixIcon: _busy
                     ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-                    : IconButton(icon: const Icon(Icons.arrow_forward), onPressed: () => _submit(_code.text)),
+                    : IconButton(icon: const Icon(Icons.arrow_forward), tooltip: 'Use this code', onPressed: () => _submit(_code.text)),
               ),
               onSubmitted: _submit,
             ),
             const SizedBox(height: Space.xxl),
-            Text('No Mac? Use Thambi on your phone alone.', style: context.text.labelMedium),
+            Text('No computer? Use Thambi on your phone alone.', style: context.text.labelMedium),
             const SizedBox(height: Space.sm),
             if (_browserWait == null)
               OutlinedButton.icon(
@@ -231,8 +238,48 @@ class _Step extends StatelessWidget {
   }
 }
 
+class _InviteDialog extends StatefulWidget {
+  const _InviteDialog();
+  @override
+  State<_InviteDialog> createState() => _InviteDialogState();
+}
+
+class _InviteDialogState extends State<_InviteDialog> {
+  final _field = TextEditingController();
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Invite code'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Enter your invite code once to turn on Thambi Cloud for this account. Do it within a minute, or sign in again.'),
+          const SizedBox(height: Space.md),
+          TextField(
+            controller: _field,
+            autofocus: true,
+            autocorrect: false,
+            style: const TextStyle(fontFamily: monoFamily),
+            onSubmitted: (v) => Navigator.of(context).pop(v),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(_field.text), style: FilledButton.styleFrom(minimumSize: const Size(0, 48)), child: const Text('Continue')),
+        ],
+      );
+}
+
 class _ScanPage extends StatefulWidget {
   const _ScanPage();
+
+  /// What the page answers when the student would rather type.
+  static const typeInstead = '';
+
   @override
   State<_ScanPage> createState() => _ScanPageState();
 }
@@ -251,31 +298,69 @@ class _ScanPageState extends State<_ScanPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: const Text('Scan the code on your Mac')),
-      body: Stack(children: [
-        MobileScanner(
-          controller: _controller,
-          onDetect: (capture) {
-            if (_done) return;
-            for (final barcode in capture.barcodes) {
-              final raw = barcode.rawValue;
-              if (raw != null && codeFromScan(raw) != null) {
-                _done = true;
-                HapticFeedback.selectionClick();
-                Navigator.of(context).pop(raw);
-                return;
-              }
-            }
+      appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white, title: const Text('Scan the code on your computer')),
+      body: MobileScanner(
+        controller: _controller,
+        errorBuilder: (context, error) => NoCamera(
+          refused: error.errorCode == MobileScannerErrorCode.permissionDenied,
+          onType: () => Navigator.of(context).pop(_ScanPage.typeInstead),
+          onSettings: () {
+            // Back on the first page when the student returns: "Scan the code" tries again.
+            Navigator.of(context).pop();
+            PhoneApp.openSettings();
           },
         ),
-        Center(
+        overlayBuilder: (context, constraints) => Center(
           child: Container(
             width: 240,
             height: 240,
             decoration: BoxDecoration(border: Border.all(color: Colors.white70, width: 2), borderRadius: BorderRadius.circular(Radii.lg)),
           ),
         ),
-      ]),
+        onDetect: (capture) {
+          if (_done) return;
+          for (final barcode in capture.barcodes) {
+            final raw = barcode.rawValue;
+            if (raw != null && codeFromScan(raw) != null) {
+              _done = true;
+              HapticFeedback.selectionClick();
+              Navigator.of(context).pop(raw);
+              return;
+            }
+          }
+        },
+      ),
     );
   }
+}
+
+/// Shown in place of the camera picture: what to do without it.
+class NoCamera extends StatelessWidget {
+  const NoCamera({super.key, required this.refused, required this.onType, required this.onSettings});
+
+  /// The student (or the phone's owner) said no. Otherwise the camera itself did not start.
+  final bool refused;
+  final VoidCallback onType;
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: context.colors.background,
+        child: Center(
+          child: SingleChildScrollView(
+            child: EmptyState(
+              icon: Icons.no_photography_outlined,
+              title: refused ? 'Thambi may not use the camera' : 'The camera did not start',
+              body: 'You can type the code instead. Your computer shows it with the picture.${refused ? ' To scan, allow the camera for Thambi in Android\'s settings, under Permissions.' : ''}',
+              action: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                FilledButton(onPressed: onType, child: const Text('Type the code')),
+                if (refused) ...[
+                  const SizedBox(height: Space.sm),
+                  OutlinedButton(onPressed: onSettings, child: const Text('Open Android settings')),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      );
 }

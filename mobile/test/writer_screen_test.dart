@@ -16,6 +16,8 @@ import 'package:thambi_phone/core/session.dart';
 import 'package:thambi_phone/design/tokens.dart';
 import 'package:thambi_phone/main.dart';
 
+import 'support/sample_data.dart';
+
 String sse(String text) => [
       'event: message_start\ndata: {"type":"message_start"}\n\n',
       for (final word in text.split(' ')) 'event: content_block_delta\ndata: ${jsonEncode({'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': '$word '}})}\n\n',
@@ -47,7 +49,7 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.reset);
-    final store = LocalStore.inMemory();
+    final store = agreedStore();
     final app = AppController(store: store, vault: SessionVault())
       ..ready = true
       ..session = const Session(token: 'thb_phone', name: 'asha', deviceId: 1, server: 'https://api.dhelix.site')

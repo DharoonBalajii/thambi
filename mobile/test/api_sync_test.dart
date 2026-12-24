@@ -37,6 +37,21 @@ void main() {
       expect((await api.me())['name'], 'அஷா – today’s');
     });
 
+    test('questions are sent without the thinking that would use up the answer', () async {
+      final sent = <Map<String, dynamic>>[];
+      http.Client cloud() => MockClient((r) async {
+            sent.add(jsonDecode(r.body) as Map<String, dynamic>);
+            return json(200, {'content': [{'type': 'text', 'text': 'ok'}]});
+          });
+      final api = ThambiApi(token: 't', client: cloud());
+      await api.ask(system: 's', content: [{'type': 'text', 'text': 'q'}]);
+      await http.runWithClient(() => api.stream(system: 's', turns: [Turn.student([{'type': 'text', 'text': 'q'}])]).drain<void>(), cloud);
+      expect(sent, hasLength(2));
+      for (final body in sent) {
+        expect(body['thinking'], {'type': 'disabled'});
+      }
+    });
+
     test('a server failure without a body gets a plain message', () async {
       final api = ThambiApi(client: MockClient((_) async => http.Response('<html>bad gateway</html>', 502)));
       expect(() => api.me(), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('not answering'))));
@@ -146,12 +161,111 @@ void main() {
       expect(sync.state, SyncState.signedOut);
     });
 
+    int pushes() => cloud.requests.where((r) => r == 'POST /v1/sync').length;
+
     test('full space is reported and the rows are not retried forever', () async {
       cloud.full = true;
       loadSampleData(store);
       await sync.run();
       expect(sync.lastError, contains('space is full'));
       expect(store.dirtyItems(), isEmpty);
+      expect(store.hasRefused, isTrue);
+      await sync.run();
+      expect(pushes(), 1);
+      expect(sync.lastError, contains('space is full'));
+    });
+
+    test('what waited for space goes up when the student deletes something', () async {
+      loadSampleData(store);
+      await sync.run();
+      cloud.full = true;
+      store.put('document', 'd-new', '# New');
+      await sync.run();
+      expect(cloud.items.keys, isNot(contains('document/d-new')));
+      cloud.full = false;
+      store.remove('document', 'd-chem');
+      await sync.run();
+      expect(cloud.items.keys, contains('document/d-new'));
+      expect(store.hasRefused, isFalse);
+      expect(sync.lastError, isNull);
+    });
+
+    test('and when another device deletes something, or the app is opened again', () async {
+      loadSampleData(store);
+      await sync.run();
+      cloud.full = true;
+      store.put('document', 'd-new', '# New');
+      await sync.run();
+      cloud.full = false;
+      cloud.writeFromMac('document', 'd-chem', null, deleted: true);
+      await sync.run();
+      expect(cloud.items.keys, contains('document/d-new'));
+      expect(sync.lastError, isNull);
+
+      cloud.full = true;
+      store.put('document', 'd-newer', '# Newer');
+      await sync.run();
+      cloud.full = false;
+      await SyncEngine(store, ThambiApi(token: 'thb_phone', client: cloud.client())).run();
+      expect(cloud.items.keys, contains('document/d-newer'));
+    });
+
+    test('still full after a deletion: tried once more, then it waits again', () async {
+      loadSampleData(store);
+      await sync.run();
+      cloud.full = true;
+      store.put('document', 'd-new', '# New');
+      store.remove('document', 'd-chem');
+      await sync.run();
+      // The change and the deletion together, then the change alone.
+      expect(pushes(), 3);
+      expect(store.hasRefused, isTrue);
+      expect(sync.lastError, contains('space is full'));
+    });
+
+    test('synced data deleted on another device goes from this phone too', () async {
+      loadSampleData(store);
+      await sync.run();
+      expect(store.syncedEpoch, 1);
+      cloud.deleteEverything();
+      await sync.run();
+      expect(store.documents(), isEmpty);
+      expect(cloud.items, isEmpty);
+      expect(store.syncedEpoch, 2);
+      expect(sync.state, SyncState.idle);
+      expect(sync.lastError, contains('deleted from another device'));
+    });
+
+    test('and what this phone never sent is kept and goes up', () async {
+      loadSampleData(store);
+      await sync.run();
+      cloud.deleteEverything();
+      store.put('document', 'd-train', '# Written on the train');
+      store.remove('document', 'd-chem');
+      await sync.run();
+      expect(store.documents().map((d) => d.id), ['d-train']);
+      expect(cloud.items.keys, ['document/d-train']);
+      expect(store.syncedEpoch, 2);
+      expect(store.dirtyItems(), isEmpty);
+    });
+
+    test('what the Mac wrote after the deletion comes down', () async {
+      loadSampleData(store);
+      await sync.run();
+      cloud.deleteEverything();
+      cloud.writeFromMac('document', 'after', '# After');
+      await sync.run();
+      expect(store.documents().map((d) => d.id), ['after']);
+    });
+
+    test('a server that sends no epoch changes nothing', () async {
+      cloud.epoch = null;
+      loadSampleData(store);
+      await sync.run();
+      await sync.run();
+      expect(store.syncedEpoch, isNull);
+      expect(store.documents(), isNotEmpty);
+      expect(sync.lastError, isNull);
     });
 
     test('runs asked for during a run join it', () async {

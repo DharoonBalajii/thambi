@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explain_with_thambi">Explain with Thambi</string>
+    <string name="widget_description">Days to your next exam and flashcards due</string>
+    <string name="widget_no_exam">No exam saved yet</string>
+    <string name="widget_no_cards">No cards due</string>
+    <plurals name="widget_days">
+        <item quantity="one">day to go</item>
+        <item quantity="other">days to go</item>
+    </plurals>
+    <plurals name="widget_cards">
+        <item quantity="one">%1$d card due</item>
+        <item quantity="other">%1$d cards due</item>
+    </plurals>
+</resources>

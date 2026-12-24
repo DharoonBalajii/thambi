@@ -8,7 +8,6 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 
 // getToken / onTokenRefresh give the registration token the server's FCM HTTP v1 sender expects
@@ -17,8 +16,7 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 // ignore_for_file: deprecated_member_use
 
 import 'api.dart';
-
-const _channel = AndroidNotificationChannel('exams', 'Exam reminders', description: 'Reminders as your exams get close.', importance: Importance.high);
+import 'notices.dart';
 
 /// Runs in its own isolate when a message arrives while the app is closed. Notification
 /// messages are shown by Android itself; sync nudges wait until the app is opened.
@@ -26,16 +24,22 @@ const _channel = AndroidNotificationChannel('exams', 'Exam reminders', descripti
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {}
 
 class PushService {
-  PushService({required this.onSyncNudge, required this.onOpenExam});
+  PushService({required this.onSyncNudge, required this.notices, required this.wanted});
 
   final VoidCallback onSyncNudge;
-  final void Function(String examId) onOpenExam;
-  final _local = FlutterLocalNotificationsPlugin();
+
+  /// The switch for exam reminders. Off: this phone's address is not given to the server.
+  final bool Function() wanted;
+  final Notices notices;
   final _subscriptions = <StreamSubscription>[];
   bool available = false;
   ThambiApi? _api;
+  Future<void>? _starting;
 
-  Future<void> init() async {
+  /// Starts Firebase, once. Called only after the student agreed to the privacy policy.
+  Future<void> init() => _starting ??= _init();
+
+  Future<void> _init() async {
     try {
       await Firebase.initializeApp();
       available = true;
@@ -44,15 +48,7 @@ class PushService {
       return;
     }
     FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
-    await _local.initialize(
-      settings: const InitializationSettings(android: AndroidInitializationSettings('@drawable/ic_notification')),
-      onDidReceiveNotificationResponse: (response) {
-        final payload = response.payload;
-        if (payload != null && payload.startsWith('exam:')) onOpenExam(payload.substring(5));
-      },
-    );
-    await _local.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(_channel);
-
+    await notices.start();
     _subscriptions.add(FirebaseMessaging.onMessage.listen(_foreground));
     _subscriptions.add(FirebaseMessaging.onMessageOpenedApp.listen(_opened));
     final initial = await FirebaseMessaging.instance.getInitialMessage();
@@ -69,7 +65,7 @@ class PushService {
     }
     // Only registers if permission was already given; asking happens after the first exam save.
     final settings = await FirebaseMessaging.instance.getNotificationSettings();
-    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
+    if (wanted() && settings.authorizationStatus == AuthorizationStatus.authorized) {
       await _report(await FirebaseMessaging.instance.getToken());
     } else {
       await _reportTimeZoneOnly();
@@ -93,13 +89,31 @@ class PushService {
     return allowed;
   }
 
+  /// The student switched reminders on: asks Android if needed, then tells the server where to
+  /// send them. Works with sync off too.
+  Future<bool> turnOn(ThambiApi api) async {
+    await init();
+    _api = api;
+    return askPermission();
+  }
+
+  /// The student switched reminders off, and the server already forgot this phone's address.
+  Future<void> forget() async {
+    if (!available) return;
+    try {
+      await FirebaseMessaging.instance.deleteToken();
+    } catch (e) {
+      debugPrint('Could not remove the notification address: ${e.runtimeType}');
+    }
+  }
+
   Future<void> _report(String? fcmToken) async {
     final api = _api;
-    if (api == null || fcmToken == null) return;
+    if (api == null || fcmToken == null || !wanted()) return;
     try {
       await api.updateDevice(fcmToken: fcmToken, timeZone: await _timeZone());
     } catch (e) {
-      debugPrint('Could not register for notifications: $e');
+      debugPrint('Could not register for notifications: ${e.runtimeType}');
     }
   }
 
@@ -125,20 +139,13 @@ class PushService {
     final notification = message.notification;
     if (notification == null) return;
     // In the foreground Android does not show it by itself.
-    _local.show(
-      id: message.hashCode & 0x7fffffff,
-      title: notification.title,
-      body: notification.body,
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(_channel.id, _channel.name, channelDescription: _channel.description, importance: Importance.high, priority: Priority.high, icon: '@drawable/ic_notification'),
-      ),
-      payload: message.data['exam'] is String ? 'exam:${message.data['exam']}' : null,
-    );
+    final exam = message.data['exam'];
+    unawaited(notices.showExam(id: message.hashCode & 0x7fffffff, title: notification.title, body: notification.body, examId: exam is String ? exam : null));
   }
 
   void _opened(RemoteMessage message) {
     final exam = message.data['exam'];
-    if (exam is String) onOpenExam(exam);
+    if (exam is String) notices.open('/exams/$exam');
   }
 
   void dispose() {

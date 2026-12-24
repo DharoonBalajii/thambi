@@ -12,6 +12,29 @@ final _time = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
 /// Why a row is flagged for the student to check.
 enum ExamFlag { missingDate, unsure, pastDate, clash, yearGuessed }
 
+/// One line of the syllabus the student ticks off.
+class ExamTopic {
+  const ExamTopic(this.text, {this.done = false});
+  final String text;
+  final bool done;
+
+  Map<String, Object> toJson() => {'text': text, 'done': done};
+
+  @override
+  bool operator ==(Object other) => other is ExamTopic && other.text == text && other.done == done;
+  @override
+  int get hashCode => Object.hash(text, done);
+  @override
+  String toString() => '${done ? '[x]' : '[ ]'} $text';
+}
+
+/// The server keeps no more than this (reminders.js parseExam).
+const maxTopics = 60;
+const maxTopicLength = 120;
+
+/// Fields of an exam in docs/SYNC-FORMAT.md that this app has no use for, with their longest text.
+const _otherFields = {'notes': 300, 'time_zone': 64};
+
 class Exam {
   Exam({
     required this.id,
@@ -22,6 +45,8 @@ class Exam {
     this.end,
     this.venue,
     this.reminders,
+    this.topics = const [],
+    this.others = const {},
     this.flags = const {},
   });
 
@@ -34,6 +59,11 @@ class Exam {
   final String? end;
   final String? venue;
   final List<String>? reminders;
+  final List<ExamTopic> topics;
+
+  /// What the format allows and this app does not show ([_otherFields]). Kept, so that a change made
+  /// here does not take it away.
+  final Map<String, String> others;
   final Set<ExamFlag> flags;
 
   DateTime? get day => date == null ? null : DateTime.tryParse(date!);
@@ -46,6 +76,7 @@ class Exam {
     String? end,
     String? venue,
     List<String>? reminders,
+    List<ExamTopic>? topics,
     Set<ExamFlag>? flags,
     bool clearStart = false,
     bool clearEnd = false,
@@ -59,7 +90,25 @@ class Exam {
         end: clearEnd ? null : (end ?? this.end),
         venue: venue ?? this.venue,
         reminders: reminders ?? this.reminders,
+        topics: topics ?? this.topics,
+        others: others,
         flags: flags ?? this.flags,
+      );
+
+  /// This saved exam after a timetable was read again. What the timetable shows wins; what it does
+  /// not show (the student's reminders, the syllabus, a room added by hand) stays.
+  Exam updatedFrom(Exam read) => Exam(
+        id: id,
+        subject: read.subject,
+        date: read.date ?? date,
+        code: read.code ?? code,
+        start: read.start ?? start,
+        // An end belongs to its start: with a new start the old end says nothing.
+        end: read.end ?? (read.start == null || read.start == start ? end : null),
+        venue: read.venue ?? venue,
+        reminders: read.reminders ?? reminders,
+        topics: read.topics.isEmpty ? topics : read.topics,
+        others: others,
       );
 
   /// The JSON the server accepts. Only call for a row with a date.
@@ -71,6 +120,8 @@ class Exam {
         if (start != null && end != null) 'end': end!,
         if (venue?.isNotEmpty == true) 'venue': venue!,
         'reminders': ?reminders,
+        if (topics.isNotEmpty) 'topics': [for (final topic in topics.take(maxTopics)) topic.toJson()],
+        ...others,
       };
 
   static Exam? fromStored(String id, String body) {
@@ -91,11 +142,49 @@ class Exam {
         reminders: json['reminders'] is List
             ? reminderKinds.where((k) => (json['reminders'] as List).contains(k)).toList()
             : null,
+        topics: _topicsFrom(json['topics']),
+        others: {
+          for (final MapEntry(key: field, value: length) in _otherFields.entries)
+            if (cleanText(json[field], length) case final text when text.isNotEmpty) field: text,
+        },
       );
     } catch (_) {
       return null;
     }
   }
+}
+
+/// The same rule as on the server: a line without words is left out, "done" is only ever true or
+/// not, and nothing after the sixtieth is kept.
+List<ExamTopic> _topicsFrom(Object? raw) {
+  if (raw is! List) return const [];
+  final topics = <ExamTopic>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final text = cleanText(item['text'], maxTopicLength);
+    if (text.isEmpty) continue;
+    topics.add(ExamTopic(text, done: item['done'] == true));
+    if (topics.length == maxTopics) break;
+  }
+  return topics;
+}
+
+final _pointMark = RegExp(r'^\s*(?:[-*+•·●▪–—]|\(?\d{1,3}[.)])\s+');
+
+/// Typed or pasted lines as topics: one for each line, without its bullet or number.
+List<ExamTopic> topicsFromText(String text) => [
+      for (final line in text.split(RegExp(r'[\r\n]+')))
+        if (cleanText(line.replaceFirst(_pointMark, ''), maxTopicLength) case final topic when topic.isNotEmpty) ExamTopic(topic),
+    ];
+
+/// [added] after [topics], without lines that are there already, and only as many as fit. Also
+/// says how many did not fit.
+(List<ExamTopic>, int) addTopics(List<ExamTopic> topics, List<ExamTopic> added) {
+  final known = {for (final topic in topics) topic.text.toLowerCase()};
+  final fresh = [for (final topic in added) if (known.add(topic.text.toLowerCase())) topic];
+  final room = maxTopics - topics.length;
+  final fitting = fresh.take(room < 0 ? 0 : room).toList();
+  return ([...topics, ...fitting], fresh.length - fitting.length);
 }
 
 /// One line, no control or direction characters, at most [max] characters.
