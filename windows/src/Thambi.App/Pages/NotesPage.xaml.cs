@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Thambi.Core.Library;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Thambi.App.Pages;
 
@@ -41,9 +40,6 @@ public sealed partial class NotesPage : Page
 
     private void OnCopy(object sender, RoutedEventArgs e)
     {
-        var package = new DataPackage();
-        package.SetText(NotesBox.Text);
-        Clipboard.SetContent(package);
-        SavedText.Text = "Copied";
+        SavedText.Text = ClipboardCopy.Copy(NotesBox.Text) ? "Copied" : "Couldn't copy. Try again.";
     }
 }

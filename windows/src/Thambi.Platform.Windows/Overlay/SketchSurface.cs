@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using SkiaSharp;
 using Thambi.Core;
+using Thambi.Core.Privacy;
 using Thambi.Core.Sketch;
 using Thambi.Platform.Windows.Capture;
 using Thambi.Platform.Windows.Interop;
@@ -16,6 +17,7 @@ namespace Thambi.Platform.Windows.Overlay;
 /// out of every screenshot (the strokes are drawn into the picture separately, by
 /// <see cref="SketchStamper"/>). When the keys are let go the windows let the mouse through again
 /// and keep showing the strokes until a few seconds after the answer.
+/// While "Thambi can see my screen" is off nothing is drawn: there is no picture the strokes could go into.
 /// </summary>
 public sealed class SketchSurface : IStudentSketches, IDisposable
 {
@@ -51,6 +53,7 @@ public sealed class SketchSurface : IStudentSketches, IDisposable
     }
 
     private readonly Win32Thread _thread;
+    private readonly IScreenEye _eye;
     private readonly IThambiLog _log;
     private readonly object _gate = new();
     private readonly List<StudentSketch> _sketches = [];
@@ -60,8 +63,9 @@ public sealed class SketchSurface : IStudentSketches, IDisposable
     private readonly List<Surface> _surfaces = [];
     private bool _catching;
 
-    public SketchSurface(IThambiLog? log = null)
+    public SketchSurface(IScreenEye eye, IThambiLog? log = null)
     {
+        _eye = eye;
         _log = log ?? NullLog.Instance;
         _thread = new Win32Thread("Thambi drawing");
         _thread.Post(() => _thread.MessageHandler = (message, wParam, _) =>
@@ -79,6 +83,9 @@ public sealed class SketchSurface : IStudentSketches, IDisposable
         _thread.Post(() =>
         {
             ClearNow();
+            // Asked here, on the drawing thread: Drop (the switch went off) comes through the same queue,
+            // so a drawing can't start just after it and stay.
+            if (!_eye.IsOpenNow()) return;
             try
             {
                 foreach (var monitor in Monitors.All())
@@ -129,6 +136,13 @@ public sealed class SketchSurface : IStudentSketches, IDisposable
             surface.Dirty = true;
         }
         RenderDirty();
+    }
+
+    /// <summary>The screen was switched off: the marks go at once, and the mouse goes back to the page.</summary>
+    public void Drop()
+    {
+        Interlocked.Increment(ref _generation);
+        _thread.Post(ClearNow);
     }
 
     public IReadOnlyList<StudentSketch> Snapshot()
@@ -197,10 +211,10 @@ public sealed class SketchSurface : IStudentSketches, IDisposable
     private void Finish(Surface surface)
     {
         if (surface.Stroke.Count == 0) return;
-        if (ScreenSketchRules.IsMark(surface.Stroke))
+        // A rough circle or box is kept as a clean one.
+        if (ScreenSketchRules.Finished(surface.Stroke) is { } stroke)
         {
-            var sketch = new StudentSketch(ScreenSketchRules.Simplified(surface.Stroke), surface.Monitor.Bounds);
-            lock (_gate) _sketches.Add(sketch);
+            lock (_gate) _sketches.Add(new StudentSketch(stroke, surface.Monitor.Bounds));
         }
         surface.Stroke.Clear();
         surface.Dirty = true;

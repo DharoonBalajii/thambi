@@ -18,6 +18,9 @@ public sealed record OverlayFrame
     public PointD? Buddy { get; init; }
     public BuddyStatus Status { get; init; } = BuddyStatus.Idle;
     public double ListeningLevel { get; init; }
+    /// <summary>The student has switched off "Thambi can see my screen": whatever the buddy is doing, it
+    /// does with its eyes closed.</summary>
+    public bool EyesClosed { get; init; }
     /// <summary>The pointer to draw (arrow and label); null while the mascot is flying or resting.</summary>
     public PointerScene? Pointer { get; init; }
     public IReadOnlyList<ScreenMark> Marks { get; init; } = [];
@@ -116,7 +119,7 @@ public static class OverlayRenderer
 
         var eyeScale = frame.Status == BuddyStatus.Listening ? 1.15f : 1f;
         var glance = frame.Status == BuddyStatus.Thinking && !frame.ReduceMotion ? (float)(Math.Sin(frame.AnimationTime * 3) * 0.06) : 0f;
-        MascotArt.Draw(canvas, head, Cool, SKColors.White, eyeScale, glance);
+        MascotArt.Draw(canvas, head, Cool, SKColors.White, eyeScale, glance, frame.EyesClosed);
 
         switch (frame.Status)
         {
@@ -177,21 +180,21 @@ public static class OverlayRenderer
         using var tint = new SKPaint { IsAntialias = true, Color = Cool.WithAlpha(28), Style = SKPaintStyle.Fill };
         switch (mark.Kind)
         {
-            case MarkKind.Box:
-                var padded = SKRect.Inflate(rect, 3, 3);
-                canvas.DrawRoundRect(padded, 6, 6, tint);
-                canvas.DrawRoundRect(padded, 6, 6, outline);
-                canvas.DrawRoundRect(padded, 6, 6, stroke);
+            case MarkKind.Circle:
+                canvas.DrawOval(rect, tint);
+                canvas.DrawOval(rect, outline);
+                canvas.DrawOval(rect, stroke);
                 break;
             case MarkKind.Underline:
                 var y = rect.Bottom + 3;
                 canvas.DrawLine(rect.Left, y, rect.Right, y, outline);
                 canvas.DrawLine(rect.Left, y, rect.Right, y, stroke);
                 break;
-            default:
-                canvas.DrawOval(rect, tint);
-                canvas.DrawOval(rect, outline);
-                canvas.DrawOval(rect, stroke);
+            default: // a box, and until the overlay draws from MarkShape the newer kinds too
+                var padded = SKRect.Inflate(rect, 3, 3);
+                canvas.DrawRoundRect(padded, 6, 6, tint);
+                canvas.DrawRoundRect(padded, 6, 6, outline);
+                canvas.DrawRoundRect(padded, 6, 6, stroke);
                 break;
         }
         if (!string.IsNullOrEmpty(mark.Label))

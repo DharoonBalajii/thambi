@@ -2,7 +2,9 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Thambi.Core;
+using Thambi.Core.Study;
 using Thambi.Core.Library;
+using Thambi.Core.Notes;
 
 namespace Thambi.Services.Library;
 
@@ -122,9 +124,10 @@ public sealed class StudyLibraryStore : IStudyLibrarySearch
         return new ImportResult(added, failed);
     }
 
-    private StudyMaterial AddMaterial(string path, MaterialKind kind, string title, string subject, MaterialText text)
+    /// <param name="keptId">The entry this one takes the place of. Cards and answers made from it keep pointing at it.</param>
+    private StudyMaterial AddMaterial(string path, MaterialKind kind, string title, string subject, MaterialText text, Guid? keptId = null)
     {
-        var id = Guid.NewGuid();
+        var id = keptId ?? Guid.NewGuid();
         var passages = new List<StudyPassage>();
         var hasPages = kind is MaterialKind.Pdf or MaterialKind.Slides;
         for (var page = 0; page < text.PageTexts.Count && passages.Count < StudyLibrary.MaximumPassagesPerMaterial; page++)
@@ -147,11 +150,13 @@ public sealed class StudyLibraryStore : IStudyLibrarySearch
             CharacterCount = passages.Sum(p => p.Text.Length),
             AddedAt = DateTimeOffset.UtcNow,
             PagesReadFromPictures = text.PagesReadFromPictures,
+            LooksGarbled = kind is MaterialKind.Pdf or MaterialKind.Image
+                && (passages.Count == 0 || StudyPageReading.LooksGarbled(string.Join(' ', passages.Take(12).Select(p => p.Text)))),
         };
         lock (_gate)
         {
             // Adding the same file again replaces the older copy.
-            var replaced = _materials.Where(m => string.Equals(m.SourcePath, path, StringComparison.OrdinalIgnoreCase) && m.Kind != MaterialKind.Note).Select(m => m.Id).ToList();
+            var replaced = _materials.Where(m => m.Id == id || (IsSamePath(m.SourcePath, path) && m.Kind != MaterialKind.Note)).Select(m => m.Id).ToList();
             foreach (var old in replaced) RemoveUnlocked(old);
             _materials.Add(material);
             _passages[id] = passages;
@@ -159,6 +164,79 @@ public sealed class StudyLibraryStore : IStudyLibrarySearch
             RebuildIndexUnlocked();
         }
         return material;
+    }
+
+    /// <summary>
+    /// Puts what the AI read from pictures of pages in place of what was known of those pages
+    /// (PageReader); the other pages stay as they are. False when the material is no longer there.
+    /// Throws when the text can't be written, and then nothing has changed.
+    /// </summary>
+    /// <param name="pages">Page numbers, from 1, and their text. A photo is page 1.</param>
+    public bool ReplacePages(Guid id, IReadOnlyDictionary<int, string> pages)
+    {
+        bool hasPages;
+        lock (_gate)
+        {
+            if (_materials.Find(m => m.Id == id) is not { } material) return false;
+            hasPages = material.Kind == MaterialKind.Pdf;
+        }
+        var fresh = pages.SelectMany(page => StudyLibrary.Passages(page.Value).Select(text => new StudyPassage(id, hasPages ? page.Key : null, text))).ToList();
+        if (_meaning is not null && fresh.Count > 0)
+        {
+            var vectors = _meaning.Encode(fresh.Select(p => p.Text).ToArray());
+            fresh = fresh.Select((p, i) => p with { Meaning = i < vectors.Count ? vectors[i] : null }).ToList();
+        }
+        lock (_gate)
+        {
+            var index = _materials.FindIndex(m => m.Id == id);
+            if (index < 0) return false;
+            var kept = (_passages.GetValueOrDefault(id) ?? []).Where(p => hasPages && !pages.ContainsKey(p.Page ?? 0));
+            // Reading order, so quizzes and subject memory still run through the book. The sort is stable.
+            var all = kept.Concat(fresh).OrderBy(p => p.Page ?? 0).Take(StudyLibrary.MaximumPassagesPerMaterial).ToList();
+            WritePassages(id, all);
+            _passages[id] = all;
+            _materials[index] = _materials[index] with
+            {
+                PassageCount = all.Count,
+                CharacterCount = all.Sum(p => p.Text.Length),
+                PagesReadWithAi = _materials[index].PagesReadWithAi.Union(pages.Keys).Order().ToArray(),
+                LooksGarbled = false,
+            };
+            RebuildIndexUnlocked();
+        }
+        Save();
+        return true;
+    }
+
+    /// <summary>
+    /// Writes one of the library's own notes anew (the note of a longer job grows as its parts get
+    /// done). False when there is no such note any more, or it is not in the Notes folder: then
+    /// nothing is written.
+    /// </summary>
+    public bool UpdateNote(string path, string markdown)
+    {
+        StudyMaterial? note;
+        lock (_gate) note = _materials.Find(m => m.Kind == MaterialKind.Note && string.Equals(m.SourcePath, path, StringComparison.OrdinalIgnoreCase));
+        if (note is null || !File.Exists(path)) return false;
+        if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFullPath(_notesDirectory).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)) return false;
+        WriteReplacing(path, markdown);
+        var passages = StudyLibrary.Passages(markdown).Take(StudyLibrary.MaximumPassagesPerMaterial).Select(text => new StudyPassage(note.Id, null, text)).ToList();
+        if (_meaning is not null && passages.Count > 0)
+        {
+            var vectors = _meaning.Encode(passages.Select(p => p.Text).ToArray());
+            passages = passages.Select((p, i) => p with { Meaning = i < vectors.Count ? vectors[i] : null }).ToList();
+        }
+        lock (_gate)
+        {
+            var index = _materials.FindIndex(m => m.Id == note.Id);
+            if (index < 0) return true; // taken out of the library meanwhile; its file is up to date
+            WritePassages(note.Id, passages);
+            _passages[note.Id] = passages;
+            _materials[index] = _materials[index] with { PassageCount = passages.Count, CharacterCount = passages.Sum(p => p.Text.Length) };
+            RebuildIndexUnlocked();
+        }
+        Save();
+        return true;
     }
 
     public void Remove(Guid id)
@@ -176,19 +254,47 @@ public sealed class StudyLibraryStore : IStudyLibrarySearch
     }
 
     /// <summary>Saves a note as Markdown and adds it to the library. Only called in Write mode, or for the student's own note.</summary>
-    public string SaveNote(string title, string markdown)
+    /// <param name="replacing">The note this one takes the place of. It keeps its id, and with another title its file gets another name.</param>
+    public string SaveNote(string title, string markdown, Guid? replacing = null)
     {
         Directory.CreateDirectory(_notesDirectory);
-        var safe = new string(title.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c is '/' or '\\' or ':' ? '-' : c).ToArray()).Trim();
-        if (safe.Length > 60) safe = safe[..60];
-        var baseName = safe.Length == 0 || safe.StartsWith('.') ? "Note" : safe;
-        var path = Path.Combine(_notesDirectory, baseName + ".md");
-        for (var counter = 2; File.Exists(path); counter++) path = Path.Combine(_notesDirectory, $"{baseName} {counter}.md");
-        File.WriteAllText(path, markdown);
-        AddMaterial(path, MaterialKind.Note, baseName, "Notes", new MaterialText([markdown], 0));
+        var name = NoteFileRules.FileName(title);
+        var oldPath = replacing is { } id ? NoteFile(id) : null;
+        var path = oldPath;
+        if (path is null || StudyLibrary.DisplayTitle(Path.GetFileName(path)) != StudyLibrary.DisplayTitle(name + ".md"))
+        {
+            path = Path.Combine(_notesDirectory, name + ".md");
+            // The name of another note is taken. The note's own name with other capitals is not.
+            for (var counter = 2; File.Exists(path) && !IsSamePath(path, oldPath); counter++) path = Path.Combine(_notesDirectory, $"{name} {counter}.md");
+        }
+        WriteReplacing(path, markdown);
+        AddMaterial(path, MaterialKind.Note, StudyLibrary.DisplayTitle(Path.GetFileName(path)), "Notes", new MaterialText([markdown], 0), replacing);
         Save();
+        // The new file is whole and in the list before the old one goes.
+        if (oldPath is not null && !IsSamePath(path, oldPath))
+        {
+            try { File.Delete(oldPath); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _log.Warn($"The old file of a renamed note stays: {error.GetType().Name}"); }
+        }
         return path;
     }
+
+    /// <summary>
+    /// The Markdown file of a note, or null when it is gone. Only ever one in Thambi's own Notes
+    /// folder: a list that came from a Mac names a place on that Mac, so the file is looked for here by its name.
+    /// </summary>
+    public string? NoteFile(Guid id)
+    {
+        if (Materials.FirstOrDefault(m => m.Id == id && m.Kind == MaterialKind.Note) is not { } note) return null;
+        var name = note.SourcePath[(note.SourcePath.LastIndexOfAny(['/', '\\']) + 1)..];
+        // "C:other.md" would lead out of the folder on Windows.
+        if (name.Length == 0 || name.Contains('\0') || name.Contains(':') || !name.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) return null;
+        var path = Path.Combine(_notesDirectory, name);
+        return File.Exists(path) ? path : null;
+    }
+
+    /// <summary>Windows takes capitals and small letters in a path for the same.</summary>
+    private static bool IsSamePath(string path, string? other) => string.Equals(path, other, StringComparison.OrdinalIgnoreCase);
 
     // ---------------------------------------------------------------- files
 
@@ -334,6 +440,10 @@ internal sealed class StoredMaterial
     public int CharacterCount { get; set; }
     public double AddedAt { get; set; }
     public int PagesReadFromPictures { get; set; }
+    /// <summary>Absent for a material no page of which was read with AI.</summary>
+    [JsonPropertyName("pagesReadWithAI")] public List<int>? PagesReadWithAi { get; set; }
+    /// <summary>True or absent, as the Mac writes it.</summary>
+    public bool? LooksGarbled { get; set; }
 
     public static StoredMaterial From(StudyMaterial material) => new()
     {
@@ -347,6 +457,8 @@ internal sealed class StoredMaterial
         CharacterCount = material.CharacterCount,
         AddedAt = (material.AddedAt - StoredJson.AppleReferenceDate).TotalSeconds,
         PagesReadFromPictures = material.PagesReadFromPictures,
+        PagesReadWithAi = material.PagesReadWithAi.Count == 0 ? null : material.PagesReadWithAi.ToList(),
+        LooksGarbled = material.LooksGarbled ? true : null,
     };
 
     public StudyMaterial? ToMaterial()
@@ -364,6 +476,8 @@ internal sealed class StoredMaterial
             CharacterCount = CharacterCount,
             AddedAt = StoredJson.AppleReferenceDate.AddSeconds(AddedAt),
             PagesReadFromPictures = PagesReadFromPictures,
+            PagesReadWithAi = PagesReadWithAi is { Count: > 0 } read ? read.ToArray() : Array.Empty<int>(),
+            LooksGarbled = LooksGarbled == true,
         };
     }
 }

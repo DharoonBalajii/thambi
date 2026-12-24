@@ -1,5 +1,7 @@
 using System.Text;
 using Thambi.Core;
+using Thambi.Core.Privacy;
+using Thambi.Services.Transcription;
 using Windows.Media.SpeechRecognition;
 
 namespace Thambi.Platform.Windows.Speech;
@@ -8,14 +10,17 @@ namespace Thambi.Platform.Windows.Speech;
 /// Free speech to text with Windows' own dictation (the Mac's Apple Speech fallback). The recogniser
 /// listens to the default microphone itself, so the PCM Thambi sends is not needed. Not on-device:
 /// the dictation grammar uses Microsoft's online speech service, and needs Settings → Privacy →
-/// Speech → "Online speech recognition" on. Settings and PRIVACY.md say so.
+/// Speech → "Online speech recognition" on. Settings, "What leaves this PC" and PRIVACY.md say so.
 /// </summary>
-public sealed class WindowsSpeechTranscriber(IThambiLog? log = null) : ITranscriber
+/// <param name="mayListen">False in private mode, which promises that no voice leaves the PC.</param>
+/// <param name="listening">Called when Windows is about to listen, for "Last used" on "What leaves this PC".</param>
+public sealed class WindowsSpeechTranscriber(Func<bool> mayListen, Action listening, IThambiLog? log = null) : ITranscriber
 {
     private readonly IThambiLog _log = log ?? NullLog.Instance;
 
     public async Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken)
     {
+        if (!mayListen()) throw new SpeechUnavailableException(HearingOnDevice.NotInPrivateMode);
         var recognizer = new SpeechRecognizer();
         try
         {
@@ -25,6 +30,7 @@ public sealed class WindowsSpeechTranscriber(IThambiLog? log = null) : ITranscri
             if (compiled.Status != SpeechRecognitionResultStatus.Success)
                 throw new InvalidOperationException($"Windows speech recognition is not available ({compiled.Status})");
             var session = new Session(recognizer, _log);
+            listening();
             await recognizer.ContinuousRecognitionSession.StartAsync().AsTask(cancellationToken).ConfigureAwait(false);
             return session;
         }

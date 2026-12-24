@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Thambi.Core.Pointing;
+using Thambi.Core.Privacy;
 
 namespace Thambi.Core.ComputerControl;
 
@@ -7,12 +8,14 @@ namespace Thambi.Core.ComputerControl;
 /// Runs one task: look at the screen, ask the model for ONE action, show it, wait for Enter, do it,
 /// look again (ComputerControlAgent.swift). It obeys <see cref="ControlRules"/>.
 /// Enter approves the step on the card, Escape stops the whole task at any moment.
+/// While the student has switched off "Thambi can see my screen" no task starts.
 /// </summary>
 public sealed class ControlAgent
 {
     private readonly IControlDevice _device;
     private readonly IThambiLog _log;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly IScreenEye? _eye;
     private readonly object _gate = new();
     private CancellationTokenSource? _running;
     private TaskCompletionSource<bool>? _approval;
@@ -26,8 +29,9 @@ public sealed class ControlAgent
     private int _repeatCount;
     private double _spentRupees;
 
-    public ControlAgent(IControlDevice device, IThambiLog? log = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    public ControlAgent(IControlDevice device, IThambiLog? log = null, Func<TimeSpan, CancellationToken, Task>? delay = null, IScreenEye? eye = null)
     {
+        _eye = eye;
         _device = device;
         _log = log ?? NullLog.Instance;
         _delay = delay ?? Task.Delay;
@@ -127,6 +131,8 @@ public sealed class ControlAgent
     {
         var maximumSteps = MaximumSteps = isLongTask ? ControlRules.MaximumLongSteps : ControlRules.MaximumSteps;
         var maximumRupees = isLongTask ? ControlRules.MaximumLongTaskRupees : ControlRules.MaximumTaskRupees;
+        // Every step starts with a look at the screen, so nothing starts while it is switched off.
+        if (_eye?.IsOpenNow() == false) return new ControlOutcome.CouldNot(ScreenEye.CannotOperateLine);
         Show(new ControlPhase.Looking(1));
         await _device.HandKeyboardBackAsync(token).ConfigureAwait(false);
 
@@ -142,6 +148,7 @@ public sealed class ControlAgent
             // 1. Look. The whole task stays on the monitor it started on.
             IReadOnlyList<ScreenCapture> captures;
             try { captures = await _device.CaptureAsync(token).ConfigureAwait(false); }
+            catch (ScreenEyeClosedException) { return new ControlOutcome.CouldNot(ScreenEye.CannotOperateLine); }
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 _log.Warn($"Control could not see the screen: {error.GetType().Name}");

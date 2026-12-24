@@ -1,11 +1,10 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Thambi.Core;
 using Thambi.Core.Ai;
 using Thambi.Core.Library;
 using Thambi.Core.Practice;
-using Thambi.Core.Routing;
+using Thambi.Core.Study;
 using Thambi.Services.Ai;
 using Thambi.Services.Library;
 
@@ -16,6 +15,12 @@ public sealed record QuizResult(AnswerVerdict Verdict, string Feedback, bool Add
 public sealed record QuizSession(string Title, IReadOnlyList<QuizQuestion> Questions, IReadOnlyList<StudySource> Sources)
 {
     public Dictionary<Guid, QuizResult> Results { get; } = [];
+    /// <summary>What the student wrote, by question.</summary>
+    public Dictionary<Guid, string> Answers { get; } = [];
+    /// <summary>Questions the student said they were sure of before checking.</summary>
+    public HashSet<Guid> Sure { get; } = [];
+    /// <summary>Retrying mistakes: the notebook entry each question came from.</summary>
+    public IReadOnlyDictionary<Guid, MissedQuestion> Mistakes { get; init; } = new Dictionary<Guid, MissedQuestion>();
     public int CurrentIndex { get; internal set; }
     public double CostRupees { get; internal set; }
 
@@ -30,7 +35,8 @@ public sealed record QuizSession(string Title, IReadOnlyList<QuizQuestion> Quest
 /// <summary>
 /// Flashcards and quizzes (StudyPracticeStore.swift): cards live in Practice\cards.json in the
 /// Mac's format. Reviewing is free; a quiz, a check or a set of cards is one small AI call. Wrong
-/// and half-right answers become cards, so what was missed comes back.
+/// and half-right answers become cards, so what was missed comes back. Teach-back runs here too: the
+/// student explains a topic, one small AI call says what was left out.
 /// </summary>
 public sealed class PracticeStore
 {
@@ -45,10 +51,18 @@ public sealed class PracticeStore
     private int _isWorking;
 
     private readonly StudyProgressStore? _progress;
+    private readonly IPracticeInsights? _insights;
+    private readonly Func<bool, string> _language;
 
-    public PracticeStore(string practiceDirectory, IAnswerModel model, StudyLibraryStore library, IThambiLog? log = null, StudyProgressStore? progress = null)
+    /// <param name="insights">Keeps answered questions for the weak topics and the mistake notebook.</param>
+    /// <param name="language">What is added to a prompt about the language of the reply. Its argument is
+    /// true for a reply to the student's own words, false for material Thambi makes on its own.</param>
+    public PracticeStore(string practiceDirectory, IAnswerModel model, StudyLibraryStore library, IThambiLog? log = null, StudyProgressStore? progress = null,
+        IPracticeInsights? insights = null, Func<bool, string>? language = null)
     {
         _progress = progress;
+        _insights = insights;
+        _language = language ?? AnswerLanguage.Instruction;
         _file = Path.Combine(practiceDirectory, "cards.json");
         _model = model;
         _library = library;
@@ -58,7 +72,11 @@ public sealed class PracticeStore
 
     public event Action? Changed;
 
+    /// <summary>A quiz question was answered. The guided start on Today ticks "take a quiz" off with it.</summary>
+    public event Action? QuizAnswered;
+
     public QuizSession? Quiz { get; private set; }
+    public TeachBackSession? TeachBack { get; private set; }
     public string? ErrorText { get; private set; }
     public string? LastMadeSummary { get; private set; }
     public bool IsWorking => Volatile.Read(ref _isWorking) == 1;
@@ -130,7 +148,7 @@ public sealed class PracticeStore
                 ErrorText = $"There is nothing to quiz you on yet. Add notes or a textbook to {subject ?? "your library"} first.";
                 return;
             }
-            var reply = await CompleteAsync(PracticeRules.QuizSystemPrompt, PracticeRules.SourcesBlock(sources), PracticeRules.QuizPrompt(count), 1_000, cancellationToken).ConfigureAwait(false);
+            var reply = await CompleteAsync(PracticeRules.QuizSystemPrompt + _language(false), PracticeRules.SourcesBlock(sources), PracticeRules.QuizPrompt(count), 1_000, cancellationToken).ConfigureAwait(false);
             var questions = PracticeRules.ParseQuiz(reply.Text, sources.Count).Take(count).ToArray();
             if (questions.Length == 0)
             {
@@ -138,30 +156,66 @@ public sealed class PracticeStore
                 return;
             }
             var title = _library.Materials.FirstOrDefault(m => m.Id == materialId)?.Title ?? subject ?? "All subjects";
-            Quiz = new QuizSession(title, questions, sources) { CostRupees = reply.Usage.Rupees };
+            Quiz = new QuizSession(title, questions, sources) { CostRupees = reply.Rupees };
         });
+
+    /// <summary>Missed questions again, marked by the student. Free. One answered correctly leaves the notebook.</summary>
+    public void StartMistakeQuiz(IReadOnlyList<MissedQuestion> mistakes)
+    {
+        if (mistakes.Count == 0) return;
+        var questions = mistakes.Select(mistake => new QuizQuestion(mistake.Question, mistake.Expected, null)).ToArray();
+        ErrorText = null;
+        Quiz = new QuizSession("Your mistakes", questions, [])
+        {
+            Mistakes = questions.Zip(mistakes).ToDictionary(pair => pair.First.Id, pair => pair.Second),
+        };
+        Changed?.Invoke();
+    }
+
+    /// <summary>"I'm sure" before checking: a confident miss is worth the most attention.</summary>
+    public void SetSure(Guid questionId, bool isSure)
+    {
+        if (Quiz is not { } quiz) return;
+        lock (_gate)
+        {
+            if (isSure) quiz.Sure.Add(questionId);
+            else quiz.Sure.Remove(questionId);
+        }
+    }
+
+    /// <summary>Keeps what is typed, so it is still there when the student comes back to the page.</summary>
+    public void SetAnswer(Guid questionId, string text)
+    {
+        if (Quiz is not { } quiz) return;
+        lock (_gate) quiz.Answers[questionId] = text;
+    }
 
     /// <summary>The AI compares the answer with the expected one. A blank answer is wrong, for free.</summary>
     public Task CheckAnswerAsync(Guid questionId, string answer, CancellationToken cancellationToken = default) =>
         WorkAsync(async () =>
         {
             if (Quiz is not { } quiz || quiz.Questions.FirstOrDefault(q => q.Id == questionId) is not { } question) return;
+            SetAnswer(questionId, answer);
             if (string.IsNullOrWhiteSpace(answer))
             {
                 Record(quiz, question, AnswerVerdict.Wrong, "You left this one blank. Here is the answer to learn.", markedByStudent: false);
                 return;
             }
             var prompt = PracticeRules.GradingPrompt(question.Question, question.Answer, quiz.SourceOf(question)?.Text, answer.Trim());
-            var reply = await CompleteAsync(PracticeRules.GradingSystemPrompt, null, prompt, 220, cancellationToken).ConfigureAwait(false);
-            quiz.CostRupees += reply.Usage.Rupees;
+            var reply = await CompleteAsync(PracticeRules.GradingSystemPrompt + _language(false), null, prompt, 220, cancellationToken).ConfigureAwait(false);
+            // The quiz was ended while it was being checked.
+            if (!ReferenceEquals(Quiz, quiz)) return;
+            quiz.CostRupees += reply.Rupees;
             if (PracticeRules.ParseVerdict(reply.Text) is { } parsed) Record(quiz, question, parsed.Verdict, parsed.Feedback, markedByStudent: false);
             else ErrorText = "Thambi's reply couldn't be read. Mark this one yourself.";
         });
 
     /// <summary>Free: the student sees the expected answer and says how they did.</summary>
-    public void MarkMyself(Guid questionId, AnswerVerdict verdict)
+    /// <param name="answer">What they had written, for the notebook. Null keeps what <see cref="SetAnswer"/> was given.</param>
+    public void MarkMyself(Guid questionId, AnswerVerdict verdict, string? answer = null)
     {
         if (Quiz is not { } quiz || quiz.Questions.FirstOrDefault(q => q.Id == questionId) is not { } question) return;
+        if (answer is not null) SetAnswer(questionId, answer);
         Record(quiz, question, verdict, "", markedByStudent: true);
         Changed?.Invoke();
     }
@@ -180,19 +234,161 @@ public sealed class PracticeStore
 
     private void Record(QuizSession quiz, QuizQuestion question, AnswerVerdict verdict, string feedback, bool markedByStudent)
     {
+        string written;
+        bool wasSure;
+        lock (_gate)
+        {
+            // Checked by the AI and marked by hand at the same moment: the first one counts.
+            if (!quiz.Results.TryAdd(question.Id, new QuizResult(verdict, feedback, AddedCard: false, markedByStudent))) return;
+            written = quiz.Answers.GetValueOrDefault(question.Id, "");
+            wasSure = quiz.Sure.Contains(question.Id);
+        }
         var source = quiz.SourceOf(question);
+        var mistake = quiz.Mistakes.GetValueOrDefault(question.Id);
+        var subject = mistake?.Subject ?? source?.Subject ?? quiz.Title;
         var added = verdict != AnswerVerdict.Correct && Add(new StudyCard
         {
             Front = question.Question,
             Back = question.Answer,
-            Subject = source?.Subject ?? quiz.Title,
+            Subject = subject,
             MaterialId = source?.MaterialId,
-            SourceLabel = source?.PlaceLabel,
+            SourceLabel = source?.PlaceLabel ?? mistake?.SourceLabel,
             Page = source?.Page,
             Origin = CardOrigin.Quiz,
         });
-        quiz.Results[question.Id] = new QuizResult(verdict, feedback, added, markedByStudent);
+        if (added) lock (_gate) quiz.Results[question.Id] = new QuizResult(verdict, feedback, AddedCard: true, markedByStudent);
+        _insights?.Record(new PracticeAttempt
+        {
+            Subject = subject,
+            Question = question.Question,
+            Expected = question.Answer,
+            StudentAnswer = written,
+            Verdict = verdict,
+            MaterialTitle = mistake?.Topic ?? source?.MaterialTitle,
+            SourceLabel = source?.PlaceLabel ?? mistake?.SourceLabel,
+            WasSure = wasSure,
+        });
+        if (verdict == AnswerVerdict.Correct && mistake is not null) _insights?.Resolve(mistake.Id);
         _progress?.RecordReview();
+        QuizAnswered?.Invoke();
+    }
+
+    // ---------------------------------------------------------------- teach-back
+
+    /// <summary>A fresh page to explain a topic on. Also "Explain it again".</summary>
+    public void StartTeachBack(string topic, string? subject)
+    {
+        ErrorText = null;
+        lock (_gate) TeachBack = new TeachBackSession(topic, subject);
+        Changed?.Invoke();
+    }
+
+    public void EndTeachBack()
+    {
+        ErrorText = null;
+        lock (_gate) TeachBack = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Keeps what is typed. <see cref="Changed"/> is not raised: the text box shows it already.</summary>
+    public void EditTeachBack(string topic, string explanation) => EditTeachBack(session => session with { Topic = topic, Explanation = explanation });
+
+    private void EditTeachBack(Func<TeachBackSession, TeachBackSession> change)
+    {
+        lock (_gate) if (TeachBack is { } session) TeachBack = change(session);
+    }
+
+    /// <summary>One small AI call (about ₹0.03): the explanation and the passages about the topic.</summary>
+    public Task ReviewExplanationAsync(CancellationToken cancellationToken = default) =>
+        WorkAsync(async () =>
+        {
+            if (TeachBack is not { } session) return;
+            var topic = session.Topic.Trim();
+            var explanation = session.Explanation.Trim();
+            if (TeachBackRules.Problem(topic, explanation) is { } problem)
+            {
+                ErrorText = problem;
+                return;
+            }
+            var (sources, _) = await _library.FindSourcesAsync(topic, session.Subject, TeachBackRules.MaximumSources, cancellationToken).ConfigureAwait(false);
+            var reply = await CompleteAsync(TeachBackRules.SystemPrompt + _language(true), sources.Count == 0 ? null : PracticeRules.SourcesBlock(sources),
+                TeachBackRules.Prompt(topic, explanation), TeachBackRules.MaximumOutputTokens, cancellationToken).ConfigureAwait(false);
+            var review = TeachBackRules.Parse(reply.Text);
+            lock (_gate)
+            {
+                // Ended, or another topic begun, while it was being read.
+                if (TeachBack is not { } current || current.Id != session.Id) return;
+                TeachBack = current with
+                {
+                    CostRupees = current.CostRupees + reply.Rupees,
+                    Review = review ?? current.Review,
+                    Sources = review is null ? current.Sources : sources,
+                    // New follow-ups are new questions.
+                    FollowUpAnswers = review is null ? current.FollowUpAnswers : new Dictionary<int, string>(),
+                    FollowUpMarks = review is null ? current.FollowUpMarks : new Dictionary<int, AnswerVerdict>(),
+                };
+            }
+            if (review is null)
+            {
+                ErrorText = "Thambi's reply couldn't be read. Try once more.";
+                return;
+            }
+            var source = sources.FirstOrDefault();
+            _insights?.Record(new PracticeAttempt
+            {
+                Subject = source?.Subject ?? session.Subject ?? "General",
+                Question = $"Explain {topic}",
+                Expected = string.Join(' ', review.Missing.Concat(review.Wrong)),
+                StudentAnswer = explanation,
+                Verdict = review.Verdict,
+                MaterialTitle = source?.MaterialTitle,
+                SourceLabel = source?.PlaceLabel,
+            });
+            _progress?.RecordReview();
+        });
+
+    /// <summary>Keeps what is typed under a follow-up question. <see cref="Changed"/> is not raised.</summary>
+    public void SetFollowUpAnswer(int index, string text) =>
+        EditTeachBack(session => session with { FollowUpAnswers = new Dictionary<int, string>(session.FollowUpAnswers) { [index] = text } });
+
+    /// <summary>Follow-ups are marked by the student against the expected answer: free, and once each. A missed one becomes a flashcard.</summary>
+    public void MarkFollowUp(int index, AnswerVerdict verdict)
+    {
+        TeachBackSession session;
+        TeachBackRules.FollowUp followUp;
+        lock (_gate)
+        {
+            if (TeachBack is not { Review: { } review } current || index < 0 || index >= review.FollowUps.Count || current.FollowUpMarks.ContainsKey(index)) return;
+            session = current with { FollowUpMarks = new Dictionary<int, AnswerVerdict>(current.FollowUpMarks) { [index] = verdict } };
+            TeachBack = session;
+            followUp = review.FollowUps[index];
+        }
+        var source = session.Sources.FirstOrDefault();
+        var subject = source?.Subject ?? session.Subject ?? "General";
+        _insights?.Record(new PracticeAttempt
+        {
+            Subject = subject,
+            Question = followUp.Question,
+            Expected = followUp.Answer,
+            StudentAnswer = session.FollowUpAnswers.GetValueOrDefault(index, ""),
+            Verdict = verdict,
+            MaterialTitle = source?.MaterialTitle,
+            SourceLabel = source?.PlaceLabel,
+        });
+        if (verdict != AnswerVerdict.Correct)
+        {
+            Add(new StudyCard
+            {
+                Front = followUp.Question,
+                Back = followUp.Answer,
+                Subject = subject,
+                MaterialId = source?.MaterialId,
+                SourceLabel = source?.PlaceLabel,
+                Page = source?.Page,
+                Origin = CardOrigin.Quiz,
+            });
+        }
+        Changed?.Invoke();
     }
 
     // ---------------------------------------------------------------- making cards
@@ -207,7 +403,7 @@ public sealed class PracticeStore
                 ErrorText = $"There is nothing to make cards from yet. Add notes or a textbook to {subject ?? "your library"} first.";
                 return;
             }
-            var reply = await CompleteAsync(PracticeRules.CardsSystemPrompt, PracticeRules.SourcesBlock(sources), PracticeRules.CardsPrompt(count), 1_200, cancellationToken).ConfigureAwait(false);
+            var reply = await CompleteAsync(PracticeRules.CardsSystemPrompt + _language(false), PracticeRules.SourcesBlock(sources), PracticeRules.CardsPrompt(count), 1_200, cancellationToken).ConfigureAwait(false);
             var isNote = _library.Materials.FirstOrDefault(m => m.Id == materialId)?.Kind == MaterialKind.Note;
             var added = 0;
             foreach (var card in PracticeRules.ParseCards(reply.Text, sources.Count).Take(count))
@@ -226,7 +422,7 @@ public sealed class PracticeStore
             }
             LastMadeSummary = added == 0
                 ? "No new cards: these passages are already covered."
-                : $"Added {added} {(added == 1 ? "card" : "cards")} ({StudyCost.Label(reply.Usage.Rupees)}).";
+                : $"Added {added} {(added == 1 ? "card" : "cards")} ({StudyCost.Label(reply.Rupees)}).";
         });
 
     // ---------------------------------------------------------------- AI
@@ -242,9 +438,7 @@ public sealed class PracticeStore
         catch (Exception error)
         {
             _log.Warn($"Practice request failed: {error.GetType().Name}");
-            ErrorText = error is AnswerModelException { Status: HttpStatusCode.Unauthorized }
-                ? "Set up Thambi Cloud in Settings first."
-                : "Couldn't reach the AI service. Check your internet and try again.";
+            ErrorText = StudyAi.FriendlyError(error);
         }
         finally
         {
@@ -253,16 +447,8 @@ public sealed class PracticeStore
         }
     }
 
-    private Task<AnswerResult> CompleteAsync(string system, string? document, string prompt, int maximumOutputTokens, CancellationToken cancellationToken) =>
-        _model.StreamAsync(new AnswerRequest
-        {
-            Model = ModelRouter.HaikuModelId,
-            SystemPrompt = system,
-            UserPrompt = prompt,
-            DocumentText = document,
-            CachesDocumentText = false,
-            MaximumOutputTokens = maximumOutputTokens,
-        }, null, cancellationToken);
+    private Task<(string Text, double Rupees)> CompleteAsync(string system, string? document, string prompt, int maximumOutputTokens, CancellationToken cancellationToken) =>
+        StudyAi.CompleteAsync(_model, system, document, prompt, maximumOutputTokens, cancellationToken);
 
     private static ulong RandomSeed() => unchecked((ulong)Random.Shared.NextInt64());
 

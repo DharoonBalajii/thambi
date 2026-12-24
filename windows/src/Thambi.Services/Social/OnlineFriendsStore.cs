@@ -6,6 +6,8 @@ using System.Text.Json.Nodes;
 using Thambi.Core;
 using Thambi.Core.Chat;
 using Thambi.Core.Cloud;
+using Thambi.Core.Privacy;
+using Thambi.Services.Net;
 using Thambi.Services.Storage;
 
 namespace Thambi.Services.Social;
@@ -35,6 +37,8 @@ public sealed class OnlineFriendsStore : IDisposable
     private readonly SettingsStore _settings;
     private readonly IThambiLog _log;
     private readonly HttpClient _http;
+    /// <summary>For taking the profile off the server, which must work after online friends is switched off.</summary>
+    private readonly HttpClient _leaving;
     private readonly object _gate = new();
     /// <summary>Names this run of the app to the server when polling, so two PCs on one account each get news.</summary>
     private readonly string _pollClientId = Guid.NewGuid().ToString("N");
@@ -68,17 +72,16 @@ public sealed class OnlineFriendsStore : IDisposable
     /// <summary>A sentence to show the student (a failed send, a server that can't be reached).</summary>
     public event Action<string>? Notice;
 
-    public OnlineFriendsStore(string friendsDirectory, ISecretStore secrets, Func<string> server, SettingsStore settings, IThambiLog? log = null, HttpMessageHandler? handler = null)
+    public OnlineFriendsStore(string friendsDirectory, ISecretStore secrets, Func<string> server, SettingsStore settings, IThambiLog? log = null, HttpMessageHandler? handler = null, NetworkGate? gate = null)
     {
         _directory = Path.Combine(friendsDirectory, "Online");
         _secrets = secrets;
         _server = server;
         _settings = settings;
         _log = log ?? NullLog.Instance;
-        _http = new HttpClient(handler ?? new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(20) }, disposeHandler: true)
-        {
-            Timeout = Timeout.InfiniteTimeSpan,   // each request sets its own
-        };
+        var limits = new NetworkLimits(Timeout.InfiniteTimeSpan) { Connect = TimeSpan.FromSeconds(20) };   // each request sets its own
+        _http = NetworkGate.Client(gate, NetworkDoor.Purpose.Friends, limits, handler: handler);
+        _leaving = NetworkGate.Client(gate, NetworkDoor.Purpose.Friends, limits, NetworkDoor.Use.Leaving, handler);
         _lines = Load<List<OnlineLine>>("messages.json") ?? [];
         _lastRead = Load<Dictionary<string, DateTimeOffset>>("read.json") ?? [];
         _checkedKeys = Load<Dictionary<string, string>>("checked.json") ?? [];
@@ -268,12 +271,13 @@ public sealed class OnlineFriendsStore : IDisposable
         var removed = !joined;
         if (!removed && HasCloud)
         {
-            try { await RequestAsync("profile", HttpMethod.Delete, null, TimeSpan.FromSeconds(20), CancellationToken.None).ConfigureAwait(false); removed = true; }
+            try { await RequestAsync("profile", HttpMethod.Delete, null, TimeSpan.FromSeconds(20), CancellationToken.None, _leaving).ConfigureAwait(false); removed = true; }
             catch (Exception) { removed = false; }
         }
         if (!removed && !evenIfOffline)
         {
-            if (wasEnabled) { _settings.Update(s => s with { OnlineFriendsEnabled = true }); Start(); }
+            // Not if private mode was switched on meanwhile: it has closed this and remembers it.
+            if (wasEnabled && !PrivateMode.Read(_settings.Current.PrivateModeText).State.IsOn) { _settings.Update(s => s with { OnlineFriendsEnabled = true }); Start(); }
             Notice?.Invoke("Couldn't reach the server, so you are still in online friends. Try again when you are online.");
             return false;
         }
@@ -675,14 +679,14 @@ public sealed class OnlineFriendsStore : IDisposable
         return request;
     }
 
-    private async Task<string> RequestAsync(string path, HttpMethod method, JsonNode? body, TimeSpan timeout, CancellationToken token)
+    private async Task<string> RequestAsync(string path, HttpMethod method, JsonNode? body, TimeSpan timeout, CancellationToken token, HttpClient? through = null)
     {
         using var request = NewRequest(path, method, body);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(timeout);
         try
         {
-            using var response = await _http.SendAsync(request, limit.Token).ConfigureAwait(false);
+            using var response = await (through ?? _http).SendAsync(request, limit.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) throw await ServerErrorAsync(response, limit.Token).ConfigureAwait(false);
             return await ReadCappedAsync(response.Content, MaximumResponseBytes, limit.Token).ConfigureAwait(false);
         }
@@ -702,6 +706,7 @@ public sealed class OnlineFriendsStore : IDisposable
         ServerException { Status: 401 } => "The access token was not accepted.",
         ServerException { ServerMessage: { Length: > 0 } message } => message,
         ServerException server => $"The server said no ({server.Status}).",
+        NetworkRefusedException refused => refused.UserMessage,
         KeyUnavailableException => "Windows couldn't read your chat key just now. Trying again.",
         HttpRequestException or TimeoutException or IOException => "Can't reach the server. Trying again.",
         _ => "Something went wrong. Trying again.",
@@ -826,5 +831,6 @@ public sealed class OnlineFriendsStore : IDisposable
         _profileUpdate?.Cancel();
         Flush();
         _http.Dispose();
+        _leaving.Dispose();
     }
 }

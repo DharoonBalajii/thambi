@@ -23,10 +23,15 @@ public static class StudyCost
     public static readonly Prices HaikuLong = new(0.50, 0.05, 0.625, 1.00, 2.50);
     public const int HaikuLongFrom = 100_000;
     public static readonly Prices Sonnet = new(2, 0.10, 2.5, 4, 10);
+    /// <summary>DeepSeek V4 Flash 0731 (Thambi Cloud), read 2026-11-28. Hosts charge $0.045-0.13 input and
+    /// $0.14-0.30 output; the top of each range is used, the same as the server's allowance.</summary>
+    public static readonly Prices DeepSeekFlash = new(0.13, 0.035, 0.13, 0.13, 0.30);
     public const double RupeesPerDollar = 94.0;
 
     public static Prices PricesFor(string? model, int promptTokens) =>
-        model?.Contains("sonnet", StringComparison.Ordinal) == true ? Sonnet : promptTokens >= HaikuLongFrom ? HaikuLong : Haiku;
+        model?.Contains("sonnet", StringComparison.Ordinal) == true ? Sonnet
+            : model?.StartsWith("deepseek/", StringComparison.Ordinal) == true ? DeepSeekFlash
+            : promptTokens >= HaikuLongFrom ? HaikuLong : Haiku;
 
     public static double Dollars(int input, int cached, int cacheWrite, int output, string? model = null, bool isHourCache = false)
     {

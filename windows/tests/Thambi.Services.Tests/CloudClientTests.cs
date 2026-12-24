@@ -68,6 +68,49 @@ public class CloudClientTests
         Assert.DoesNotContain(Token, error.Message);
     }
 
+    private static async Task<(CloudAnswerException? Error, DailyAllowance Allowance)> Ask(HttpResponseMessage response)
+    {
+        var secrets = new MemorySecrets();
+        secrets.Write(SecretKind.ThambiCloud, Token);
+        var allowance = new DailyAllowance();
+        using var model = new CloudAnswerModel(secrets, () => "thambi.example.com", new FakeHandler(_ => response), allowance);
+        try
+        {
+            await model.StreamAsync(new AnswerRequest { Model = "m", SystemPrompt = "s", UserPrompt = "q" }, null, CancellationToken.None);
+            return (null, allowance);
+        }
+        catch (CloudAnswerException error) { return (error, allowance); }
+    }
+
+    [Fact]
+    public async Task WhatIsLeftToday_IsHeardWithEveryAnswer()
+    {
+        var response = Sse(ThambiCloud.HaikuModelId, """data: {"type":"message_stop"}""");
+        response.Headers.Add(ThambiCloud.QuestionsLeftHeader, "49");
+        response.Headers.Add(ThambiCloud.UploadsLeftHeader, "23");
+        var (error, allowance) = await Ask(response);
+        Assert.Null(error);
+        Assert.Equal(49, allowance.QuestionsLeft);
+        Assert.Equal(23, allowance.UploadsLeft);
+    }
+
+    [Theory]
+    [InlineData("upload_allowance_error", true)]
+    [InlineData("allowance_error", false)]
+    public async Task ARefusal_SaysWhetherItIsOnlyThePictures(string type, bool isOnlyThePictures)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent($$$"""{"type":"error","error":{"type":"{{{type}}}","message":"That is all for today."}}"""),
+        };
+        response.Headers.Add(ThambiCloud.UploadsLeftHeader, "0");
+        var (error, allowance) = await Ask(response);
+        Assert.Equal(isOnlyThePictures, error!.IsOnlyThePictures);
+        Assert.Equal("That is all for today.", error.UserMessage);
+        Assert.Equal(0, allowance.UploadsLeft);   // heard with a refusal too
+        Assert.Null(allowance.QuestionsLeft);
+    }
+
     [Fact]
     public async Task SignUp_SavesTheTokenTheServerMade()
     {

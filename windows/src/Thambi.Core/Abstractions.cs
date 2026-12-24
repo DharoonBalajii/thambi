@@ -1,6 +1,7 @@
 using Thambi.Core.Ai;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
+using Thambi.Core.Marks;
 using Thambi.Core.Pointing;
 using Thambi.Core.Speech;
 
@@ -81,6 +82,8 @@ public interface IAskSettings
     /// <summary>"auto", or a fixed model id.</summary>
     string SelectedModel { get; }
     PushToTalkShortcutOption Shortcut { get; }
+    /// <summary>How Thambi marks the screen (Settings, "Highlighting").</summary>
+    MarkOptions MarkOptions => MarkOptions.Usual;
 }
 
 /// <summary>Where written notes and drafts go (the study window's notes box).</summary>
@@ -138,6 +141,9 @@ public enum SecretKind
     ThambiCloud,
     /// <summary>This PC's online-friends private key (base64). Never leaves the PC.</summary>
     ChatIdentity,
+    /// <summary>The switch "Thambi can see my screen" (Privacy/ScreenEye.cs). No secret: it is kept here
+    /// because a settings file is easier for something else to change.</summary>
+    ScreenEye,
 }
 
 /// <summary>What the secret store said about one secret: there, not there, or could not be asked.
@@ -154,6 +160,13 @@ public abstract record SecretLookup
 public interface IUserFacingError
 {
     string UserMessage { get; }
+}
+
+/// <summary>A question the server refused.</summary>
+public interface IRefusedQuestion
+{
+    /// <summary>Refused only because today's pictures are used up: the same question without them works.</summary>
+    bool IsOnlyThePictures { get; }
 }
 
 /// <summary>

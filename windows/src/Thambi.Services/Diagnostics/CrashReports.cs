@@ -18,6 +18,10 @@ public static class CrashReports
     private static string _release = "";
     private static IDisposable? _running;
 
+    /// <summary>Called just before a report goes, for "Last used" on the "What leaves this PC" page.
+    /// It must not throw. Sentry's own library sends the report, so the door can't see it go.</summary>
+    public static Action? Sending { get; set; }
+
     public static bool IsRunning { get { lock (Gate) return _running is not null; } }
 
     /// <summary>The address and version this build reports with. A missing or odd address turns reports off.</summary>
@@ -66,7 +70,11 @@ public static class CrashReports
         options.CacheDirectoryPath = null;
         options.Debug = false;
         options.SetBeforeBreadcrumb(_ => null);
-        options.SetBeforeSend((sentryEvent, _) => Scrub(sentryEvent));
+        options.SetBeforeSend((sentryEvent, _) =>
+        {
+            Sending?.Invoke();
+            return Scrub(sentryEvent);
+        });
     }
 
     /// <summary>A crash the window caught: sent at once, waiting at most two seconds.</summary>

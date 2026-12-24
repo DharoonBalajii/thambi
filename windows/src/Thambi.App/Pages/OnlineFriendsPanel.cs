@@ -3,8 +3,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Thambi.Core.Chat;
+using Thambi.Core.Privacy;
 using Thambi.Services.Social;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Thambi.App.Pages;
 
@@ -119,6 +119,8 @@ public sealed partial class OnlineFriendsPanel : UserControl
         turnOn.Click += (_, _) =>
         {
             if (name.Text.Trim().Length == 0) { OnNotice("Type your name first."); return; }
+            // Private mode ends first, or the door stays shut.
+            App.Host.PrivateMode.Opened(PrivateMode.Item.OnlineFriends);
             Store.TurnOn(name.Text);
         };
         _side.Children.Add(turnOn);
@@ -191,13 +193,7 @@ public sealed partial class OnlineFriendsPanel : UserControl
             if (code is not null)
             {
                 var copy = new Button { Content = "Copy" };
-                copy.Click += (_, _) =>
-                {
-                    var package = new DataPackage();
-                    package.SetText(code);
-                    Clipboard.SetContent(package);
-                    copy.Content = "Copied";
-                };
+                copy.Click += (_, _) => copy.Content = ClipboardCopy.Copy(code) ? "Copied" : "Try again";
                 _codeRow.Children.Add(copy);
             }
         }

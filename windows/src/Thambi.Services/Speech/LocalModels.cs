@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Thambi.Core;
+using Thambi.Core.Privacy;
+using Thambi.Services.Net;
 
 namespace Thambi.Services.Speech;
 
@@ -97,14 +99,12 @@ public sealed class LocalModelStore : IDisposable
     private readonly Dictionary<string, Task<string?>> _running = [];
     private readonly object _gate = new();
 
-    public LocalModelStore(string root, IThambiLog? log = null, HttpMessageHandler? handler = null, IArchiveExtractor? extractor = null)
+    public LocalModelStore(string root, IThambiLog? log = null, HttpMessageHandler? handler = null, IArchiveExtractor? extractor = null, NetworkGate? gate = null)
     {
         _root = root;
         _log = log ?? NullLog.Instance;
-        _http = new HttpClient(handler ?? new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = true, MaxAutomaticRedirections = 5 }, disposeHandler: true)
-        {
-            Timeout = TimeSpan.FromMinutes(30),
-        };
+        // GitHub sends a release download on to its file servers; the door checks each step.
+        _http = NetworkGate.Client(gate, NetworkDoor.Purpose.VoiceModel, new NetworkLimits(TimeSpan.FromMinutes(30)) { Redirects = 5 }, handler: handler);
         _extractor = extractor ?? new SystemTarExtractor();
     }
 

@@ -10,6 +10,9 @@ public sealed record StudentSketch(Guid Id, IReadOnlyList<PointD> Points, RectD 
 {
     public StudentSketch(IReadOnlyList<PointD> points, RectD monitorBounds, DateTimeOffset? drawnAt = null)
         : this(Guid.NewGuid(), points, monitorBounds, drawnAt ?? DateTimeOffset.Now) { }
+
+    /// <summary>Its place in the question, from 1, when the student made two or more marks.</summary>
+    public int? Number { get; init; }
 }
 
 /// <summary>The strokes drawn for the question being asked (the platform's drawing surface).</summary>
@@ -30,9 +33,9 @@ public interface ISketchStamper
 /// <summary>
 /// Draw while talking (ScreenSketch.swift on the Mac): while the talk keys are held the student can
 /// drag the mouse to circle, underline or scribble over what they mean. The strokes are drawn into
-/// that screen's picture in amber (the student's colour) and the question says where they are, so
-/// "what is this?" means the part they circled. Nothing is stored: strokes live in memory until the
-/// answer has been spoken.
+/// that screen's picture in orange with a white edge (the student's pen; Thambi's own marks are
+/// yellow) and the question says where they are, so "what is this?" means the part they circled. Two
+/// or more are numbered. Nothing is stored: strokes live in memory until the answer has been spoken.
 /// </summary>
 public static class ScreenSketchRules
 {
@@ -98,6 +101,34 @@ public static class ScreenSketchRules
     /// <summary>True when the stroke is worth keeping: long enough to be a mark, not a click.</summary>
     public static bool IsMark(IReadOnlyList<PointD> points) => points.Count >= 3 && Length(points) >= ShortestStroke;
 
+    /// <summary>A stroke as it is kept: straight when Shift was held, a clean circle or box when it is
+    /// roughly one, otherwise as it was drawn with needless points dropped. Null for a click.</summary>
+    public static IReadOnlyList<PointD>? Finished(IReadOnlyList<PointD> points, bool isStraight = false)
+    {
+        if (!IsMark(points)) return null;
+        if (!isStraight) return SketchShapes.Cleaned(Simplified(points));
+        var line = SketchShapes.Straightened(points);
+        return Length(line) >= ShortestStroke ? line : null;
+    }
+
+    /// <summary>The strokes of this question in the order they were drawn, numbered when there are two or more.</summary>
+    public static IReadOnlyList<StudentSketch> Numbered(IReadOnlyList<StudentSketch> sketches, DateTimeOffset now)
+    {
+        var fresh = sketches.Where(s => now - s.DrawnAt <= FreshFor).ToList();
+        return fresh.Select((sketch, index) => sketch with { Number = fresh.Count > 1 ? index + 1 : null }).ToList();
+    }
+
+    /// <summary>Where a stroke's number goes: on the top-left corner of the box around it, which a loop
+    /// leaves empty, and always whole on the picture. Pixels, from the top left.</summary>
+    public static RectD BadgeCircle(RectD stroke, double pixelWidth, double pixelHeight)
+    {
+        var radius = Math.Max(11, pixelWidth / 96);
+        var margin = radius + 3;
+        var x = Math.Min(Math.Max(stroke.Left, margin), Math.Max(margin, pixelWidth - margin));
+        var y = Math.Min(Math.Max(stroke.Top, margin), Math.Max(margin, pixelHeight - margin));
+        return new RectD(x - radius, y - radius, radius * 2, radius * 2);
+    }
+
     /// <summary>A loop (circle, lasso) when the ends meet again; otherwise a line (underline, arrow, scribble).</summary>
     public static bool IsLoop(IReadOnlyList<PointD> points)
     {
@@ -149,15 +180,17 @@ public static class ScreenSketchRules
                 var place = string.Create(CultureInfo.InvariantCulture,
                     $"from ({(int)Math.Floor(rect.Left)},{(int)Math.Floor(rect.Top)}) to ({(int)Math.Ceiling(rect.Right)},{(int)Math.Ceiling(rect.Bottom)}) in screenshot pixels");
                 var shape = IsLoop(sketch.Points) ? "a loop around the area" : "a line over the area";
-                lines.Add($"- screen {index + 1}: {shape} {place}");
+                lines.Add($"- {(sketch.Number is { } number ? $"mark {number}, " : "")}screen {index + 1}: {shape} {place}");
             }
         }
         if (lines.Count == 0) return null;
         var count = lines.Count == 1 ? "one mark" : $"{lines.Count} marks";
+        var shown = lines.Count == 1 ? "the orange line" : "the numbered orange lines";
         var note = new StringBuilder();
-        note.Append("\n\n(while asking, the user drew ").Append(count).Append(" on the screen with the mouse, shown as the amber line in the screenshot:\n");
+        note.Append("\n\n(while asking, the user drew ").Append(count).Append(" on the screen with the mouse, shown as ").Append(shown).Append(" in the screenshot:\n");
         note.Append(string.Join("\n", lines)).Append('\n');
-        note.Append("\"this\", \"here\" and \"that\" mean what they marked. answer about it first, and point at it if pointing helps. the amber line is theirs, not part of the page.)");
+        note.Append("\"this\", \"here\" and \"that\" mean what they marked. answer about it first, and point at it if pointing helps. ")
+            .Append(shown).Append(lines.Count == 1 ? " is" : " are").Append(" theirs, not part of the page.)");
         return note.ToString();
     }
 }

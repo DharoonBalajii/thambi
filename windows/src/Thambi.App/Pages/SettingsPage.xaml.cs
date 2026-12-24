@@ -2,12 +2,14 @@ using System.Diagnostics;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 using Thambi.Core;
 using Thambi.Core.Cloud;
 using Thambi.Core.ComputerControl;
 using Thambi.Core.Dictation;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
+using Thambi.Core.Privacy;
 
 namespace Thambi.App.Pages;
 
@@ -59,12 +61,38 @@ public sealed partial class SettingsPage : Page
         FriendsToggle.IsOn = settings.FriendsEnabled;
         PrivateWindowsToggle.IsOn = settings.LeaveOutPrivateWindows;
         CrashReportsToggle.IsOn = settings.CrashReportsEnabled;
+        // The tray menu and the end of the hour change this one while the page is open.
+        App.Host.Eye.Changed += OnScreenEyeChanged;
+        Unloaded += (_, _) => App.Host.Eye.Changed -= OnScreenEyeChanged;
+        ShowScreenEye();
+        // Private mode changes some of these while the page is open.
+        App.Host.PrivateMode.Changed += OnPrivateModeChanged;
+        Unloaded += (_, _) => App.Host.PrivateMode.Changed -= OnPrivateModeChanged;
+        OnDeviceText.Text = HearingOnDevice.ExplanationFor(App.Host.CanHearByItself, App.Host.HearsByItself) + " Typing by voice always works this way.";
         _ = FillOpenAppsAsync();
         ShowNeverCapture();
         ShowKeyStates();
         _ = ShowLimitsAsync();
         _loading = false;
     }
+
+    private MainWindow? _window;
+
+    protected override void OnNavigatedTo(NavigationEventArgs e) => _window = e.Parameter as MainWindow;
+
+    private void OnWhatLeaves(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(WhatLeavesPage), _window);
+
+    /// <summary>The switches private mode opens and closes, as they are now.</summary>
+    private void OnPrivateModeChanged() => DispatcherQueue.TryEnqueue(() =>
+    {
+        var settings = App.Host.Settings.Current;
+        _loading = true;
+        OnDeviceToggle.IsOn = settings.QuestionSpeechOnDevice;
+        CleanupBox.SelectedIndex = Math.Max(0, Array.FindIndex(Cleanups, c => c.Mode == settings.DictationCleanup));
+        CrashReportsToggle.IsOn = settings.CrashReportsEnabled;
+        FriendsToggle.IsOn = settings.FriendsEnabled;
+        _loading = false;
+    });
 
     /// <summary>Listing programs can take a moment, so it happens away from the window.</summary>
     private async Task FillOpenAppsAsync()
@@ -220,6 +248,39 @@ public sealed partial class SettingsPage : Page
         NeverCaptureList.ItemsSource = App.Host.Settings.Current.NeverCaptureApps.ToList();
     }
 
+    /// <summary>True while the page itself moves the switch, which is not the student's click.</summary>
+    private bool _showingScreenEye;
+
+    private void OnScreenEyeChanged() => DispatcherQueue.TryEnqueue(ShowScreenEye);
+
+    private void ShowScreenEye()
+    {
+        var state = App.Host.Eye.State;
+        _showingScreenEye = true;
+        ScreenEyeToggle.IsOn = state.IsOn;
+        _showingScreenEye = false;
+        ScreenEyeText.Text = state.IsOn
+            ? "While this is off, Thambi takes no pictures of your screen and doesn't point at anything. It still answers from what you say. Only you can turn it back on."
+            : ScreenEye.StatusText(ScreenEye.EndTime(state)) + ". You can still ask it questions.";
+        ScreenEyeOtherButton.Content = state.End is null ? ScreenEye.OffForAnHourTitle : ScreenEye.OffUntilTurnedOnTitle;
+        ScreenEyeOtherButton.Visibility = state.IsOn ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnScreenEyeToggled(object sender, RoutedEventArgs e)
+    {
+        // Only a click makes the page and the switch differ, so nothing else can get past this line.
+        if (_loading || _showingScreenEye || ScreenEyeToggle.IsOn == App.Host.Eye.State.IsOn) return;
+        if (ScreenEyeToggle.IsOn) App.Host.Eye.StudentTurnedOn();
+        else App.Host.Eye.StudentTurnedOff(forAnHour: false);
+    }
+
+    private void OnScreenEyeOther(object sender, RoutedEventArgs e)
+    {
+        var state = App.Host.Eye.State;
+        // It came on by itself just before the click: the page is about to show that.
+        if (!state.IsOn) App.Host.Eye.StudentTurnedOff(forAnHour: state.End is null);
+    }
+
     private void OnPrivateWindowsToggled(object sender, RoutedEventArgs e)
     {
         if (!_loading) App.Host.Settings.Update(s => s with { LeaveOutPrivateWindows = PrivateWindowsToggle.IsOn });
@@ -227,10 +288,7 @@ public sealed partial class SettingsPage : Page
 
     private void OnCrashReportsToggled(object sender, RoutedEventArgs e)
     {
-        if (_loading) return;
-        var on = CrashReportsToggle.IsOn;
-        App.Host.Settings.Update(s => s with { CrashReportsEnabled = on });
-        Thambi.Services.Diagnostics.CrashReports.SetEnabled(on);
+        if (!_loading) App.Host.PrivateMode.Set(PrivateMode.Item.CrashReports, open: CrashReportsToggle.IsOn);
     }
 
     private void OnAddNeverCapture(object sender, RoutedEventArgs e)
@@ -282,8 +340,7 @@ public sealed partial class SettingsPage : Page
 
     private void OnOnDeviceToggled(object sender, RoutedEventArgs e)
     {
-        if (_loading) return;
-        App.Host.Settings.Update(s => s with { QuestionSpeechOnDevice = OnDeviceToggle.IsOn });
+        if (!_loading) App.Host.PrivateMode.Set(PrivateMode.Item.CloudHearing, open: !OnDeviceToggle.IsOn);
     }
 
     private void OnShortcutChanged(object sender, SelectionChangedEventArgs e)
@@ -336,7 +393,8 @@ public sealed partial class SettingsPage : Page
     {
         if (_loading || CleanupBox.SelectedIndex < 0) return;
         var mode = Cleanups[CleanupBox.SelectedIndex].Mode;
-        App.Host.Settings.Update(s => s with { DictationCleanup = mode });
+        if (mode == DictationCleanupMode.Ai) App.Host.PrivateMode.Set(PrivateMode.Item.CloudTidying, open: true);
+        else App.Host.Settings.Update(s => s with { DictationCleanup = mode });
     }
 
     private void OnControlToggled(object sender, RoutedEventArgs e)
@@ -369,6 +427,6 @@ public sealed partial class SettingsPage : Page
 
     private void OnFriendsToggled(object sender, RoutedEventArgs e)
     {
-        if (!_loading) App.Host.Friends.SetEnabled(FriendsToggle.IsOn);
+        if (!_loading) App.Host.PrivateMode.Set(PrivateMode.Item.WifiFriends, open: FriendsToggle.IsOn);
     }
 }

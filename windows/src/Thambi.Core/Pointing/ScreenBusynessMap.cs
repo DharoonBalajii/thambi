@@ -9,6 +9,8 @@ namespace Thambi.Core.Pointing;
 public sealed class ScreenBusynessMap
 {
     public SizeD ScreenSize { get; }
+    /// <summary>How light each part is, from the same decoded picture. Null for a map made without one.</summary>
+    public ScreenBrightness? Brightness { get; }
     private readonly int _columns;
     private readonly int _rows;
     private readonly float[] _density;
@@ -41,14 +43,15 @@ public sealed class ScreenBusynessMap
         const float pixelsPerCell = cellSize * cellSize;
         // x2: text rarely fills more than half a cell.
         var density = edgeCounts.Select(count => Math.Min(1f, count / pixelsPerCell * 2)).ToArray();
-        return new ScreenBusynessMap(density, columns, rows, screenSize);
+        return new ScreenBusynessMap(density, columns, rows, screenSize, ScreenBrightness.FromGrayscale(pixels, width, height, screenSize, cellSize));
     }
 
     /// <summary>Direct construction from a density grid (also used by tests).</summary>
-    public ScreenBusynessMap(float[] density, int columnCount, int rowCount, SizeD screenSize)
+    public ScreenBusynessMap(float[] density, int columnCount, int rowCount, SizeD screenSize, ScreenBrightness? brightness = null)
     {
         if (density.Length != columnCount * rowCount) throw new ArgumentException("density must have columns x rows cells");
         ScreenSize = screenSize;
+        Brightness = brightness;
         _columns = columnCount;
         _rows = rowCount;
         _density = density;

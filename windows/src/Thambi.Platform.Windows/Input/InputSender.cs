@@ -64,19 +64,25 @@ internal static class InputSender
         for (var start = 0; start < plain.Length; start += size)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var inputs = new List<INPUT>();
-            foreach (var character in plain.AsSpan(start, Math.Min(size, plain.Length - start)))
-            {
-                // A line break must arrive as the Enter key: programs ignore it as a character.
-                var (down, up) = character is '\n' or '\r' ? (Key(LowLevelKeyboardHook.VK_RETURN, false), Key(LowLevelKeyboardHook.VK_RETURN, true))
-                    : (Character(character, false), Character(character, true));
-                inputs.Add(down);
-                inputs.Add(up);
-            }
-            if (!Send([.. inputs])) return false;
+            if (!SendText(plain.Substring(start, Math.Min(size, plain.Length - start)))) return false;
             await Task.Delay(oneKeyAtATime ? 25 : 8, cancellationToken).ConfigureAwait(false);
         }
         return true;
+    }
+
+    /// <summary>One short piece of text in a single burst. False when Windows refused it.</summary>
+    public static bool SendText(string piece)
+    {
+        var inputs = new List<INPUT>();
+        foreach (var character in piece)
+        {
+            // A line break must arrive as the Enter key: programs ignore it as a character.
+            var (down, up) = character is '\n' or '\r' ? (Key(LowLevelKeyboardHook.VK_RETURN, false), Key(LowLevelKeyboardHook.VK_RETURN, true))
+                : (Character(character, false), Character(character, true));
+            inputs.Add(down);
+            inputs.Add(up);
+        }
+        return Send([.. inputs]);
     }
 
     public static void MoveTo(PointD point)

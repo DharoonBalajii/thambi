@@ -67,7 +67,8 @@ public class DictationTests
     {
         public readonly List<string> Typed = [];
         public bool IsPasswordFocused { get; set; }
-        public Task<bool> TypeAsync(string text, CancellationToken cancellationToken) { Typed.Add(text); return Task.FromResult(true); }
+        public TypingOutcome Outcome { get; set; } = TypingOutcome.Typed;
+        public Task<TypingOutcome> TypeAsync(string text, CancellationToken cancellationToken) { Typed.Add(text); return Task.FromResult(Outcome); }
     }
 
     private sealed class Heard(string text) : ITranscriber
@@ -80,6 +81,20 @@ public class DictationTests
             public Task<string> FinishAsync(CancellationToken cancellationToken) => Task.FromResult(text);
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
+    }
+
+    private sealed class Refusing : ITranscriber
+    {
+        private sealed class SaidError() : Exception("in words for the student"), IUserFacingError { public string UserMessage => Message; }
+        public Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken) => Task.FromException<ITranscriptionSession>(new SaidError());
+    }
+
+    [Fact]
+    public async Task WhenNothingMayListen_ItSaysWhy()
+    {
+        await Hold(Session(new Refusing(), DictationCleanupMode.Simple));
+        Assert.Equal(["in words for the student"], _status);
+        Assert.Empty(_typer.Typed);
     }
 
     private readonly Fakes _fakes = new();
@@ -130,6 +145,72 @@ public class DictationTests
         await Hold(Session(new Heard("hello"), DictationCleanupMode.Off));
         Assert.Empty(_typer.Typed);
         Assert.Contains("password", _status[0]);
+    }
+
+    [Fact]
+    public async Task Typing_ThatStoppedPartWay_SaysWhy()
+    {
+        _typer.Outcome = TypingOutcome.PasswordField;
+        await Hold(Session(new Heard("hello"), DictationCleanupMode.Off));
+        _typer.Outcome = TypingOutcome.MovedAway;
+        await Hold(Session(new Heard("hello"), DictationCleanupMode.Off));
+        _typer.Outcome = TypingOutcome.CouldNotType;
+        await Hold(Session(new Heard("hello"), DictationCleanupMode.Off));
+        Assert.Equal(["Stopped typing: that is a password field", "Stopped typing: you moved to another app", "Couldn't type there"], _status);
+    }
+
+    // ------------------------------------------------------------ looking again while typing
+
+    [Theory]
+    [InlineData(10, 10, false, null)]
+    [InlineData(10, 10, true, TypingOutcome.PasswordField)]
+    [InlineData(10, 11, false, TypingOutcome.MovedAway)]
+    [InlineData(10, null, false, TypingOutcome.MovedAway)]
+    [InlineData(10, 11, true, TypingOutcome.PasswordField)]
+    public void ReasonToStop(int? startedInApp, int? appNow, bool isPasswordField, TypingOutcome? expected) =>
+        Assert.Equal(expected, GuardedTyping.ReasonToStop(startedInApp, appNow, isPasswordField));
+
+    [Fact]
+    public void Pieces_AreShort_AndNeverCutAnEmoji()
+    {
+        var text = new string('a', 15) + "🙂" + new string('b', 30);
+        var pieces = GuardedTyping.Pieces(text);
+        Assert.Equal(text, string.Concat(pieces));
+        Assert.All(pieces, piece => Assert.InRange(piece.Length, 1, GuardedTyping.PieceLength));
+        Assert.All(pieces, piece => Assert.False(char.IsHighSurrogate(piece[^1]) || char.IsLowSurrogate(piece[0])));
+        Assert.Empty(GuardedTyping.Pieces(""));
+    }
+
+    private static Task<TypingOutcome> Guarded(string text, Func<int, TypingOutcome?> look, List<string> typed, Func<string, bool>? send = null)
+    {
+        var looks = 0;
+        return GuardedTyping.TypeAsync(text, () => look(looks++), piece => { typed.Add(piece); return send?.Invoke(piece) ?? true; }, (_, _) => Task.CompletedTask, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Guarded_StopsAsSoonAsAPasswordFieldTakesTheKeyboard()
+    {
+        var typed = new List<string>();
+        var text = new string('x', 64);
+        // Two pieces go in, then the keyboard is in a password field.
+        Assert.Equal(TypingOutcome.PasswordField, await Guarded(text, look => look >= 2 ? TypingOutcome.PasswordField : null, typed));
+        Assert.Equal(32, string.Concat(typed).Length);
+
+        typed.Clear();
+        Assert.Equal(TypingOutcome.MovedAway, await Guarded(text, _ => TypingOutcome.MovedAway, typed));
+        Assert.Empty(typed);
+    }
+
+    [Fact]
+    public async Task Guarded_GoesOnAfterOneOddAnswer_AndSaysWhenWindowsRefuses()
+    {
+        var typed = new List<string>();
+        var text = new string('x', 64);
+        Assert.Equal(TypingOutcome.Typed, await Guarded(text, look => look == 1 ? TypingOutcome.PasswordField : null, typed));
+        Assert.Equal(text, string.Concat(typed));
+        typed.Clear();
+        Assert.Equal(TypingOutcome.CouldNotType, await Guarded(text, _ => null, typed, _ => false));
+        Assert.Single(typed);
     }
 
     [Fact]

@@ -9,7 +9,8 @@ namespace Thambi.Core.Dictation;
 public interface ITextTyper
 {
     bool IsPasswordFocused { get; }
-    Task<bool> TypeAsync(string text, CancellationToken cancellationToken);
+    /// <summary>Types the words, looking again before every few characters (<see cref="GuardedTyping"/>).</summary>
+    Task<TypingOutcome> TypeAsync(string text, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -90,7 +91,7 @@ public sealed class DictationSession
         catch (Exception error)
         {
             _log.Warn($"Dictation could not listen: {error.GetType().Name}");
-            Status?.Invoke("Windows speech recognition isn't available. Turn it on in Windows Settings, Privacy, Speech.");
+            Status?.Invoke(error is IUserFacingError facing ? facing.UserMessage : "Windows speech recognition isn't available. Turn it on in Windows Settings, Privacy, Speech.");
             return null;
         }
     }
@@ -158,11 +159,16 @@ public sealed class DictationSession
     {
         if (DictationText.Prepared(transcript, _dictionary.Load()) is not { } prepared) return;
         var text = await TidiedAsync(prepared).ConfigureAwait(false);
-        var isPassword = _typer.IsPasswordFocused;
-        var didType = !isPassword && await _typer.TypeAsync(text, CancellationToken.None).ConfigureAwait(false);
+        var outcome = _typer.IsPasswordFocused ? TypingOutcome.PasswordField : await _typer.TypeAsync(text, CancellationToken.None).ConfigureAwait(false);
         var count = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        _log.Info($"Dictation: {(didType ? "typed" : "could not type")} {count} word(s)");
-        Status?.Invoke(didType ? $"Typed {count} word{(count == 1 ? "" : "s")}" : isPassword ? "Didn't type: that is a password field" : "Couldn't type there");
+        _log.Info($"Dictation: {(outcome == TypingOutcome.Typed ? "typed" : "did not finish typing")} {count} word(s)");
+        Status?.Invoke(outcome switch
+        {
+            TypingOutcome.Typed => $"Typed {count} word{(count == 1 ? "" : "s")}",
+            TypingOutcome.PasswordField => "Stopped typing: that is a password field",
+            TypingOutcome.MovedAway => "Stopped typing: you moved to another app",
+            _ => "Couldn't type there",
+        });
     }
 
     /// <summary>Never holds the words back for long: when the AI is slow, unreachable or changes what was said, they are typed as they are.</summary>

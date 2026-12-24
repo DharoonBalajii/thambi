@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.UI.Xaml;
+using Thambi.Core.Privacy;
 using Thambi.Platform.Windows.Hosting;
 using Thambi.Services.Diagnostics;
 
@@ -21,6 +22,9 @@ public partial class App : Application
     private ControlCardWindow? _controlCard;
 
     public static ThambiHost Host { get; private set; } = null!;
+
+    /// <summary>The study window. It sets itself before it makes its first page.</summary>
+    public static MainWindow Main { get; internal set; } = null!;
 
     public App()
     {
@@ -52,7 +56,8 @@ public partial class App : Application
 #else
         Host = new ThambiHost();
 #endif
-        CrashReports.SetEnabled(Host.Settings.Current.CrashReportsEnabled);
+        CrashReports.Sending = () => Host.Door.Used(NetworkDoor.Purpose.CrashReports);
+        CrashReports.SetEnabled(Host.Door.IsOpen(NetworkDoor.Purpose.CrashReports));
         _window = new MainWindow(Host);
         _drawings = new DrawingWindow(Host.Drawings);
         _controlCard = new ControlCardWindow(Host.Control);

@@ -57,8 +57,30 @@ public class SketchTests
         var note = ScreenSketchRules.PromptNote([loop, old], captures, now)!;
         Assert.Contains("one mark", note);
         Assert.Contains("- screen 2: a loop around the area from (486,234) to (666,414) in screenshot pixels", note);
+        Assert.Contains("shown as the orange line in the screenshot", note);
         Assert.DoesNotContain("screen 1:", note);
         Assert.Null(ScreenSketchRules.PromptNote([old], captures, now));
+    }
+
+    [Fact]
+    public void TwoMarks_AreNumberedInTheOrderTheyWereDrawn()
+    {
+        var now = DateTimeOffset.Parse("2026-12-07T10:00:00Z");
+        var first = new RectD(0, 0, 1920, 1080);
+        var captures = new[] { new ScreenCapture([], "screen 1", true, first, 1, 1152, 648), new ScreenCapture([], "screen 2", false, Monitor, 1.5, 1152, 648) };
+        var old = new StudentSketch([new(10, 10), new(200, 10), new(400, 10)], first, now.AddMinutes(-5));
+        var loop = new StudentSketch(Circle(1920 + 1280, 720, 200), Monitor, now.AddSeconds(-9));
+        var line = new StudentSketch([new(0, 540), new(100, 540), new(960, 540)], first, now.AddSeconds(-3));
+        var numbered = ScreenSketchRules.Numbered([old, loop, line], now);
+        Assert.Equal(new int?[] { 1, 2 }, numbered.Select(sketch => sketch.Number));
+        Assert.Null(ScreenSketchRules.Numbered([old, loop], now).Single().Number);
+        var note = ScreenSketchRules.PromptNote(numbered, captures, now)!;
+        Assert.Contains("the user drew 2 marks", note);
+        Assert.Contains("- mark 2, screen 1: a line over the area from (0,324) to (576,324)", note);
+        Assert.Contains("- mark 1, screen 2: a loop around the area", note);
+        Assert.Contains("the numbered orange lines are theirs", note);
+        var badge = ScreenSketchRules.BadgeCircle(new RectD(0, 0, 50, 50), 1152, 648);
+        Assert.Equal(new RectD(3, 3, 24, 24), badge);
     }
 }
 

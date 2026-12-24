@@ -139,7 +139,8 @@ public class RequestTests
     public void Body_HasCachingImagesAndHistory()
     {
         var body = AnthropicRequest.Build(Request(ModelRouter.HaikuModelId) with { MaximumOutputTokens = 99_999, SubjectMemoryText = "notes" });
-        Assert.Equal(1500, body["max_tokens"]!.GetValue<int>());
+        Assert.Equal(3000, body["max_tokens"]!.GetValue<int>());
+        Assert.Equal(1500, AnthropicRequest.Build(Request(ModelRouter.HaikuModelId))["max_tokens"]!.GetValue<int>());
         Assert.True(body["stream"]!.GetValue<bool>());
         var system = body["system"]!.AsArray();
         Assert.Equal("1h", system[0]!["cache_control"]!["ttl"]!.GetValue<string>());
@@ -224,7 +225,7 @@ public class TagTests
         Assert.Equal(MarkKind.Box, mark.Tag.Kind);
         Assert.IsType<TimedEvent.RevealStep>(events[1]);
         Assert.Equal("Look here. done", TimedTags.Stripped(text));
-        var many = string.Concat(Enumerable.Repeat("[MARK:circle:5,5,5:x] ", 10));
+        var many = string.Concat(Enumerable.Repeat("[MARK:circle:5,5,5:x] ", 20));
         Assert.Equal(TimedTags.MaximumMarksPerAnswer, TimedTags.Extract(many).Events.Count);
     }
 }

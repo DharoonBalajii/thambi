@@ -20,7 +20,15 @@ public sealed class AppPaths
     public string NotesDirectory => Path.Combine(Root, "Notes");
     public string PracticeDirectory => Path.Combine(Root, "Practice");
     public string FriendsDirectory => Path.Combine(Root, "Friends");
+    /// <summary>Kept Ask conversations, one file each.</summary>
+    public string ConversationsDirectory => Path.Combine(Root, "Conversations");
+    /// <summary>The file of the sample subject, while the student has it.</summary>
+    public string SampleDirectory => Path.Combine(Root, "Sample");
+    /// <summary>One line of counts for each answer (the Usage page). Never sent anywhere.</summary>
+    public string UsageFile => Path.Combine(Root, "usage.jsonl");
     public string LogFile => Path.Combine(Root, "thambi.log");
+    /// <summary>The minute each kind of connection was last used (the "What leaves this PC" page).</summary>
+    public string NetworkUseFile => Path.Combine(Root, "network-last-used.json");
     /// <summary>A git-ignored key file the student may drop here once; imported, then deleted.</summary>
     public string KeyImportFile => Path.Combine(Root, "thambi-keys.env");
 

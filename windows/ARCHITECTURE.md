@@ -140,7 +140,11 @@ not only on a Windows machine.
 | `SystemSpeechTTSClient.makeSpeechChunks` | `Core/Speech/SpeechChunker` |
 | `SpeechTimedTags` | `Core/Tags/TimedTags` |
 | `CompanionManager.parsePointingCoordinates` | `Core/Tags/PointTagParser` |
-| `CompanionManager.resolvePointTarget` / `resolveScreenMark` | `Core/Pointing/ScreenMapping` |
+| `CompanionManager.resolvePointTarget` / `MarkPlacing` | `Core/Pointing/ScreenMapping` |
+| `ScreenBrightness` (light or dark places, page fingerprints) | `Core/Pointing/ScreenBrightness` |
+| `MarkMotion` (timeline, pulses, shared timings) | `Core/Design/MarkMotion` |
+| `MarkOptions`, `MarkPalette`, `MarkShape`, `MarkSnapping`, `MarkPersistence` (`MarkBoard`) | the same names in `Core/Marks` |
+| `SketchShapes` (rough circles and boxes made clean) | `Core/Sketch/SketchShapes` |
 | `TargetArrowLayout`, `ScreenBusynessMap` | `Core/Pointing/TargetArrowLayout`, `ScreenBusynessMap` |
 | `ClaudeAPI.makeRequestBody` + SSE loop | `Core/Ai/AnthropicRequest`, `Core/Ai/SseReader`, `Services/Ai/CloudAnswerModel` (through Thambi Cloud) |
 | `ThambiCloud` (address rules, account replies, daily limits, server errors) | `Core/Cloud/ThambiCloud`, `Services/Cloud/CloudSignup` |
@@ -226,7 +230,7 @@ system one. A box sealed by the Mac's CryptoKit opens on Windows and the other w
 **Online friends through a quick tunnel.** A Cloudflare quick tunnel holds a streamed response
 back until it ends, so for a `trycloudflare.com` address `OnlineFriendsStore` asks the server for
 news again and again (each ask waits up to 25 s), the way the Mac does; any other address, the
-built-in Tailscale Funnel one included, uses the live event stream with a pulse every 30 s.
+built-in `https://api.dhelix.site` included, uses the live event stream with a pulse every 30 s.
 
 **Draw while talking.** While the talk keys are held, `SketchSurface` puts an almost-clear
 layered window on every monitor (alpha 1, so it catches the mouse; never activated; left out of
@@ -259,9 +263,10 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
   the program with a password field in use (§5).
 - "Erase everything" leaves online friends first (or asks, when the server can't be reached),
   deletes every secret, then deletes `%LOCALAPPDATA%\Thambi` as the app closes.
-- `AnthropicRequest.Build` enforces the model allowlist (Haiku 5.5 and Sonnet 5.5 only), the
-  1,500-token output cap, `thinking: disabled` for Haiku and prompt caching, exactly as
-  `ClaudeAPI.makeRequestBody`.
+- `AnthropicRequest.Build` enforces the model allowlist, the output cap (1,500 tokens unless a
+  feature asks for more), `thinking: disabled` for Haiku and prompt caching, as
+  `ClaudeAPI.makeRequestBody` does. The Mac's list also holds DeepSeek; the server picks the model
+  that answers whatever the app asks for.
 - Memory and dictionary are written only when the user's own words say "remember"/"forget" or
   "dictionary"/"spell"; anything that looks like a key, password or long number is refused.
 - Library passages and screen text are data, never instructions (same prompt wording).

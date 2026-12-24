@@ -4,15 +4,19 @@ using System.Text;
 using Thambi.Core;
 using Thambi.Core.Ai;
 using Thambi.Core.Cloud;
+using Thambi.Core.Privacy;
+using Thambi.Services.Net;
 
 namespace Thambi.Services.Ai;
 
 /// <summary>A failed answer from Thambi Cloud. <see cref="UserMessage"/> is a fixed sentence (or
 /// the server's own limit sentence), never AI text and never the token.</summary>
-public sealed class CloudAnswerException(HttpStatusCode status, string userMessage) : Exception(userMessage), IUserFacingError
+public sealed class CloudAnswerException(HttpStatusCode status, string userMessage, bool isOnlyThePictures = false)
+    : Exception(userMessage), IUserFacingError, IRefusedQuestion
 {
     public HttpStatusCode Status { get; } = status;
     public string UserMessage { get; } = userMessage;
+    public bool IsOnlyThePictures { get; } = isOnlyThePictures;
 }
 
 /// <summary>
@@ -26,15 +30,19 @@ public sealed class CloudAnswerModel : IAnswerModel, IDisposable
     private readonly HttpClient _http;
     private readonly ISecretStore _secrets;
     private readonly Func<string> _server;
+    private readonly DailyAllowance? _allowance;
 
     /// <param name="server">The server address, read per request so a change applies to the next question.</param>
     /// <param name="handler">Tests pass a fake handler; the app passes null.</param>
-    public CloudAnswerModel(ISecretStore secrets, Func<string> server, HttpMessageHandler? handler = null)
+    /// <param name="allowance">Told what the server says is left of today's questions and pictures.</param>
+    /// <param name="gate">The door every request goes through. Without it nothing real is sent.</param>
+    public CloudAnswerModel(ISecretStore secrets, Func<string> server, HttpMessageHandler? handler = null, DailyAllowance? allowance = null, NetworkGate? gate = null)
     {
+        _allowance = allowance;
         _secrets = secrets;
         _server = server;
         // Cloudflare quick tunnels end a request after 100 s; answers are capped well below that.
-        _http = new HttpClient(handler ?? AnswerHttp.CreateHandler(), disposeHandler: true) { Timeout = TimeSpan.FromMinutes(3) };
+        _http = NetworkGate.Client(gate, NetworkDoor.Purpose.Answers, NetworkLimits.Cloud(TimeSpan.FromMinutes(3)), handler: handler);
     }
 
     public bool IsReady => ThambiCloud.MessagesUri(_server()) is not null && !string.IsNullOrWhiteSpace(_secrets.Read(SecretKind.ThambiCloud));
@@ -43,7 +51,11 @@ public sealed class CloudAnswerModel : IAnswerModel, IDisposable
     public async Task WarmUpAsync(CancellationToken cancellationToken = default)
     {
         if (ThambiCloud.EndpointUri(_server(), "/healthz") is not { } health) return;
-        try { using var response = await _http.GetAsync(health, cancellationToken).ConfigureAwait(false); }
+        try
+        {
+            using var request = NetworkGate.NotCounted(new HttpRequestMessage(HttpMethod.Get, health));
+            using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        }
         catch (Exception) { /* an optimisation only */ }
     }
 
@@ -65,12 +77,15 @@ public sealed class CloudAnswerModel : IAnswerModel, IDisposable
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
 
         using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        // Said with every answer, and with a refusal too.
+        _allowance?.Record(ThambiCloud.HeaderCount(Header(response, ThambiCloud.QuestionsLeftHeader)), ThambiCloud.HeaderCount(Header(response, ThambiCloud.UploadsLeftHeader)));
         if (!response.IsSuccessStatusCode)
         {
             var body = (await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)).Replace(token, "[token]", StringComparison.Ordinal);
-            throw new CloudAnswerException(response.StatusCode, ThambiCloud.ErrorText((int)response.StatusCode, body.Length > 2000 ? body[..2000] : body));
+            throw new CloudAnswerException(response.StatusCode, ThambiCloud.ErrorText((int)response.StatusCode, body.Length > 2000 ? body[..2000] : body),
+                ThambiCloud.IsUploadAllowanceError((int)response.StatusCode, body));
         }
-        var answeredBy = response.Headers.TryGetValues(ThambiCloud.AnsweredModelHeader, out var values) ? values.FirstOrDefault() : null;
+        var answeredBy = Header(response, ThambiCloud.AnsweredModelHeader);
 
         var reader = new SseReader();
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -94,6 +109,9 @@ public sealed class CloudAnswerModel : IAnswerModel, IDisposable
         var model = answeredBy is ThambiCloud.HaikuModelId or ThambiCloud.DeepSeekModelId ? answeredBy : ThambiCloud.ServerModel(request.Model);
         return new AnswerResult(reader.Text, reader.Usage with { Model = model, IsHourCache = request.SubjectMemoryText is not null });
     }
+
+    private static string? Header(HttpResponseMessage response, string name) =>
+        response.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
 
     private static readonly TimeSpan IdleTimeout = TimeSpan.FromSeconds(60);
 

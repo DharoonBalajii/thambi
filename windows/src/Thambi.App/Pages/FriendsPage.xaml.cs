@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Thambi.Core.Privacy;
 using Thambi.Core.Social;
 using Thambi.Services.Social;
 
@@ -48,7 +49,7 @@ public sealed partial class FriendsPage : Page
 
     private void OnEnabledToggled(object sender, RoutedEventArgs e)
     {
-        if (!_loading) Store.SetEnabled(EnabledToggle.IsOn);
+        if (!_loading) App.Host.PrivateMode.Set(PrivateMode.Item.WifiFriends, open: EnabledToggle.IsOn);
     }
 
     private void OnNameChanged(object sender, RoutedEventArgs e) => Store.SetName(NameBox.Text);
@@ -56,6 +57,10 @@ public sealed partial class FriendsPage : Page
     private void Refresh()
     {
         var on = Store.IsEnabled;
+        // Private mode, or another page, can switch it too.
+        _loading = true;
+        EnabledToggle.IsOn = on;
+        _loading = false;
         NameBox.IsEnabled = true;
 
         if (Store.Invitation is { } invitation)

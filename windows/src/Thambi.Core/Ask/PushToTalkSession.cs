@@ -49,6 +49,9 @@ public sealed class PushToTalkSession
     /// <summary>Raised with the final transcript just before it is asked (the study window shows it).</summary>
     public event Action<string>? TranscriptReady;
 
+    /// <summary>Raised when nothing can listen and there is a sentence for the student about it.</summary>
+    public event Action<string>? CannotListen;
+
     /// <summary>Raised when Ctrl + Alt + T asks for the typed-question box.</summary>
     public event Action? TypeQuestionRequested;
 
@@ -116,6 +119,7 @@ public sealed class PushToTalkSession
         catch (Exception error)
         {
             _log.Warn($"Speech-to-text failed to open: {error.GetType().Name}");
+            if (error is IUserFacingError facing) CannotListen?.Invoke(facing.UserMessage);
             return null;
         }
     }

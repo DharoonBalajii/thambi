@@ -3,6 +3,7 @@ using Thambi.Core.Ask;
 using Thambi.Core.ComputerControl;
 using Thambi.Core.Library;
 using Thambi.Core.Pointing;
+using Thambi.Core.Privacy;
 using Thambi.Core.Routing;
 
 namespace Thambi.Core.Tests;
@@ -278,6 +279,17 @@ public class ControlAgentTests
         var outcome = await Run(Agent(), "open calculator please", Replies());
         Assert.Equal(new ControlOutcome.Finished("calculator is open."), outcome);
         Assert.Equal(["open Calculator"], _device.Did);
+        Assert.Empty(_prompts);
+    }
+
+    [Fact]
+    public async Task WhileTheScreenIsSwitchedOff_NoTaskStarts()
+    {
+        using var eye = new ScreenEyeControl(FakeEyeStorage.Saying("off"), new HandClock());
+        var outcome = await Run(new ControlAgent(_device, eye: eye), "open calculator please", Replies());
+        Assert.Equal(new ControlOutcome.CouldNot(ScreenEye.CannotOperateLine), outcome);
+        Assert.Empty(_device.Did);
+        Assert.Equal(0, _device.Looks);
         Assert.Empty(_prompts);
     }
 

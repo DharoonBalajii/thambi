@@ -2,9 +2,12 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
 using Thambi.Core;
+using Thambi.Core.Audio;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
+using Thambi.Core.Marks;
 using Thambi.Core.Routing;
+using Thambi.Core.Study;
 using Thambi.Services.Library;
 using Thambi.Services.Security;
 using Thambi.Services.Storage;
@@ -312,6 +315,56 @@ public class StorageTests
     }
 
     [Fact]
+    public void HighlightingChoices_AreKeptAsWords_AndAnUnknownOneIsTheUsual()
+    {
+        using var folder = new TempFolder();
+        var path = folder.File("settings.json");
+        var store = new SettingsStore(path);
+        Assert.Equal(MarkOptions.Usual, store.MarkOptions);
+        var chosen = new MarkOptions { Color = MarkColor.Pink, Style = MarkStyle.HandDrawn, Line = MarkLine.Thick, Blinks = false, Keep = MarkKeep.UntilCleared, PrefersMarks = true };
+        store.Update(s => s with { StudyMode = StudyMode.Restricted, Marks = chosen });
+        Assert.Equal(chosen, new SettingsStore(path).MarkOptions);
+
+        var text = File.ReadAllText(path);
+        Assert.Contains("\"highlightKeep\": \"untilCleared\"", text);
+        Assert.DoesNotContain("\"marks\"", text);
+        File.WriteAllText(path, text.Replace("untilCleared", "forEver").Replace("\"pink\"", "null"));
+        var reopened = new SettingsStore(path);
+        Assert.Equal(chosen with { Keep = MarkKeep.SevenSeconds, Color = MarkColor.Yellow }, reopened.MarkOptions);
+        Assert.Equal(StudyMode.Restricted, reopened.StudyMode); // the rest of the file is still read
+    }
+
+    [Fact]
+    public void StudySettings_RoundTripAndNormalize()
+    {
+        using var folder = new TempFolder();
+        var path = folder.File("settings.json");
+        var store = new SettingsStore(path);
+        Assert.True(store.Current.KeepConversations);
+        Assert.False(store.Current.StudyReminderOn);
+        Assert.Equal(19 * 60, store.Current.StudyReminderMinutes);
+        Assert.Equal(0, store.Current.AcceptedLegalVersion);
+
+        store.Update(s => s with { AnswerLanguage = StudyLanguage.Tanglish, KeepConversations = false, StudyReminderOn = true, StudyReminderMinutes = 1_439, MicrophoneChoice = MicrophoneChoice.SystemDefault, AcceptedLegalVersion = 9, GuideDidAsk = true });
+        var reopened = new SettingsStore(path).Current;
+        Assert.Equal(StudyLanguage.Tanglish, reopened.AnswerLanguage);
+        Assert.False(reopened.KeepConversations);
+        Assert.True(reopened.StudyReminderOn);
+        Assert.Equal(1_439, reopened.StudyReminderMinutes);
+        Assert.Equal(MicrophoneChoice.SystemDefault, reopened.MicrophoneChoice);
+        Assert.Equal(9, reopened.AcceptedLegalVersion);
+        Assert.True(reopened.GuideDidAsk);
+        Assert.False(reopened.GuideDidQuiz);
+
+        File.WriteAllText(path, """{"answerLanguage":99,"studyReminderMinutes":1440,"microphoneChoice":-1,"acceptedLegalVersion":-5}""");
+        var damaged = new SettingsStore(path).Current;
+        Assert.Equal(StudyLanguage.SameAsQuestion, damaged.AnswerLanguage);
+        Assert.Equal(19 * 60, damaged.StudyReminderMinutes);
+        Assert.Equal(MicrophoneChoice.Automatic, damaged.MicrophoneChoice);
+        Assert.Equal(0, damaged.AcceptedLegalVersion);
+    }
+
+    [Fact]
     public void FailedSettingsWrite_KeepsTheOldValueInMemory()
     {
         using var folder = new TempFolder();
@@ -353,6 +406,18 @@ public class EnvKeyImporterTests
         Assert.Equal("thb-test", keys[SecretKind.ThambiCloud]);
         Assert.Equal("aai-test", keys[SecretKind.AssemblyAI]);
         Assert.Equal(2, keys.Count); // an OpenRouter key is no longer taken
+    }
+
+    [Theory]
+    [InlineData("THAMBI_SCREEN_EYE=on")]
+    [InlineData(" THAMBI_SCREEN_EYE = on")]
+    [InlineData("export ScreenEye=on")]
+    [InlineData("Thambi/ScreenEye=on")]
+    public void TheScreenSwitch_CannotComeFromAFile(string line)
+    {
+        var keys = EnvKeyImporter.Parse(line + "\nTHAMBI_CLOUD_TOKEN = t=1\n");
+        Assert.Equal([SecretKind.ThambiCloud], keys.Keys);
+        Assert.Equal("t=1", keys[SecretKind.ThambiCloud]);
     }
 
     [Fact]

@@ -3,6 +3,8 @@ using System.Text;
 using QRCoder;
 using Thambi.Core;
 using Thambi.Core.Cloud;
+using Thambi.Core.Privacy;
+using Thambi.Services.Net;
 
 namespace Thambi.Services.Cloud;
 
@@ -21,10 +23,10 @@ public static class PhoneDevices
     }
 
     /// <summary>A new pairing code to show as a QR code.</summary>
-    public static async Task<Result<ThambiPhone.PairCode>> MakePairCodeAsync(string server, ISecretStore secrets, HttpMessageHandler? handler = null, CancellationToken cancellationToken = default)
+    public static async Task<Result<ThambiPhone.PairCode>> MakePairCodeAsync(string server, ISecretStore secrets, HttpMessageHandler? handler = null, NetworkGate? gate = null, CancellationToken cancellationToken = default)
     {
         if (ThambiPhone.PairCodeUri(server) is not { } uri) return new(null, "That server address can't be used.");
-        var (text, problem) = await SendAsync(HttpMethod.Post, uri, secrets, handler, cancellationToken).ConfigureAwait(false);
+        var (text, problem) = await SendAsync(HttpMethod.Post, uri, secrets, handler, gate, cancellationToken).ConfigureAwait(false);
         if (problem is not null) return new(null, problem);
         return ThambiPhone.ParsePairCode(text, DateTimeOffset.UtcNow) is { } code
             ? new(code, null)
@@ -32,19 +34,19 @@ public static class PhoneDevices
     }
 
     /// <summary>The phones on this account, oldest first.</summary>
-    public static async Task<Result<IReadOnlyList<ThambiPhone.Device>>> ListAsync(string server, ISecretStore secrets, HttpMessageHandler? handler = null, CancellationToken cancellationToken = default)
+    public static async Task<Result<IReadOnlyList<ThambiPhone.Device>>> ListAsync(string server, ISecretStore secrets, HttpMessageHandler? handler = null, NetworkGate? gate = null, CancellationToken cancellationToken = default)
     {
         if (ThambiPhone.DevicesUri(server) is not { } uri) return new(null, "That server address can't be used.");
-        var (text, problem) = await SendAsync(HttpMethod.Get, uri, secrets, handler, cancellationToken).ConfigureAwait(false);
+        var (text, problem) = await SendAsync(HttpMethod.Get, uri, secrets, handler, gate, cancellationToken).ConfigureAwait(false);
         if (problem is not null) return new(null, problem);
         return ThambiPhone.ParseDevices(text) is { } list ? new(list, null) : new(null, "Thambi Cloud sent a list it couldn't read.");
     }
 
     /// <summary>Signs a phone out of this account.</summary>
-    public static async Task<string?> RemoveAsync(string server, int deviceId, ISecretStore secrets, HttpMessageHandler? handler = null, CancellationToken cancellationToken = default)
+    public static async Task<string?> RemoveAsync(string server, int deviceId, ISecretStore secrets, HttpMessageHandler? handler = null, NetworkGate? gate = null, CancellationToken cancellationToken = default)
     {
         if (ThambiPhone.DeviceUri(server, deviceId) is not { } uri) return "That phone can't be removed.";
-        var (_, problem) = await SendAsync(HttpMethod.Delete, uri, secrets, handler, cancellationToken).ConfigureAwait(false);
+        var (_, problem) = await SendAsync(HttpMethod.Delete, uri, secrets, handler, gate, cancellationToken).ConfigureAwait(false);
         return problem;
     }
 
@@ -57,11 +59,11 @@ public static class PhoneDevices
         return new PngByteQRCode(data).GetGraphic(8);
     }
 
-    private static async Task<(string? Text, string? Problem)> SendAsync(HttpMethod method, Uri uri, ISecretStore secrets, HttpMessageHandler? handler, CancellationToken cancellationToken)
+    private static async Task<(string? Text, string? Problem)> SendAsync(HttpMethod method, Uri uri, ISecretStore secrets, HttpMessageHandler? handler, NetworkGate? gate, CancellationToken cancellationToken)
     {
         var token = secrets.Read(SecretKind.ThambiCloud);
         if (!ThambiCloud.IsPlausibleToken(token)) return (null, "Sign in to your Thambi account first.");
-        using var http = new HttpClient(handler ?? Ai.AnswerHttp.CreateHandler(), disposeHandler: handler is null) { Timeout = TimeSpan.FromSeconds(20) };
+        using var http = NetworkGate.Client(gate, NetworkDoor.Purpose.Phone, NetworkLimits.Cloud(TimeSpan.FromSeconds(20)), NetworkDoor.Use.Pairing, handler);
         using var request = new HttpRequestMessage(method, uri);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         if (method == HttpMethod.Post) request.Content = new StringContent("{}", Encoding.UTF8, "application/json");

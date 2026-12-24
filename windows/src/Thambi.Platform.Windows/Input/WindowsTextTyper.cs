@@ -8,13 +8,16 @@ internal sealed class WindowsTextTyper(IControlDevice device) : ITextTyper
 {
     public bool IsPasswordFocused => device.IsPasswordFocused;
 
-    public async Task<bool> TypeAsync(string text, CancellationToken cancellationToken)
+    public async Task<TypingOutcome> TypeAsync(string text, CancellationToken cancellationToken)
     {
         // Windows drops what is typed into a program running as administrator.
-        if (device.FrontApp is null or { IsElevated: true }) return false;
+        if (device.FrontApp is null or { IsElevated: true }) return TypingOutcome.CouldNotType;
         // The held keys must be up, or the first letters would be shortcuts.
         for (var i = 0; i < 20 && AnyModifierDown(); i++) await Task.Delay(25, cancellationToken).ConfigureAwait(false);
-        return await InputSender.TypeAsync(text, oneKeyAtATime: false, cancellationToken).ConfigureAwait(false);
+        var startedIn = device.FrontApp?.Id;
+        return await GuardedTyping.TypeAsync(text.Replace("\r\n", "\n", StringComparison.Ordinal),
+            () => GuardedTyping.ReasonToStop(startedIn, device.FrontApp?.Id, device.IsPasswordFocused),
+            InputSender.SendText, Task.Delay, cancellationToken).ConfigureAwait(false);
     }
 
     private static bool AnyModifierDown()

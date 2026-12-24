@@ -1,0 +1,44 @@
+<UserControl
+    x:Class="Thambi.App.Controls.MarkdownView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <!-- Styles, not brushes set in code: only these follow a change between light and dark. -->
+        <Style x:Key="AnswerTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LineHeight" Value="21" />
+        </Style>
+        <Style x:Key="AnswerHeadingStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyStrongTextBlockStyle}">
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+        </Style>
+        <Style x:Key="AnswerMarkerStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            <Setter Property="LineHeight" Value="21" />
+        </Style>
+        <Style x:Key="AnswerCodeStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="FontFamily" Value="{StaticResource ThambiMonoFont}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="12" />
+        </Style>
+        <Style x:Key="AnswerCodeBoxStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style x:Key="AnswerCellStyle" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="0,5,14,5" />
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <!-- Never seen. It knows the colour of text in this theme, high contrast included. -->
+        <TextBlock x:Name="ColourProbe" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+        <StackPanel x:Name="Parts" Spacing="8" />
+    </Grid>
+</UserControl>

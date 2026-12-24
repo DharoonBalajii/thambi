@@ -4,7 +4,9 @@ using System.Text;
 using System.Text.Json;
 using Thambi.Core;
 using Thambi.Core.Cloud;
+using Thambi.Core.Privacy;
 using Thambi.Core.Transcription;
+using Thambi.Services.Net;
 
 namespace Thambi.Services.Transcription;
 
@@ -19,7 +21,7 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
 {
     private readonly ISecretStore _secrets;
     private readonly HttpClient _http;
-    private readonly Func<ClientWebSocket> _socketFactory;
+    private readonly NetworkGate? _door;
     private readonly IThambiLog _log;
     private readonly object _gate = new();
     private readonly Func<string> _cloudServer;
@@ -27,15 +29,12 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
     private int? _refusedSlot;
     private static readonly TimeSpan TokenFreshFor = TimeSpan.FromMinutes(6);
 
-    public AssemblyAITranscriber(ISecretStore secrets, HttpMessageHandler? handler = null, Func<ClientWebSocket>? socketFactory = null, IThambiLog? log = null, Func<string>? cloudServer = null)
+    public AssemblyAITranscriber(ISecretStore secrets, HttpMessageHandler? handler = null, IThambiLog? log = null, Func<string>? cloudServer = null, NetworkGate? gate = null)
     {
         _secrets = secrets;
         _cloudServer = cloudServer ?? (() => "");
-        _http = new HttpClient(handler ?? new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }, disposeHandler: true)
-        {
-            Timeout = TimeSpan.FromSeconds(15),
-        };
-        _socketFactory = socketFactory ?? (() => new ClientWebSocket());
+        _door = gate;
+        _http = NetworkGate.Client(gate, NetworkDoor.Purpose.Speech, new NetworkLimits(TimeSpan.FromSeconds(15)), handler: handler);
         _log = log ?? NullLog.Instance;
     }
 
@@ -48,9 +47,11 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
     private Uri? CloudTokenUri() =>
         string.IsNullOrWhiteSpace(_secrets.Read(SecretKind.ThambiCloud)) ? null : ThambiCloud.EndpointUri(_cloudServer(), "/v1/speech/token");
 
-    /// <summary>Gets a token now so the next key press can use it.</summary>
+    /// <summary>Gets a token now so the next key press can use it. Not while questions are heard on
+    /// this PC: it would never be used.</summary>
     public async Task PrefetchTokenAsync(CancellationToken cancellationToken = default)
     {
+        if (_door is not null && !_door.IsOpen(NetworkDoor.Purpose.Speech)) return;
         try
         {
             var (token, slot) = await FetchTokenAsync(cancellationToken).ConfigureAwait(false);
@@ -64,7 +65,9 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
         var key = _secrets.Read(SecretKind.AssemblyAI);
         if (!string.IsNullOrWhiteSpace(key))
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, TurnTranscriptAssembler.TokenUrl);
+            // A token carries no voice, and one is often fetched ahead of time, so it does not count
+            // as use on the "What leaves this PC" page. The stream does.
+            using var request = NetworkGate.NotCounted(new HttpRequestMessage(HttpMethod.Get, TurnTranscriptAssembler.TokenUrl));
             request.Headers.TryAddWithoutValidation("Authorization", key);
             using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -76,10 +79,10 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
             throw new InvalidOperationException("Set up Thambi Cloud to ask out loud.");
         int? refused;
         lock (_gate) { refused = _refusedSlot; _refusedSlot = null; }
-        using var cloudRequest = new HttpRequestMessage(HttpMethod.Post, uri)
+        using var cloudRequest = NetworkGate.NotCounted(new HttpRequestMessage(HttpMethod.Post, uri)
         {
             Content = new StringContent(refused is { } slot ? $"{{\"failed_slot\":{slot}}}" : "{}", Encoding.UTF8, "application/json"),
-        };
+        });
         cloudRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         using var cloudResponse = await _http.SendAsync(cloudRequest, cancellationToken).ConfigureAwait(false);
         var cloudBody = await cloudResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -115,6 +118,9 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
 
     public async Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken)
     {
+        if (_door is null) throw new NetworkRefusedException(NetworkDoor.Refusal.WrongAddress);
+        // Heard on this PC, or private mode: not even a token is asked for.
+        if (!_door.IsOpen(NetworkDoor.Purpose.Speech)) throw new NetworkRefusedException(NetworkDoor.Refusal.SwitchedOff);
         (string Token, int? Slot)? token = null;
         lock (_gate)
         {
@@ -124,7 +130,7 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
         token ??= await FetchTokenAsync(cancellationToken).ConfigureAwait(false);
         var slot = token.Value.Slot;
 
-        var socket = _socketFactory();
+        ClientWebSocket socket;
         // A stalled connect must not leave the buddy on "Thinking": after ConnectTimeout it fails
         // with TimeoutException, and TranscriberSelector falls back to on-device speech.
         using (var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
@@ -132,17 +138,11 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
             connectTimeout.CancelAfter(ConnectTimeout);
             try
             {
-                await socket.ConnectAsync(TurnTranscriptAssembler.WebsocketUri(token.Value.Token, keyterms), connectTimeout.Token).ConfigureAwait(false);
+                socket = await _door.OpenWebSocketAsync(NetworkDoor.Purpose.Speech, TurnTranscriptAssembler.WebsocketUri(token.Value.Token, keyterms), connectTimeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                socket.Dispose();
                 throw new TimeoutException("The speech service didn't answer in time.");
-            }
-            catch
-            {
-                socket.Dispose();
-                throw;
             }
         }
         var session = new Session(socket, _log, () => NoteRefused(slot));
@@ -277,7 +277,8 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
     }
 }
 
-/// <summary>Thambi Cloud said no to a spoken question (allowance used up, paused); the message is for the student.</summary>
+/// <summary>A spoken question can't be heard: Thambi Cloud said no (allowance used up, paused), or
+/// private mode is on and this PC can't hear by itself yet. The message is for the student.</summary>
 public sealed class SpeechUnavailableException(string message) : Exception(message), IUserFacingError
 {
     public string UserMessage => Message;

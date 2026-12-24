@@ -105,7 +105,7 @@ public static class ConnectPhoneDialog
             _busy = true;
             _joined = null;
             ShowRight();
-            var result = await PhoneDevices.MakePairCodeAsync(Server, App.Host.Secrets);
+            var result = await PhoneDevices.MakePairCodeAsync(Server, App.Host.Secrets, gate: App.Host.Door);
             _busy = false;
             if (result.Value is { } code)
             {
@@ -162,7 +162,7 @@ public static class ConnectPhoneDialog
 
         private async Task RefreshDevicesAsync()
         {
-            var result = await PhoneDevices.ListAsync(Server, App.Host.Secrets);
+            var result = await PhoneDevices.ListAsync(Server, App.Host.Secrets, gate: App.Host.Door);
             if (result.Value is { } list) { _devices = list; ShowPhones(); }
         }
 
@@ -247,7 +247,7 @@ public static class ConnectPhoneDialog
             panel.Children.Add(Button("Remove", primary: true, async () =>
             {
                 flyout.Hide();
-                var problem = await PhoneDevices.RemoveAsync(Server, device.Id, App.Host.Secrets);
+                var problem = await PhoneDevices.RemoveAsync(Server, device.Id, App.Host.Secrets, gate: App.Host.Door);
                 SetProblem(problem);
                 if (problem is null)
                 {

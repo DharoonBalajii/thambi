@@ -18,6 +18,7 @@ public sealed class CredentialManagerSecretStore : ISecretStore
         SecretKind.AssemblyAI => "Thambi/AssemblyAI",
         SecretKind.ThambiCloud => "Thambi/ThambiCloud",
         SecretKind.ChatIdentity => "Thambi/ChatIdentity",
+        SecretKind.ScreenEye => "Thambi/ScreenEye",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 

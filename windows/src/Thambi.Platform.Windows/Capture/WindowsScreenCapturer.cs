@@ -18,9 +18,14 @@ namespace Thambi.Platform.Windows.Capture;
 /// used instead. Thambi's own windows use WDA_EXCLUDEFROMCAPTURE, so neither path sees them.
 /// Password managers, "Never capture" programs, private browser windows and a program with a
 /// password field in use are painted over before the picture is encoded (Core.Privacy.ScreenPrivacy).
+///
+/// This is the only class that looks at the screen, and it asks the switch "Thambi can see my screen"
+/// itself, before it does anything: whoever wants a picture gets a <see cref="ScreenEyeClosedException"/>
+/// while the switch is off. A test reads the source and fails if another file takes pictures.
 /// </summary>
 public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
 {
+    private readonly IScreenEye _eye;
     private readonly IThambiLog _log;
     private readonly Func<PrivacyRules> _rules;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -28,8 +33,9 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
     private bool _graphicsCaptureFailed;
     private bool _borderlessRequested;
 
-    public WindowsScreenCapturer(IThambiLog? log = null, Func<PrivacyRules>? rules = null)
+    public WindowsScreenCapturer(IScreenEye eye, IThambiLog? log = null, Func<PrivacyRules>? rules = null)
     {
+        _eye = eye;
         _log = log ?? NullLog.Instance;
         _rules = rules ?? (() => PrivacyRules.Default);
         PrivateWindows.WarmUp();
@@ -40,6 +46,8 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // Before anything is looked at, the list of open windows too.
+            _eye.RequireOpen();
             var cursor = Monitors.CursorPosition();
             var cursorMonitor = Monitors.At(cursor);
             var monitors = Monitors.All()
@@ -54,6 +62,7 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
             for (var index = 0; index < monitors.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                _eye.RequireOpen();
                 var monitor = monitors[index];
                 var (width, height) = ScreenMapping.ScreenshotSize((int)monitor.Bounds.Width, (int)monitor.Bounds.Height, maxDimension);
                 var (here, leftOut) = ScreenPrivacy.OnMonitor(hidden, monitor.Bounds);
@@ -63,6 +72,8 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
                 captures.Add(new ScreenCapture(jpeg, ScreenMapping.LabelFor(captures.Count, monitors.Count, isCursor), isCursor,
                     monitor.Bounds, monitor.Scale, width, height) { LeftOutNote = ScreenPrivacy.LeftOutNote(leftOut) });
             }
+            // Switched off while they were being taken: those pictures go nowhere.
+            _eye.RequireOpen();
             // Labels count monitors that were captured, so fix them if one failed.
             if (captures.Count != monitors.Count)
                 captures = captures.Select((c, i) => c with { Label = ScreenMapping.LabelFor(i, captures.Count, c.IsCursorScreen) }).ToList();
@@ -95,6 +106,9 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
                 _log.Warn($"Graphics.Capture failed, using BitBlt: {error.GetType().Name}");
             }
         }
+        // The first way can take two seconds to give up. Outside the blocks above and below, which would
+        // take the refusal for a broken graphics driver.
+        _eye.RequireOpen();
         try
         {
             return CaptureWithBitBlt(monitor, width, height, hidden);

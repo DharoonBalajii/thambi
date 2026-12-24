@@ -7,15 +7,3 @@ public sealed class AnswerModelException(HttpStatusCode status, string message) 
 {
     public HttpStatusCode Status { get; } = status;
 }
-
-public static class AnswerHttp
-{
-    /// <summary>No cookies, no redirects, TLS sessions reused (the Mac saw handshake failures on cold large uploads).</summary>
-    public static HttpMessageHandler CreateHandler() => new SocketsHttpHandler
-    {
-        UseCookies = false,
-        AllowAutoRedirect = false,
-        PooledConnectionLifetime = TimeSpan.FromMinutes(10),
-        ConnectTimeout = TimeSpan.FromSeconds(20),
-    };
-}

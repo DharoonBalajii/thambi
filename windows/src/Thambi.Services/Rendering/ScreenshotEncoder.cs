@@ -13,7 +13,7 @@ public static class ScreenshotEncoder
 
     /// <param name="bgra">Top-down rows of 32-bit BGRA pixels; alpha is ignored (screens are opaque).</param>
     /// <param name="stride">Bytes per row in <paramref name="bgra"/> (at least width × 4).</param>
-    public static byte[] Encode(ReadOnlySpan<byte> bgra, int width, int height, int stride, int targetWidth, int targetHeight)
+    public static byte[] Encode(ReadOnlySpan<byte> bgra, int width, int height, int stride, int targetWidth, int targetHeight, int quality = JpegQuality)
     {
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width), "empty frame");
         if (stride < width * 4 || bgra.Length < (long)stride * (height - 1) + width * 4) throw new ArgumentException("pixel buffer too small", nameof(bgra));
@@ -28,7 +28,7 @@ public static class ScreenshotEncoder
         targetHeight = Math.Max(1, targetHeight);
         using var image = SKImage.FromBitmap(source);
         if (targetWidth == width && targetHeight == height)
-            return image.Encode(SKEncodedImageFormat.Jpeg, JpegQuality).ToArray();
+            return image.Encode(SKEncodedImageFormat.Jpeg, quality).ToArray();
 
         using var scaled = new SKBitmap(new SKImageInfo(targetWidth, targetHeight, SKColorType.Bgra8888, SKAlphaType.Opaque));
         using (var canvas = new SKCanvas(scaled))
@@ -37,6 +37,6 @@ public static class ScreenshotEncoder
             canvas.DrawImage(image, new SKRect(0, 0, targetWidth, targetHeight), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         }
         using var scaledImage = SKImage.FromBitmap(scaled);
-        return scaledImage.Encode(SKEncodedImageFormat.Jpeg, JpegQuality).ToArray();
+        return scaledImage.Encode(SKEncodedImageFormat.Jpeg, quality).ToArray();
     }
 }

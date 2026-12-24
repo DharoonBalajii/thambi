@@ -14,6 +14,7 @@ namespace Thambi.Platform.Windows.Overlay;
 /// and circles, and flies back. Everything runs on its own <see cref="Win32Thread"/> at up to 60
 /// frames a second and only redraws when something changed. Frames are drawn by the portable
 /// <see cref="OverlayRenderer"/> at each monitor's own scale.
+/// Its eyes are closed while "Thambi can see my screen" is off.
 /// </summary>
 public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
 {
@@ -23,6 +24,7 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
 
     private readonly Win32Thread _thread;
     private readonly IThambiLog _log;
+    private readonly Func<bool> _areEyesClosed;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private LayeredWindow? _buddyWindow;
     private readonly Dictionary<RectD, LayeredWindow> _markWindows = [];
@@ -41,9 +43,11 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
 
     private sealed record Flight(PointD From, Func<PointD> To, double Start, Action OnArrival);
 
-    public OverlayPresenter(IThambiLog? log = null)
+    /// <param name="areEyesClosed">Asked for every frame, so it must answer from memory.</param>
+    public OverlayPresenter(IThambiLog? log = null, Func<bool>? areEyesClosed = null)
     {
         _log = log ?? NullLog.Instance;
+        _areEyesClosed = areEyesClosed ?? (() => false);
         _thread = new Win32Thread("Thambi overlay");
         _thread.Post(() =>
         {
@@ -173,7 +177,8 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
         var local = monitor.ToLocal(physical);
         var pointer = _flight is null ? _pointing?.Scene : null;
         var animating = _flight is not null || (!_reduceMotion && _status is BuddyStatus.Thinking or BuddyStatus.Listening);
-        var key = $"{physical.X:F1},{physical.Y:F1}|{monitor.Scale}|{_status}|{(pointer is null ? "" : "p")}|{_level:F2}";
+        var eyesClosed = _areEyesClosed();
+        var key = $"{physical.X:F1},{physical.Y:F1}|{monitor.Scale}|{_status}|{(pointer is null ? "" : "p")}|{_level:F2}|{eyesClosed}";
         if (!animating && key == _lastBuddyFrameKey) return;
         _lastBuddyFrameKey = key;
 
@@ -185,6 +190,7 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
             Buddy = local,
             Status = _status,
             ListeningLevel = _level,
+            EyesClosed = eyesClosed,
             Pointer = pointer,
             AnimationTime = Now - _statusSince,
             ReduceMotion = _reduceMotion,

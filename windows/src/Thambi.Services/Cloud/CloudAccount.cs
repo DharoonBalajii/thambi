@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using Thambi.Core;
 using Thambi.Core.Cloud;
+using Thambi.Core.Privacy;
+using Thambi.Services.Net;
 
 namespace Thambi.Services.Cloud;
 
@@ -22,7 +24,7 @@ public static class CloudAccount
     /// <paramref name="oldToken"/> is a token from before accounts existed, so its history is kept.</summary>
     public static async Task<ThambiCloud.AccountReply> SignInAsync(
         string server, string? invite, string? username, string? oldToken, ISecretStore secrets, Action<Uri> openBrowser,
-        HttpMessageHandler? handler = null, TimeSpan? wait = null, CancellationToken cancellationToken = default)
+        HttpMessageHandler? handler = null, TimeSpan? wait = null, NetworkGate? gate = null, CancellationToken cancellationToken = default)
     {
         if (RequestBody(invite, username, oldToken) is not { } body) return new ThambiCloud.AccountReply.Problem(BodyProblem(invite, username));
         if (ThambiCloud.AccountTokenUri(server) is not { } tokenUri) return new ThambiCloud.AccountReply.Problem("That server address can't be used.");
@@ -33,11 +35,13 @@ public static class CloudAccount
             if (ThambiCloud.SigninPageUri(server, loopback.Port, loopback.State) is not { } page) return new ThambiCloud.AccountReply.Problem("That server address can't be used.");
             try { openBrowser(page); }
             catch (Exception) { return new ThambiCloud.AccountReply.Problem("Couldn't open your browser to sign in."); }
+            // The browser opens this connection, not the door, so it is noted here.
+            gate?.Used(NetworkDoor.Purpose.SignIn);
             session = await loopback.WaitForSessionAsync(wait ?? SigninWait, cancellationToken).ConfigureAwait(false);
         }
         if (session is null) return new ThambiCloud.AccountReply.Problem("Sign-in didn't finish in time. Try again.");
 
-        var reply = await TradeAsync(tokenUri, session, body, handler, cancellationToken).ConfigureAwait(false);
+        var reply = await TradeAsync(tokenUri, session, body, handler, gate, cancellationToken).ConfigureAwait(false);
         if (reply is ThambiCloud.AccountReply.Connected connected) secrets.Write(SecretKind.ThambiCloud, connected.Token);
         return reply;
     }
@@ -61,9 +65,9 @@ public static class CloudAccount
             ? "An invite code looks like INV-ABCD-EFGH-JKLM."
             : "Pick a username of 2 to 30 letters, numbers, dots, dashes or underscores.";
 
-    private static async Task<ThambiCloud.AccountReply> TradeAsync(Uri tokenUri, string session, string body, HttpMessageHandler? handler, CancellationToken cancellationToken)
+    private static async Task<ThambiCloud.AccountReply> TradeAsync(Uri tokenUri, string session, string body, HttpMessageHandler? handler, NetworkGate? gate, CancellationToken cancellationToken)
     {
-        using var http = new HttpClient(handler ?? Ai.AnswerHttp.CreateHandler(), disposeHandler: handler is null) { Timeout = TimeSpan.FromSeconds(20) };
+        using var http = NetworkGate.Client(gate, NetworkDoor.Purpose.SignIn, NetworkLimits.Cloud(TimeSpan.FromSeconds(20)), handler: handler);
         using var request = new HttpRequestMessage(HttpMethod.Post, tokenUri) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", session);
         try
@@ -77,11 +81,12 @@ public static class CloudAccount
     }
 
     /// <summary>Today's limits for the saved access token (no AI call, nothing counted). Null when unknown.</summary>
-    public static async Task<ThambiCloud.DailyLimits?> DailyLimitsAsync(string server, ISecretStore secrets, HttpMessageHandler? handler = null, CancellationToken cancellationToken = default)
+    public static async Task<ThambiCloud.DailyLimits?> DailyLimitsAsync(string server, ISecretStore secrets, HttpMessageHandler? handler = null, NetworkGate? gate = null, CancellationToken cancellationToken = default)
     {
         if (ThambiCloud.MeUri(server) is not { } uri || secrets.Read(SecretKind.ThambiCloud) is not { } token || !ThambiCloud.IsPlausibleToken(token)) return null;
-        using var http = new HttpClient(handler ?? Ai.AnswerHttp.CreateHandler(), disposeHandler: handler is null) { Timeout = TimeSpan.FromSeconds(15) };
-        using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        // Asked beside the answers it is about, and nothing of the student's is in it.
+        using var http = NetworkGate.Client(gate, NetworkDoor.Purpose.Answers, NetworkLimits.Cloud(TimeSpan.FromSeconds(15)), handler: handler);
+        using var request = NetworkGate.NotCounted(new HttpRequestMessage(HttpMethod.Get, uri));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         try
         {

@@ -155,8 +155,7 @@ public sealed partial class DrawingWindow : Window
         stream.Seek(0);
         var package = new DataPackage();
         package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
-        Clipboard.SetContent(package);
-        CopyButton.Content = "Copied";
+        CopyButton.Content = ClipboardCopy.Copy(package) ? "Copied" : "Try again";
     }
 
     private async void OnSave(object sender, RoutedEventArgs e)

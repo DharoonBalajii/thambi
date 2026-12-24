@@ -51,6 +51,10 @@ public sealed record StudyMaterial
     public DateTimeOffset AddedAt { get; init; }
     /// <summary>Pages that had no text and were read from their picture (scans, photos of notes).</summary>
     public int PagesReadFromPictures { get; init; }
+    /// <summary>Pages whose picture the student sent to the AI to be read, in order. Empty for none.</summary>
+    public IReadOnlyList<int> PagesReadWithAi { get; init; } = [];
+    /// <summary>Its text reads like noise (an old Tamil or Hindi font, a script this PC can't recognise) or there is none.</summary>
+    public bool LooksGarbled { get; init; }
 }
 
 public sealed record StudyPassage(Guid MaterialId, int? Page, string Text, float[]? Meaning = null)

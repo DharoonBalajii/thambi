@@ -2,6 +2,8 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Thambi.Core;
 using Thambi.Core.Cloud;
+using Thambi.Core.Privacy;
+using Thambi.Services.Net;
 
 namespace Thambi.Services.Cloud;
 
@@ -12,13 +14,13 @@ namespace Thambi.Services.Cloud;
 public static class CloudSignup
 {
     /// <summary>Returns null when signed up, or a sentence saying what went wrong.</summary>
-    public static async Task<string?> SignUpAsync(string server, string invite, string username, ISecretStore secrets, HttpMessageHandler? handler = null, CancellationToken cancellationToken = default)
+    public static async Task<string?> SignUpAsync(string server, string invite, string username, ISecretStore secrets, HttpMessageHandler? handler = null, NetworkGate? gate = null, CancellationToken cancellationToken = default)
     {
         if (ThambiCloud.AddressProblem(server) is { } problem) return problem;
         if (ThambiCloud.NormalizedInvite(invite) is not { } code) return "An invite code looks like INV-ABCD-EFGH-JKLM.";
         var name = username.Trim().ToLowerInvariant();
         if (!ThambiCloud.IsPlausibleUsername(name)) return "Pick a username of 2 to 30 letters, numbers, dots, dashes or underscores.";
-        using var http = new HttpClient(handler ?? Ai.AnswerHttp.CreateHandler(), disposeHandler: true) { Timeout = TimeSpan.FromSeconds(30) };
+        using var http = NetworkGate.Client(gate, NetworkDoor.Purpose.SignIn, NetworkLimits.Cloud(TimeSpan.FromSeconds(30)), handler: handler);
         try
         {
             using var response = await http.PostAsJsonAsync(ThambiCloud.SignupUri(server)!, new { invite = code, name }, cancellationToken).ConfigureAwait(false);

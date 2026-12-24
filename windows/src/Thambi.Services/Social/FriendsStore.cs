@@ -3,8 +3,10 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Thambi.Core;
 using Thambi.Core.Practice;
+using Thambi.Core.Privacy;
 using Thambi.Core.Social;
 using Thambi.Services.Library;
+using Thambi.Services.Net;
 using Thambi.Services.Practice;
 
 namespace Thambi.Services.Social;
@@ -36,6 +38,7 @@ public sealed class FriendsStore : IDisposable
     private readonly PracticeStore? _practice;
     private readonly StudyLibraryStore? _library;
     private readonly IThambiLog _log;
+    private readonly NetworkGate? _door;
     private readonly object _gate = new();
 
     private StudyProfile _profile;
@@ -51,8 +54,10 @@ public sealed class FriendsStore : IDisposable
     private readonly Dictionary<Guid, List<DateTimeOffset>> _recentArrivals = [];
     private Timer? _statusTimer;
 
+    /// <param name="gate">Asked before other PCs can see this one: private mode closes it whatever the
+    /// switch says. Without it only the switch counts (tests, with a transport of their own).</param>
     public FriendsStore(string friendsDirectory, IStudyTransport transport, Func<bool> isEnabled, Action<bool> saveEnabled, string defaultName,
-        StudyProgressStore? progress = null, FocusTimer? focus = null, PracticeStore? practice = null, StudyLibraryStore? library = null, IThambiLog? log = null)
+        StudyProgressStore? progress = null, FocusTimer? focus = null, PracticeStore? practice = null, StudyLibraryStore? library = null, IThambiLog? log = null, NetworkGate? gate = null)
     {
         _directory = friendsDirectory;
         _transport = transport;
@@ -63,6 +68,7 @@ public sealed class FriendsStore : IDisposable
         _practice = practice;
         _library = library;
         _log = log ?? NullLog.Instance;
+        _door = gate;
         _profile = LoadProfile() ?? new StudyProfile(Guid.NewGuid(), StudySocial.CleanedName(defaultName));
         _friends = LoadFriends();
         _messages = LoadMessages();
@@ -112,6 +118,7 @@ public sealed class FriendsStore : IDisposable
 
     private void StartTransport()
     {
+        if (_door is not null && !_door.IsOpen(NetworkDoor.Purpose.LocalNetwork)) return;
         SaveProfile();
         lock (_gate) { _connected.Clear(); _verified.Clear(); _nearby.Clear(); }
         try { _transport.Start(Profile); }
@@ -120,8 +127,14 @@ public sealed class FriendsStore : IDisposable
             _log.Warn($"Friends could not start: {error.GetType().Name}");
             return;
         }
+        _door?.Used(NetworkDoor.Purpose.LocalNetwork);
         _statusTimer?.Dispose();
-        _statusTimer = new Timer(_ => BroadcastStatus(), null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
+        _statusTimer = new Timer(_ =>
+        {
+            // It is in use for as long as others on the Wi-Fi can find this PC.
+            _door?.Used(NetworkDoor.Purpose.LocalNetwork);
+            BroadcastStatus();
+        }, null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
     }
 
     private void StopTransport()

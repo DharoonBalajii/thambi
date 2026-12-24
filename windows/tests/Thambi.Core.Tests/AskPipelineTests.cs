@@ -1,11 +1,15 @@
 using Thambi.Core.Ai;
 using Thambi.Core.Ask;
+using Thambi.Core.Cloud;
 using Thambi.Core.Drawing;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
+using Thambi.Core.Marks;
 using Thambi.Core.Pointing;
+using Thambi.Core.Privacy;
 using Thambi.Core.Routing;
 using Thambi.Core.Speech;
+using Thambi.Core.Tags;
 
 namespace Thambi.Core.Tests;
 
@@ -24,12 +28,12 @@ internal sealed class Fakes
     public readonly FakeNotes Notes = new();
     public readonly AskPipeline Pipeline;
 
-    public Fakes()
+    public Fakes(IScreenEye? eye = null, DailyAllowance? allowance = null, IAnswerModel? typedModel = null)
     {
         Speech = new FakeSpeech(Events);
         Overlay = new FakeOverlay(Events);
         Pipeline = new AskPipeline(Capturer, new NoMaps(), Model, Speech, Overlay, Library, Memory, Dictionary, Settings, Notes,
-            delay: (_, token) => Task.Delay(Timeout.Infinite, token), drawings: Drawings);
+            delay: (_, token) => Task.Delay(Timeout.Infinite, token), drawings: Drawings, eye: eye, allowance: allowance, typedModel: typedModel);
         Drawings.Changed += isNew => Events.Add(isNew ? "draw" : $"part:{Drawings.PartsShown?.ToString() ?? "all"}");
     }
 
@@ -39,7 +43,16 @@ internal sealed class Fakes
     {
         public IReadOnlyList<ScreenCapture> Captures { get; set; } =
             [new ScreenCapture([0xFF, 0xD8], "user's screen (cursor is here)", true, new RectD(0, 0, 2304, 1440), 2, 1152, 720)];
-        public Task<IReadOnlyList<ScreenCapture>> CaptureAllAsync(int maxDimension, CancellationToken cancellationToken) => Task.FromResult(Captures);
+        /// <summary>How often somebody asked to see the screen.</summary>
+        public int Looks { get; private set; }
+        /// <summary>What happens on the PC while the pictures are being taken.</summary>
+        public Action? Meanwhile { get; set; }
+        public Task<IReadOnlyList<ScreenCapture>> CaptureAllAsync(int maxDimension, CancellationToken cancellationToken)
+        {
+            Looks++;
+            Meanwhile?.Invoke();
+            return Task.FromResult(Captures);
+        }
     }
 
     private sealed class NoMaps : IBusynessMapBuilder
@@ -51,13 +64,19 @@ internal sealed class Fakes
     {
         public string Answer { get; set; } = "Hello.";
         public Exception? Failure { get; set; }
+        /// <summary>Thrown only for a question that comes with a picture.</summary>
+        public Exception? PictureFailure { get; set; }
+        /// <summary>What happens on the PC while the answer is being written.</summary>
+        public Action? Meanwhile { get; set; }
         public TaskCompletionSource? Gate { get; set; }
         public readonly List<AnswerRequest> Requests = [];
         public async Task<AnswerResult> StreamAsync(AnswerRequest request, Action<string>? onTextChunk, CancellationToken cancellationToken)
         {
             Requests.Add(request);
             if (Gate is not null) await Gate.Task.WaitAsync(cancellationToken);
+            Meanwhile?.Invoke();
             if (Failure is not null) throw Failure;
+            if (PictureFailure is not null && request.Images.Count > 0) throw PictureFailure;
             return new AnswerResult(Answer, new TokenUsage(10, 0, 0, 5));
         }
     }
@@ -118,6 +137,7 @@ internal sealed class Fakes
         public StudyMode StudyMode { get; set; } = StudyMode.Write;
         public string SelectedModel { get; set; } = ModelRouter.AutoModeIdentifier;
         public PushToTalkShortcutOption Shortcut => PushToTalkShortcut.Default;
+        public MarkOptions MarkOptions { get; set; } = MarkOptions.Usual;
     }
 
     internal sealed class FakeNotes : INotesPresenter
@@ -335,6 +355,26 @@ public class AskPipelineTests
     }
 
     [Fact]
+    public async Task PreferringMarks_IsSaidWithTheQuestion_NotInTheCachedInstructions()
+    {
+        var f = new Fakes();
+        await f.Pipeline.AskAsync("explain this slide");
+        f.Settings.MarkOptions = new MarkOptions { PrefersMarks = true };
+        await f.Pipeline.AskAsync("explain this slide");
+        Assert.Equal("explain this slide", f.Model.Requests[0].UserPrompt);
+        Assert.Equal("explain this slide" + TimedTags.PreferMarksNote, f.Model.Requests[1].UserPrompt);
+        Assert.Equal(f.Model.Requests[0].SystemPrompt, f.Model.Requests[1].SystemPrompt);
+    }
+
+    [Fact]
+    public async Task DrawingAroundSomethingOnTheScreen_IsAMark_NotADrawing()
+    {
+        var f = new Fakes();
+        await f.Pipeline.AskAsync("draw a circle around the mistake");
+        Assert.Equal(TimedTags.MarkRequestSection, f.Model.Requests[0].ExtraInstructions);
+    }
+
+    [Fact]
     public async Task StudyChat_KeepsOnlyRealCitations()
     {
         var f = new Fakes();
@@ -344,6 +384,16 @@ public class AskPipelineTests
         Assert.Equal([1], outcome.CitedNumbers);
         Assert.DoesNotContain("[4]", outcome.AnswerMarkdown);
         Assert.Null(f.Model.Requests[0].Images.FirstOrDefault());
+    }
+
+    [Fact]
+    public async Task TypedQuestions_GoToTheModelThatCountsThem()
+    {
+        var typed = new Fakes.FakeModel();
+        var f = new Fakes(typedModel: typed);
+        await f.Pipeline.StudyChatAsync("what is 3nf", null);
+        Assert.Single(typed.Requests);
+        Assert.Empty(f.Model.Requests);
     }
 
     internal static async Task WaitUntil(Func<bool> condition)
@@ -415,6 +465,33 @@ public class PushToTalkSessionTests
         Assert.True(stt.Session.Disposed);
         Assert.Equal("the Kerberos protocol", heard);
         Assert.Equal("the Kerberos protocol", f.Model.Requests.Single().UserPrompt);
+    }
+
+    private sealed class DeafTranscriber(Exception error) : ITranscriber
+    {
+        public Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken) => Task.FromException<ITranscriptionSession>(error);
+    }
+
+    private sealed class SaidError(string message) : Exception(message), IUserFacingError
+    {
+        public string UserMessage => Message;
+    }
+
+    [Fact]
+    public async Task WhenNothingCanListen_TheStudentIsToldWhy()
+    {
+        var said = new List<string>();
+        foreach (var error in new Exception[] { new SaidError("Type your question instead."), new InvalidOperationException("for the log only") })
+        {
+            var f = new Fakes();
+            var session = new PushToTalkSession(new FakeMicrophone(), new DeafTranscriber(error), f.Pipeline, f.Speech, f.Overlay, f.Dictionary);
+            session.CannotListen += said.Add;
+            await session.Handle(ShortcutSignal.Pressed);
+            await session.Handle(ShortcutSignal.Released);
+            Assert.Equal(BuddyStatus.Idle, f.Overlay.Status);
+            Assert.Empty(f.Model.Requests);
+        }
+        Assert.Equal(["Type your question instead."], said);
     }
 
     private sealed class SlowFinishTranscriber : ITranscriber

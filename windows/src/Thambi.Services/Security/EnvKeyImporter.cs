@@ -8,6 +8,9 @@ namespace Thambi.Services.Security;
 /// %LOCALAPPDATA%\Thambi\thambi-keys.env. Its keys move into the secret store (Credential
 /// Manager) and the file is deleted, as the Mac does with thambi-keys.env in its data folder. Values are
 /// never logged or returned; only which kinds were imported.
+///
+/// Only the names below are taken. The switch "Thambi can see my screen" is in the same secret store and
+/// is not one of them: a file must not be able to turn it on.
 /// </summary>
 public static class EnvKeyImporter
 {

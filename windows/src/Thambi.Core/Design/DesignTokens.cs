@@ -3,8 +3,9 @@ namespace Thambi.Core.Design;
 /// <summary>
 /// The Mac app's colours (DesignSystem.swift, DS.Colors), so the overlay and the study window
 /// look like the same product. Amber means the person (their one primary action, their current
-/// choice); cool blue means Thambi (the mascot and its live status). Green and red are for status
-/// only. The XAML copy of these lives in Thambi.App/Themes/Tokens.xaml.
+/// choice); cool blue means Thambi (the mascot, its pointer arrow and its live status). Green and red
+/// are for status only. Over the screen, yellow is what Thambi marks and orange is the person's own
+/// pen. The XAML copy of these lives in Thambi.App/Themes/Tokens.xaml.
 /// </summary>
 public static class DesignTokens
 {
@@ -40,6 +41,29 @@ public static class DesignTokens
     public const string OverlayCursorBlue = "#6366F1";
     public const string OverlayLabelBackground = "#16172B";
     public const string OverlayLabelText = "#EEEFFB";
+
+    // Yellow: what Thambi marks on the screen, or the colour the student chose for that. A mark lands
+    // on any page, so each colour is brighter for dark places and deeper for light ones, whatever the
+    // app's own appearance is. Which one to use is in Marks/MarkPalette.cs. The same values as on the Mac.
+    public const string HighlightYellow = "#FFD60A";
+    public const string HighlightYellowDeep = "#F5B800";
+    public const string HighlightBlue = "#7CCBFF";
+    public const string HighlightBlueDeep = "#2A9BF2";
+    public const string HighlightPink = "#FFA3D1";
+    public const string HighlightPinkDeep = "#F0559E";
+    public const string HighlightGreen = "#6EE7A0";
+    public const string HighlightGreenDeep = "#1FA958";
+    /// <summary>Right and wrong on the student's own work.</summary>
+    public const string HighlightTick = "#5BDD8E";
+    public const string HighlightTickDeep = "#1FA35A";
+    public const string HighlightCross = "#FF9A91";
+    public const string HighlightCrossDeep = "#F0483E";
+    /// <summary>Under every line of a mark, at 0.65, and the words on one.</summary>
+    public const string HighlightEdge = "#1A1400";
+
+    /// <summary>The person's own pen over the screen, with its edge.</summary>
+    public const string PenOrange = "#F26B1D";
+    public const string PenEdge = "#FFFFFF";
 
     /// <summary>"#RRGGBB" to (r, g, b).</summary>
     public static (byte R, byte G, byte B) Rgb(string hex)

@@ -38,6 +38,8 @@ public static class AnthropicRequest
     public const string DefaultModel = ModelRouter.HaikuModelId;
     /// <summary>Long spoken answers fit comfortably; one bad request cannot run up cost.</summary>
     public const int MaximumOutputTokens = 1500;
+    /// <summary>The most any request may ask for: a 16-mark exam answer is longer than a spoken one.</summary>
+    public const int HardMaximumOutputTokens = 3000;
 
     public static JsonObject Build(AnswerRequest request)
     {
@@ -85,7 +87,7 @@ public static class AnthropicRequest
         var body = new JsonObject
         {
             ["model"] = model,
-            ["max_tokens"] = Math.Min(request.MaximumOutputTokens, MaximumOutputTokens),
+            ["max_tokens"] = Math.Min(request.MaximumOutputTokens, HardMaximumOutputTokens),
             ["stream"] = true,
             ["system"] = systemBlocks,
             ["messages"] = messages,

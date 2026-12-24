@@ -97,6 +97,45 @@ public class RenderingTests
     }
 
     [Fact]
+    public void Icon_WithClosedEyes_HasTwoFlatLines()
+    {
+        using var icon = SKBitmap.Decode(MascotArt.IconPng(64, Cool, eyesClosed: true));
+        var head = new SKRect(64 * 0.08f, 64 * 0.08f, 64 * 0.92f, 64 * 0.92f);
+        foreach (var centerX in new[] { MascotArt.LeftEyeCenterX, MascotArt.RightEyeCenterX })
+        {
+            var open = MascotArt.EyeRect(head, centerX);
+            Assert.True(IsTransparent(icon, (int)open.MidX, (int)open.MidY));       // the line is cut out
+            Assert.False(IsTransparent(icon, (int)open.MidX, (int)open.Top + 1));   // where an open eye would be, it isn't
+            Assert.False(IsTransparent(icon, (int)open.MidX, (int)open.Bottom - 1));
+        }
+        // The tray draws it at 32 pixels: there the lines must still be there.
+        using var small = SKBitmap.Decode(MascotArt.IconPng(32, Cool, eyesClosed: true));
+        Assert.True(IsTransparent(small, 12, 16));
+        MaybeSave(icon, "icon-eyes-closed");
+    }
+
+    [Theory]
+    [InlineData(BuddyStatus.Idle)]
+    [InlineData(BuddyStatus.Listening)]
+    [InlineData(BuddyStatus.Thinking)]
+    [InlineData(BuddyStatus.Speaking)]
+    public void ClosedEyes_StayClosedWhateverTheBuddyDoes(BuddyStatus status)
+    {
+        const int scale = 4;
+        var frame = new OverlayFrame { Region = new RectD(0, 0, 80, 60), Scale = scale, Buddy = new PointD(40, 30), Status = status, ListeningLevel = 0.8, AnimationTime = 1.3 };
+        using var open = OverlayRenderer.Render(frame);
+        using var closed = OverlayRenderer.Render(frame with { EyesClosed = true });
+        const double size = PointerScene.BuddySize;
+        // A little above the middle of the left eye: white in an open eye, the face's blue above a closed one.
+        var x = (int)((40 - size / 2 + size * MascotArt.LeftEyeCenterX) * scale);
+        var above = (int)((30 - size * 0.09) * scale);
+        Assert.True(open.GetPixel(x, above).Red > 200);
+        Assert.True(closed.GetPixel(x, above).Red < 150);
+        Assert.True(closed.GetPixel(x, 30 * scale).Red > 200);   // the closed line itself
+        MaybeSave(closed, "eyes-closed-" + status);
+    }
+
+    [Fact]
     public void BusynessMap_FromAJpegFindsTheText()
     {
         // Left half: black and white stripes (like text). Right half: plain white.
@@ -154,7 +193,7 @@ public class ScreenshotEncoderTests
 public class SketchStamperTests
 {
     [Fact]
-    public void Stamp_DrawsAmberWhereTheStrokeIs()
+    public void Stamp_DrawsTheOrangePenWhereTheStrokeIs()
     {
         var monitor = new Thambi.Core.RectD(0, 0, 200, 100);
         using var blank = new SkiaSharp.SKBitmap(100, 50);
@@ -166,8 +205,25 @@ public class SketchStamperTests
         var stamped = new Thambi.Services.Rendering.SketchStamper().Stamp([sketch], jpeg, monitor)!;
         using var result = SkiaSharp.SKBitmap.Decode(stamped);
         var middle = result.GetPixel(50, 25);
-        Assert.True(middle.Red > 200 && middle.Green is > 120 and < 200 && middle.Blue < 90, middle.ToString());
+        Assert.True(middle.Red > 200 && middle.Green is > 70 and < 150 && middle.Blue < 90, middle.ToString());
         Assert.True(result.GetPixel(50, 5).Red > 240);
         Assert.Null(new Thambi.Services.Rendering.SketchStamper().Stamp([sketch], [1, 2, 3], monitor));
+    }
+
+    [Fact]
+    public void Stamp_NumbersTheStrokesWhenThereAreTwo()
+    {
+        var monitor = new Thambi.Core.RectD(0, 0, 400, 200);
+        using var blank = new SkiaSharp.SKBitmap(400, 200);
+        blank.Erase(SkiaSharp.SKColors.White);
+        using var image = SkiaSharp.SKImage.FromBitmap(blank);
+        var jpeg = image.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 95).ToArray();
+        var line = new Thambi.Core.Sketch.StudentSketch([new(100, 100), new(200, 100), new(300, 100)], monitor);
+
+        using var plain = SkiaSharp.SKBitmap.Decode(new Thambi.Services.Rendering.SketchStamper().Stamp([line], jpeg, monitor)!);
+        using var numbered = SkiaSharp.SKBitmap.Decode(new Thambi.Services.Rendering.SketchStamper().Stamp([line with { Number = 2 }], jpeg, monitor)!);
+        // Inside the badge at the line's left end, above the line itself.
+        Assert.True(plain.GetPixel(100, 92).Blue > 230);
+        Assert.True(numbered.GetPixel(100, 92).Blue < 120, numbered.GetPixel(100, 92).ToString());
     }
 }

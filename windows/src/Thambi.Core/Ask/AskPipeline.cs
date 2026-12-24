@@ -1,11 +1,13 @@
 using Thambi.Core.Sketch;
 using Thambi.Core.Ai;
+using Thambi.Core.Cloud;
 using Thambi.Core.ComputerControl;
 using Thambi.Core.Drawing;
 using Thambi.Core.Library;
 using Thambi.Core.Memory;
 using Thambi.Core.Notes;
 using Thambi.Core.Pointing;
+using Thambi.Core.Privacy;
 using Thambi.Core.Routing;
 using Thambi.Core.Speech;
 using Thambi.Core.Tags;
@@ -22,7 +24,11 @@ public sealed record AskOutcome(
     string ModelId,
     TokenUsage Usage,
     bool MemoryChanged,
-    bool DictionaryChanged);
+    bool DictionaryChanged)
+{
+    /// <summary>Why the question went without a picture of the screen; null when it had one.</summary>
+    public MissingPicture? WentWithoutPicture { get; init; }
+}
 
 /// <summary>A typed study-window answer: markdown with [n] citations and the sources they point to.</summary>
 public sealed record StudyChatOutcome(string AnswerMarkdown, IReadOnlyList<StudySource> Sources, IReadOnlyList<int> CitedNumbers, TokenUsage Usage);
@@ -35,6 +41,11 @@ public sealed record StudyChatOutcome(string AnswerMarkdown, IReadOnlyList<Study
 ///   (drawing, [STEP]/[MARK], memory, dictionary, notes, [POINT]) → the answer cut into pieces,
 ///   each carrying what happens when the voice reaches it → spoken → marks cleared, notes shown.
 /// A new question cancels the one in flight.
+///
+/// A question can also go without a picture: the student has switched off "Thambi can see my screen",
+/// or today's pictures are used up. The answer then comes from the words alone, nothing is pointed at
+/// or marked, and the student hears why (<see cref="MissingPictures"/>). The pipeline can ask the
+/// switch, never change it.
 /// </summary>
 public sealed class AskPipeline
 {
@@ -46,6 +57,7 @@ public sealed class AskPipeline
     private readonly IScreenCapturer _capturer;
     private readonly IBusynessMapBuilder _busynessMaps;
     private readonly IAnswerModel _model;
+    private readonly IAnswerModel _typedModel;
     private readonly ISpeechOutput _speech;
     private readonly IOverlayPresenter _overlay;
     private readonly IStudyLibrarySearch _library;
@@ -57,6 +69,8 @@ public sealed class AskPipeline
     private readonly IComputerControl? _control;
     private readonly IStudentSketches? _sketches;
     private readonly ISketchStamper? _stamper;
+    private readonly IScreenEye? _eye;
+    private readonly DailyAllowance? _allowance;
     private readonly IThambiLog _log;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
@@ -70,8 +84,11 @@ public sealed class AskPipeline
         IOverlayPresenter overlay, IStudyLibrarySearch library, ITextFileStore memory, ITextFileStore dictionary,
         IAskSettings settings, INotesPresenter notes, IThambiLog? log = null, Func<TimeSpan, CancellationToken, Task>? delay = null,
         IDrawingPresenter? drawings = null, IComputerControl? control = null,
-        IStudentSketches? sketches = null, ISketchStamper? stamper = null)
+        IStudentSketches? sketches = null, ISketchStamper? stamper = null,
+        IScreenEye? eye = null, DailyAllowance? allowance = null, IAnswerModel? typedModel = null)
     {
+        _eye = eye;
+        _allowance = allowance;
         _control = control;
         _sketches = sketches;
         _stamper = stamper;
@@ -79,6 +96,8 @@ public sealed class AskPipeline
         _capturer = capturer;
         _busynessMaps = busynessMaps;
         _model = model;
+        // The same service. The app passes one that counts typed questions apart from spoken ones.
+        _typedModel = typedModel ?? model;
         _speech = speech;
         _overlay = overlay;
         _library = library;
@@ -205,16 +224,33 @@ public sealed class AskPipeline
         }
     }
 
+    /// <summary>False from the moment the student switches the screen off, also halfway through an answer.
+    /// The capturer has the switch too and refuses on its own.</summary>
+    private bool MaySeeTheScreen => _eye?.IsOpenNow() != false;
+
+    /// <summary>Pictures of every monitor for a question, or null while the screen is switched off.</summary>
+    private async Task<IReadOnlyList<ScreenCapture>?> CapturesForQuestionAsync(CancellationToken token)
+    {
+        if (MaySeeTheScreen)
+        {
+            try { return await _capturer.CaptureAllAsync(QuestionScreenshotMaxDimension, token).ConfigureAwait(false); }
+            catch (ScreenEyeClosedException) { /* switched off while the pictures were being taken */ }
+        }
+        _log.Info("The screen is switched off: answering from the words alone");
+        return null;
+    }
+
     /// <param name="mayHandOver">The model may reply [OPERATE]; then the result is null and the words are a task.</param>
     private async Task<AskOutcome?> AnswerAsync(string transcript, bool mayHandOver, CancellationToken token)
     {
         // 1. See: every monitor, cursor monitor first. Busy-areas maps are built while the model thinks.
-        var captures = await _capturer.CaptureAllAsync(QuestionScreenshotMaxDimension, token).ConfigureAwait(false);
+        var taken = await CapturesForQuestionAsync(token).ConfigureAwait(false);
+        var captures = taken ?? [];
         token.ThrowIfCancellationRequested();
         var mapsTask = Task.Run(() => captures.Select(capture => SafeBuild(capture)).ToArray(), token);
         // Draw while talking: the student's strokes go into their screen's picture, and the question says where.
-        var sketches = _sketches?.Snapshot() ?? [];
         var now = DateTimeOffset.Now;
+        var sketches = ScreenSketchRules.Numbered(_sketches?.Snapshot() ?? [], now);
         var images = captures.Select(c =>
         {
             var marks = ScreenSketchRules.On(sketches, c.MonitorBounds, now);
@@ -228,7 +264,8 @@ public sealed class AskPipeline
         var decision = ModelRouter.ServerChosen;
         _log.Info($"Model routing: {decision.ModelId} ({decision.Reason})");
         var memoryFile = _memory.Load();
-        var userAskedForDrawing = DrawingRules.UserAskedToDraw(transcript);
+        // "Draw a circle around the mistake" is about the screen, so that is a mark instead of a drawing.
+        var userAskedForDrawing = DrawingRules.UserAskedToDraw(transcript) && !TimedTags.UserAskedToDrawOnScreen(transcript);
         var studyMode = _settings.StudyMode;
         var systemPrompt = Prompts.VoiceSystemPrompt + TimedTags.MarkPromptSection + ControlRules.PromptSection(mayHandOver, _control?.IsSwitchedOn == true && studyMode.MayOperate()) + MemoryRules.PromptSection(memoryFile);
 
@@ -248,26 +285,49 @@ public sealed class AskPipeline
         }
         token.ThrowIfCancellationRequested();
 
-        var extraInstructions = new List<string>();
-        if (userAskedForDrawing) extraInstructions.Add(DrawingRules.PromptSection);
-        if (TimedTags.UserAskedToMark(transcript) && !userAskedForDrawing) extraInstructions.Add(TimedTags.MarkRequestSection);
-
         List<ConversationTurn> history;
         lock (_gate) history = _history.ToList();
 
-        var answer = await _model.StreamAsync(new AnswerRequest
+        AnswerRequest Request(IReadOnlyList<LabeledImage> pictures, MissingPicture? without)
         {
-            Model = decision.ModelId,
-            SystemPrompt = systemPrompt,
-            UserPrompt = transcript + (sketchNote ?? ""),
-            Images = images,
-            History = history,
-            SubjectMemoryText = subjectMemory,
-            DocumentText = librarySection,
-            // Passages picked for one question change every time: caching them only adds the surcharge.
-            CachesDocumentText = false,
-            ExtraInstructions = extraInstructions.Count == 0 ? null : string.Join("\n\n", extraInstructions),
-        }, null, token).ConfigureAwait(false);
+            var extraInstructions = new List<string>();
+            if (userAskedForDrawing) extraInstructions.Add(DrawingRules.PromptSection);
+            // Nothing can be marked in a picture the model doesn't have.
+            if (without is null && TimedTags.UserAskedToMark(transcript) && !userAskedForDrawing) extraInstructions.Add(TimedTags.MarkRequestSection);
+            return new AnswerRequest
+            {
+                Model = decision.ModelId,
+                SystemPrompt = systemPrompt,
+                // "Prefer marks to the pointer" goes with the question, never into the cached instructions.
+                UserPrompt = transcript + MissingPictures.NoteFor(transcript, without, (sketchNote ?? "") + (_settings.MarkOptions.PrefersMarks ? TimedTags.PreferMarksNote : "")),
+                Images = pictures,
+                History = history,
+                SubjectMemoryText = subjectMemory,
+                DocumentText = librarySection,
+                // Passages picked for one question change every time: caching them only adds the surcharge.
+                CachesDocumentText = false,
+                ExtraInstructions = extraInstructions.Count == 0 ? null : string.Join("\n\n", extraInstructions),
+            };
+        }
+
+        // Decided here, right before sending: pictures taken before the student switched the screen off a
+        // moment ago stay on this PC. Near the end of today's pictures as many go as are left, the monitor
+        // with the pointer first.
+        var plan = MissingPictures.Plan(taken is not null && MaySeeTheScreen, images.Length, _allowance?.UploadsLeft);
+        var missing = plan.Missing;
+        AnswerResult answer;
+        try
+        {
+            answer = await _model.StreamAsync(Request(images.Take(plan.PicturesToSend).ToArray(), missing), null, token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (plan.PicturesToSend > 0 && error is IRefusedQuestion { IsOnlyThePictures: true })
+        {
+            // Ask again with the words alone.
+            _log.Info("Today's pictures are used up: asking again without the screen");
+            token.ThrowIfCancellationRequested();
+            missing = MissingPicture.UsedUp;
+            answer = await _model.StreamAsync(Request([], missing), null, token).ConfigureAwait(false);
+        }
         token.ThrowIfCancellationRequested();
         _log.Info($"Tokens: {answer.Usage.Summary} ({StudyCost.Label(answer.Usage.Rupees)})");
 
@@ -314,12 +374,15 @@ public sealed class AskPipeline
 
         var pointing = PointTagParser.Parse(notes.SpokenText);
         var spokenText = TimedTags.Stripped(pointing.SpokenText);
+        // The maps are ready long before the answer. They also say where a page is light or dark.
+        var maps = await mapsTask.ConfigureAwait(false);
+        // Without a picture the model was told not to point or draw on the screen: a place it gave anyway is a guess.
+        var mayDrawOnScreen = missing is null;
         var marks = new Dictionary<int, ScreenMark>();
-        for (var i = 0; i < timed.Events.Count; i++)
-            if (timed.Events[i] is TimedEvent.Mark { Tag: var tag } && ScreenMapping.Resolve(tag, captures) is { } mark) marks[i] = mark;
+        for (var i = 0; mayDrawOnScreen && i < timed.Events.Count; i++)
+            if (timed.Events[i] is TimedEvent.Mark { Tag: var tag } && ScreenMapping.Resolve(tag, captures, maps) is { } mark) marks[i] = mark;
 
         // 4. Point: each target fires when the voice reaches its sentence.
-        var maps = await mapsTask.ConfigureAwait(false);
         var speaking = false;
         void MarkSpeaking()
         {
@@ -330,7 +393,9 @@ public sealed class AskPipeline
         void FireEvent(int index)
         {
             if (index < timed.Events.Count && timed.Events[index] is TimedEvent.Mark && marks.TryGetValue(index, out var mark))
-                _overlay.ShowMark(mark, captures[mark.MonitorIndex]);
+            {
+                if (MaySeeTheScreen) _overlay.ShowMark(mark, captures[mark.MonitorIndex]);
+            }
             else if (index < timed.Events.Count && timed.Events[index] is TimedEvent.RevealStep)
                 _drawings.RevealNextStep();
         }
@@ -339,7 +404,7 @@ public sealed class AskPipeline
         var targetCount = 0;
         foreach (var segment in pointing.SpeechSegments)
         {
-            var resolved = segment.Target is null ? null : ScreenMapping.Resolve(segment.Target, captures, maps);
+            var resolved = segment.Target is null || !mayDrawOnScreen ? null : ScreenMapping.Resolve(segment.Target, captures, maps);
             if (resolved is not null) targetCount++;
             var pieces = TimedTags.Split(segment.Text);
             if (pieces.Count == 0) pieces = [new TimedPiece(segment.Text, [])];
@@ -350,7 +415,7 @@ public sealed class AskPipeline
                 segments.Add(new SpokenSegment(pieces[p].Text, () =>
                 {
                     MarkSpeaking();
-                    if (target is not null) _overlay.PointAt(target, captures[target.MonitorIndex]);
+                    if (target is not null && MaySeeTheScreen) _overlay.PointAt(target, captures[target.MonitorIndex]);
                     foreach (var index in events) FireEvent(index);
                 }));
             }
@@ -377,6 +442,16 @@ public sealed class AskPipeline
         }
         else
         {
+            // Said first when the answer went without the screen, so the student knows why. The closed eye
+            // is said once each time it is closed, counted from when the voice says it.
+            if (missing?.SpokenNote(_eye?.IsClosedLineSaid == true) is { } note)
+            {
+                segments.Insert(0, new SpokenSegment(note, () =>
+                {
+                    MarkSpeaking();
+                    if (missing == MissingPicture.EyeClosed) _eye?.ClosedLineWasSaid();
+                }));
+            }
             var chunks = SpeechChunker.MakeChunks(segments);
             await _speech.SpeakAsync(chunks, token).ConfigureAwait(false);
         }
@@ -386,7 +461,10 @@ public sealed class AskPipeline
         ClearMarksSoon();
         if (notesToShow is not null) _notes.ShowNotes(notesToShow);
 
-        return new AskOutcome(spokenText, notesToShow, targetCount, marks.Count, librarySourceCount, decision.ModelId, answer.Usage, memoryChanged, dictionaryChanged);
+        return new AskOutcome(spokenText, notesToShow, targetCount, marks.Count, librarySourceCount, decision.ModelId, answer.Usage, memoryChanged, dictionaryChanged)
+        {
+            WentWithoutPicture = missing,
+        };
     }
 
     /// <summary>One sentence per piece, so each part of a drawing can arrive with its own.</summary>
@@ -422,11 +500,12 @@ public sealed class AskPipeline
             : "\n- study mode is " + studyMode.Title().ToLowerInvariant() + ": explain and give hints; do not write finished notes, assignments or essays for them to hand in.";
         var system = Prompts.StudyChatSystemPrompt + writeRule + MemoryRules.PromptSection(_memory.Load());
         var decision = ModelRouter.ServerChosen;
-        var answer = await _model.StreamAsync(new AnswerRequest
+        var answer = await _typedModel.StreamAsync(new AnswerRequest
         {
             Model = decision.ModelId,
             SystemPrompt = system,
-            UserPrompt = question,
+            // No picture is part of this chat. The note is only for a question about the switch itself.
+            UserPrompt = question + MissingPictures.NoteFor(question, null, null),
             SubjectMemoryText = subjectMemory,
             DocumentText = section,
             CachesDocumentText = false,
