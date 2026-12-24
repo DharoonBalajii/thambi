@@ -91,7 +91,7 @@ What's next is in [ROADMAP.md](ROADMAP.md). Ideas for drawings, 3D models and fu
 |---|---|
 | Hearing you | Push-to-talk. The mic starts the instant you press the keys, so your first words never get eaten. Transcription by AssemblyAI through Thambi Cloud, so you need no key (or Apple's on-device speech if you'd rather nothing leave your Mac). |
 | Seeing | One screenshot per screen, only when you press the hotkey. |
-| Thinking | Claude through Thambi Cloud, the Thambi server. **Haiku** for everyday questions, **Sonnet** only when you say things like "step by step", "derive", "solve" or "that's wrong, try again". |
+| Thinking | An AI model reached through Thambi Cloud, the Thambi server. The server's owner chooses it: **Claude Haiku** for everything at the moment. |
 | Talking | Kyutai's Pocket TTS, running inside the app on your Mac's CPU, sentence by sentence with natural pauses. The voice copies a short CC0 recording from Kyutai's voice-donation project. Falls back to the macOS voice until the model has downloaded. |
 | Pointing | Arrows fire exactly when the voice reaches the sentence about that thing. They're placed by scanning the screenshot for empty space, so they don't cover the text you're trying to read. Moving your mouse doesn't interrupt them. |
 
@@ -101,7 +101,6 @@ What's next is in [ROADMAP.md](ROADMAP.md). Ideas for drawings, 3D models and fu
 |---|---|
 | "Where's the formula?" (Haiku) | ~₹0.02 |
 | "Explain this slide" (Haiku) | ~₹0.02–0.04 |
-| "Walk me through this step by step" (Sonnet) | ~₹0.7–1.4 |
 | A typed question in the study window, answered from your materials | ~₹0.03 |
 | First question about a subject kept in memory (whole subject, cached for an hour) | ~₹0.28 |
 | Each follow-up on that subject within the hour | ~₹0.03 |
@@ -113,9 +112,9 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 ## Privacy, because it can see your screen
 
 - No analytics. No tracking. No auto-updater. Doesn't sneak into your login items.
-- Your voice goes to AssemblyAI (the server hands Thambi a short-lived pass for each question, so no key is on your Mac), and your screenshot plus question go through Thambi Cloud (the Thambi server) to the AI. The server keeps only counts and cost, never your questions or screenshots. If you turn on online friends, your sealed messages and online status go through the same server. The server is reached over HTTPS through Tailscale Funnel, which passes the encrypted traffic on without reading it. The first time Thambi opens it downloads its voice model from GitHub. That's the whole list.
+- Your voice goes to AssemblyAI (the server hands Thambi a short-lived pass for each question, so no key is on your Mac). Your question, with a picture of your screen when you ask out loud, goes through Thambi Cloud (the Thambi server) to OpenRouter and from there to the AI model. The server keeps only counts and cost, never your questions or screenshots. If you turn on online friends, your sealed messages and online status go through the same server. The server is reached over HTTPS through Cloudflare, whose machines handle the traffic in readable form on the way (friends' messages stay sealed). Signing in uses Clerk. Crash reports go to Sentry with your words taken out, and only while "Send crash reports" is on. The first time Thambi opens it downloads its voice model from GitHub. That's the whole list.
 - API keys live in the **macOS Keychain**: encrypted, this Mac only, never synced, readable only by Thambi.
-- Screenshots, audio and answers are never saved to disk.
+- Screenshots and sound are never saved to disk. Conversations on the Ask page are kept in Thambi's folder on your Mac so you can go back to them; delete one and it's gone.
 - Screenshots leave out password managers, private and incognito browser windows (Firefox, Chrome, Edge, Brave), any app you add under **Privacy > Never capture**, and the whole app in front while you're typing a password.
 - **Privacy > Erase everything** deletes all of Thambi's data on this Mac (library, notes, conversations, friends, settings, Keychain items) and removes your online friends profile from the server, in one go.
 - Online friends messages are encrypted end to end. The server keeps your chosen name, friend code, public key and who your friends are, and holds a sealed message only until your friend's Mac collects it (at most 7 days).
@@ -131,7 +130,7 @@ The trick: Thambi's long instructions are **prompt-cached**, so after your first
 
 ## Setting it up
 
-You'll need: a Mac with Apple Silicon on macOS 14.2+, Xcode, and an invite code from whoever runs the Thambi server. That's all: no API keys, nothing to install. In the menu bar panel choose **I have an invite code**, pick a username, and the server makes your access token and puts it in the Keychain. Spoken questions, answers and online friends all go through that one server, whose address is built into Thambi.
+You'll need: a Mac with Apple Silicon on macOS 14.2+ and Xcode. That's all: no API keys, nothing to install. In the setup window choose **Sign in or create an account**; the server gives Thambi an access token, which goes in the Keychain. (Only if the server's owner asks for invite codes do you need one, once per account.) Spoken questions, answers and online friends all go through that one server, whose address is built into Thambi.
 
 **1. Get the voice libraries.** Thambi's voice runs inside the app on [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). This fetches its two Apple Silicon libraries (9 MB, checked by SHA-256) into `Vendor/`, which git ignores:
 
@@ -161,7 +160,7 @@ Without either, Thambi builds and sends no crash reports. Students can turn repo
 leanring-buddy/                Swift source
   CompanionManager.swift         the brain: hear → look → think → talk → point
   ClaudeAPI.swift                talks to Claude (model allowlist, prompt caching)
-  ThambiModelRouter.swift        decides Haiku vs Sonnet
+  ThambiModelRouter.swift        names the models (the server picks the one that answers)
   SystemSpeechTTSClient.swift    plays the voice and fires each arrow on time
   SpeechAcronymSpeller.swift     the "E S P, not esp" department
   OverlayWindow.swift            the cursor buddy and the arrows

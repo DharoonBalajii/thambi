@@ -1,0 +1,4 @@
+# The same bytes on every computer. The instructions sent to the AI sit in the source files, and one
+# different line end would make the Windows app's text differ from the Mac's (tests compare them, and
+# the AI service would keep, and charge for, two copies).
+* text=auto eol=lf

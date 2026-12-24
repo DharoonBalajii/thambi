@@ -1,6 +1,6 @@
 # Fixes to be made
 
-Found in a whole-codebase review on 2026-12-09 (Mac app in `leanring-buddy/`, Windows port in `windows/src/`). Nothing here has been fixed yet. Tests were green at the time: Mac rule tests (core 190, study 290, library, drawing) and Windows portable tests (350 + 127).
+Found in a whole-codebase review on 2026-12-09 (Mac app in `leanring-buddy/`, Windows port in `windows/src/`). Ticked items are fixed; the others are open. Tests were green at the time of the review: Mac rule tests (core 190, study 290, library, drawing) and Windows portable tests (350 + 127).
 
 - **Checked**: the code was read again and the problem is confirmed.
 - **Reported**: found by a reviewer, not yet re-checked line by line. Confirm before fixing.

@@ -152,7 +152,8 @@ struct PageTests {
 
     @Test @MainActor func everyPageHasAShortcutAndASymbolThatExists() {
         #expect(MainWindowPage.ordered.count == 9)
-        for page in MainWindowPage.ordered {
+        #expect(!MainWindowPage.ordered.contains(.whatLeaves), "there is no tenth number key")
+        for page in MainWindowPage.ordered + [.whatLeaves] {
             #expect(!page.title.isEmpty)
             #expect(NSImage(systemSymbolName: page.icon, accessibilityDescription: nil) != nil, "\(page.title) has no symbol")
         }

@@ -1,0 +1,39 @@
+{
+  "about": "Times are written in UTC with exactly three decimals and a Z. Readers also accept fewer or more decimals and an offset, and round down to the millisecond.",
+  "write": [
+    {
+      "unix_ms": 1798106671123,
+      "text": "2026-12-24T10:04:31.123Z"
+    },
+    {
+      "unix_ms": 1798106671000,
+      "text": "2026-12-24T10:04:31.000Z"
+    },
+    {
+      "unix_ms": 0,
+      "text": "1970-01-01T00:00:00.000Z"
+    }
+  ],
+  "read": [
+    {
+      "text": "2026-12-24T10:04:31.123456Z",
+      "unix_ms": 1798106671123
+    },
+    {
+      "text": "2026-12-24T10:04:31Z",
+      "unix_ms": 1798106671000
+    },
+    {
+      "text": "2026-12-24T15:34:31.123+05:30",
+      "unix_ms": 1798106671123
+    },
+    {
+      "text": "24/12/2026",
+      "unix_ms": null
+    },
+    {
+      "text": "",
+      "unix_ms": null
+    }
+  ]
+}

@@ -1,0 +1,2550 @@
+{
+  "about": "What a computer sends to the phone and what it does with what comes back, step by step (SyncPlanner on both computers). \"@name\" stands for a text in `texts`. `local` is what this computer has from then on; a kind that is not listed is switched off. `send`: key, time, text. `actions`: what is done here. `state`: the state file at the end.",
+  "texts": {
+    "new": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"new\",\"stability\":0,\"difficulty\":0,\"due\":\"2026-12-01T09:00:00.000Z\",\"reviews\":0,\"lapses\":0}",
+    "reviewed at 8": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T08:00:00.000Z\",\"last_review\":\"2026-12-24T08:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+    "reviewed at 9": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T09:00:00.000Z\",\"last_review\":\"2026-12-24T09:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+    "reviewed at 18": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T18:00:00.000Z\",\"last_review\":\"2026-12-24T18:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+    "edited": "{\"v\":1,\"front\":\"What does 3NF mean?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"new\",\"stability\":0,\"difficulty\":0,\"due\":\"2026-12-01T09:00:00.000Z\",\"reviews\":0,\"lapses\":0}",
+    "from the phone": "{\"v\":1,\"front\":\"What is a key?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"origin\":\"typed\",\"created\":\"2026-12-24T07:00:00.000Z\",\"state\":\"new\",\"stability\":0,\"difficulty\":0,\"due\":\"2026-12-24T07:00:00.000Z\",\"reviews\":0,\"lapses\":0}",
+    "cells": "# Cells\n\nCells are small.",
+    "cells here": "# Cells\n\nCells are small. Added here.",
+    "cells phone": "# Cells\n\nCells are small. Added on the phone.",
+    "copy here": "# Cells (copy)\n\nCells are small. Added here.",
+    "copy phone": "# Cells (copy)\n\nCells are small. Added on the phone.",
+    "plan": "{\"v\":1,\"subject\":\"DBMS\",\"exam_date\":\"2027-01-10\",\"units\":[\"Unit 1\"],\"days\":[{\"day\":\"2026-12-24\",\"tasks\":[{\"kind\":\"learn\",\"unit\":\"Unit 1\"}]},{\"day\":\"2027-01-09\",\"tasks\":[{\"kind\":\"papers\"}]}]}",
+    "plan moved": "{\"v\":1,\"subject\":\"DBMS\",\"exam_date\":\"2027-01-12\",\"units\":[\"Unit 1\"],\"days\":[{\"day\":\"2026-12-24\",\"tasks\":[{\"kind\":\"learn\",\"unit\":\"Unit 1\"}]},{\"day\":\"2027-01-09\",\"tasks\":[{\"kind\":\"papers\"}]}]}",
+    "exam": "{\"subject\":\"DBMS\",\"date\":\"2027-01-10\"}",
+    "exam moved": "{\"subject\":\"DBMS\",\"date\":\"2027-01-12\"}",
+    "exam with more": "{\"subject\":\"DBMS\",\"date\":\"2027-01-10\",\"start\":\"10:00\",\"topics\":[{\"text\":\"ER model\",\"done\":true}]}",
+    "exam with more, moved": "{\"subject\":\"DBMS\",\"date\":\"2027-01-12\",\"start\":\"10:00\",\"topics\":[{\"text\":\"ER model\",\"done\":true}]}",
+    "ticked": "{\"v\":1,\"plan\":\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\",\"task\":\"2026-12-24|learn|Unit 1\",\"done\":true}",
+    "unticked": "{\"v\":1,\"plan\":\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\",\"task\":\"2026-12-24|learn|Unit 1\",\"done\":false}",
+    "page 1": "{\"v\":1,\"scan\":\"9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d\",\"page\":1,\"pages\":2,\"title\":\"Unit 3 notes\",\"subject\":\"DBMS\",\"type\":\"image/jpeg\",\"data\":\"/9j/4AAQSkZJRg==\"}",
+    "page 2": "{\"v\":1,\"scan\":\"9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d\",\"page\":2,\"pages\":2,\"title\":\"Unit 3 notes\",\"subject\":\"DBMS\",\"type\":\"image/jpeg\",\"data\":\"/9j/4AAQSkZJRg==\"}"
+  },
+  "cases": [
+    {
+      "name": "switched on with a library on this computer and things on the phone",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T10:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@reviewed at 9"}],
+            "notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-20T04:00:00.000Z"}],
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": ["2026-12-24|learn|Unit 1"],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ],
+            "days": [{"day": "2026-12-24", "reviews": 1, "minutes": 25}]
+          },
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T10:00:00.000Z",
+          "since": 0,
+          "rev": 6,
+          "items": [
+            {"key": "exam/e1", "at": "2026-12-24T07:00:00.000Z", "rev": 1, "body": "{\"subject\":\"Physics\",\"date\":\"2027-01-20\"}"},
+            {"key": "document/d1", "at": "2026-12-24T07:00:00.000Z", "rev": 2, "body": "# Phone note\n\nWritten on the bus."},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "at": "2026-12-24T07:00:00.000Z", "rev": 3, "body": "@from the phone"},
+            {
+              "key": "day/d-20261224-zzzzzzzz",
+              "at": "2026-12-24T07:00:00.000Z",
+              "rev": 4,
+              "body": "{\"v\":1,\"day\":\"2026-12-24\",\"device\":\"zzzzzzzz\",\"reviews\":5,\"minutes\":0}"
+            },
+            {"key": "document/d2", "at": "2026-12-24T07:00:00.000Z", "rev": 5, "body": "@cells"},
+            {"key": "reading_pos/d1", "at": "2026-12-24T07:00:00.000Z", "rev": 6, "body": "{\"block\":3}"}
+          ],
+          "actions": [["write_note", "Phone note", "Written on the bus.", ""], ["put_card", "3f2504e0-4f89-41d3-9a0c-0305e82c3302", "@from the phone"]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T10:01:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@reviewed at 9"}, {"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3302", "body": "@from the phone"}],
+            "notes": [
+              {"title": "Cells", "text": "Cells are small.", "modified": "2026-12-20T04:00:00.000Z"},
+              {"title": "Phone note", "text": "Written on the bus.", "modified": "2026-12-24T10:00:00.000Z"}
+            ],
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": ["2026-12-24|learn|Unit 1"],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ],
+            "days": [{"day": "2026-12-24", "reviews": 1, "minutes": 25}]
+          },
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"],
+            ["tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "2026-12-24T10:01:00.000Z", "@ticked"],
+            ["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T09:00:00.000Z", "@reviewed at 9"],
+            ["day/d-20261224-k3v9x2ab", "2026-12-24T10:01:00.000Z", "{\"v\":1,\"day\":\"2026-12-24\",\"device\":\"k3v9x2ab\",\"reviews\":1,\"minutes\":25}"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T10:01:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 7},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 8},
+            {"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "status": "ok", "rev": 9},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 10},
+            {"key": "day/d-20261224-k3v9x2ab", "status": "ok", "rev": 11}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T10:05:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T10:05:00.000Z",
+          "since": 6,
+          "rev": 11,
+          "items": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-10T09:00:00.000Z", "rev": 7, "body": "@exam"},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-10T09:00:00.000Z", "rev": 8, "body": "@plan"},
+            {"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "at": "2026-12-24T10:01:00.000Z", "rev": 9, "body": "@ticked"},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T09:00:00.000Z", "rev": 10, "body": "@reviewed at 9"},
+            {
+              "key": "day/d-20261224-k3v9x2ab",
+              "at": "2026-12-24T10:01:00.000Z",
+              "rev": 11,
+              "body": "{\"v\":1,\"day\":\"2026-12-24\",\"device\":\"k3v9x2ab\",\"reviews\":1,\"minutes\":25}"
+            }
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T10:05:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":11,\"groups\":{\"cards\":\"met\",\"notes\":\"met\",\"plans\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"42285541ec27d4cb4c2820642ea16c71e3f6c280\",\"updated_at\":\"2026-12-24T09:00:00.000Z\",\"rev\":10},\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3302\":{\"hash\":\"dcff1a106a629e5dca540c13b2fe9823592db5d4\",\"updated_at\":\"2026-12-24T07:00:00.000Z\",\"rev\":3},\"day/d-20261224-k3v9x2ab\":{\"hash\":\"63456d8f93d918a8421ac726e44445d7d1b7e391\",\"updated_at\":\"2026-12-24T10:01:00.000Z\",\"rev\":11},\"document/d1\":{\"hash\":\"b8a1ff26e9bb1d4b6f2b375499df48782119db4e\",\"updated_at\":\"2026-12-24T07:00:00.000Z\",\"rev\":2},\"document/d2\":{\"hash\":\"c3da348a27e63dff821ea528f2c820ae584a0096\",\"updated_at\":\"2026-12-24T07:00:00.000Z\",\"rev\":5},\"exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":7,\"body\":\"{\\\"subject\\\":\\\"DBMS\\\",\\\"date\\\":\\\"2027-01-10\\\"}\"},\"plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"f585cf56023a664636d47f00d85ed8ec4e0d03a2\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":8},\"tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824\":{\"hash\":\"5cac76bf5d0ab3272626217b90160ba243716dc7\",\"updated_at\":\"2026-12-24T10:01:00.000Z\",\"rev\":9,\"body\":\"{\\\"v\\\":1,\\\"plan\\\":\\\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\\\",\\\"task\\\":\\\"2026-12-24|learn|Unit 1\\\",\\\"done\\\":true}\"}},\"notes\":{\"d1\":\"Phone note\",\"d2\":\"Cells\"},\"other_days\":{\"d-20261224-zzzzzzzz\":\"{\\\"v\\\":1,\\\"day\\\":\\\"2026-12-24\\\",\\\"device\\\":\\\"zzzzzzzz\\\",\\\"reviews\\\":5,\\\"minutes\\\":0}\"},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "nothing changed, nothing sent",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}],
+            "notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}],
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"],
+            ["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"],
+            ["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 3},
+            {"key": "document/note-1", "status": "ok", "rev": 4}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T06:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T06:00:00.000Z",
+          "since": 0,
+          "rev": 4,
+          "items": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-10T09:00:00.000Z", "rev": 1, "body": "@exam"},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-10T09:00:00.000Z", "rev": 2, "body": "@plan"},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-01T09:00:00.000Z", "rev": 3, "body": "@new"},
+            {"key": "document/note-1", "at": "2026-12-24T04:00:00.000Z", "rev": 4, "body": "@cells"}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T06:00:00.000Z", "after_fetch": true, "send": []},
+        {"do": "changes", "now": "2026-12-24T07:00:00.000Z", "after_fetch": false, "send": []},
+        {"do": "fetch", "now": "2026-12-24T07:00:00.000Z", "since": 4, "rev": 4, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T07:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":4,\"groups\":{\"cards\":\"met\",\"notes\":\"met\",\"plans\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"42285541ec27d4cb4c2828001668552afa6ea472\",\"updated_at\":\"2026-12-01T09:00:00.000Z\",\"rev\":3},\"document/note-1\":{\"hash\":\"c3da348a27e63dff821ea528f2c820ae584a0096\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":4},\"exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":1,\"body\":\"{\\\"subject\\\":\\\"DBMS\\\",\\\"date\\\":\\\"2027-01-10\\\"}\"},\"plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"f585cf56023a664636d47f00d85ed8ec4e0d03a2\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":2}},\"notes\":{\"note-1\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a card reviewed on both, later on the phone",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        },
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T20:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@reviewed at 9"}]},
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T09:00:00.000Z", "@reviewed at 9"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T20:00:00.000Z",
+          "results": [
+            {
+              "key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+              "status": "stale",
+              "current": {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T18:00:00.000Z", "rev": 2, "body": "@reviewed at 18"}
+            }
+          ],
+          "actions": [["put_card", "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "@reviewed at 18"]]
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T20:00:00.000Z",
+          "since": 0,
+          "rev": 2,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@reviewed at 18"}]},
+          "items": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T18:00:00.000Z", "rev": 2, "body": "@reviewed at 18"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T20:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":2,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"42285541ec27d4cb4c2833aa7bd156ea261f2576\",\"updated_at\":\"2026-12-24T18:00:00.000Z\",\"rev\":2}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a card reviewed on both, later on this computer",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        },
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T20:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@reviewed at 9"}]},
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T09:00:00.000Z", "@reviewed at 9"]]
+        },
+        {"do": "answer", "now": "2026-12-24T20:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 3}], "actions": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T20:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T09:00:00.000Z", "rev": 3, "body": "@reviewed at 9"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T20:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":3,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"42285541ec27d4cb4c2820642ea16c71e3f6c280\",\"updated_at\":\"2026-12-24T09:00:00.000Z\",\"rev\":3}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a card reviewed here while the phone's earlier review was being fetched",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        },
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1}], "actions": []},
+        {"do": "changes", "now": "2026-12-24T09:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T09:00:00.000Z",
+          "since": 0,
+          "rev": 2,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@reviewed at 9"}]},
+          "items": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T08:00:00.000Z", "rev": 2, "body": "@reviewed at 8"}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T09:01:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T09:00:00.000Z", "@reviewed at 9"]]
+        },
+        {"do": "answer", "now": "2026-12-24T09:01:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 3}], "actions": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":2,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"42285541ec27d4cb4c2820642ea16c71e3f6c280\",\"updated_at\":\"2026-12-24T09:00:00.000Z\",\"rev\":3}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a card deleted here, and one deleted on the phone",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}, {"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3302", "body": "@from the phone"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"],
+            ["card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "2026-12-24T05:00:00.000Z", "@from the phone"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1}, {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "status": "ok", "rev": 2}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T08:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3302", "body": "@from the phone"}]},
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T08:00:00.000Z", "deleted"]]
+        },
+        {"do": "answer", "now": "2026-12-24T08:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 3}], "actions": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T08:00:00.000Z",
+          "since": 0,
+          "rev": 4,
+          "items": [
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T08:00:00.000Z", "rev": 3},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "at": "2026-12-24T08:00:00.000Z", "rev": 4}
+          ],
+          "actions": [["remove_card", "3f2504e0-4f89-41d3-9a0c-0305e82c3302"]]
+        },
+        {"do": "changes", "now": "2026-12-24T08:00:00.000Z", "after_fetch": true, "local": {"cards": []}, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":4,\"groups\":{\"cards\":\"met\"},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a card deleted on the phone and reviewed here later comes back",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        },
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T10:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@reviewed at 9"}]},
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T09:00:00.000Z", "@reviewed at 9"]]
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T10:00:00.000Z",
+          "since": 0,
+          "rev": 2,
+          "items": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T08:00:00.000Z", "rev": 2}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T10:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T09:00:00.000Z", "@reviewed at 9"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":2,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"\",\"updated_at\":\"2026-12-24T08:00:00.000Z\",\"rev\":2,\"sent\":\"42285541ec27d4cb4c2820642ea16c71e3f6c280\",\"change\":{\"hash\":\"42285541ec27d4cb4c2820642ea16c71e3f6c280\",\"at\":\"2026-12-24T09:00:00.000Z\"}}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a task ticked on the phone, taken back here, ticked here and taken back on the phone",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [{"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "at": "2026-12-24T11:00:00.000Z", "rev": 3, "body": "@ticked"}],
+          "actions": [["tick", "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24|learn|Unit 1", "true"]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": ["2026-12-24|learn|Unit 1"],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": [["tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "2026-12-24T13:00:00.000Z", "@unticked"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T13:00:00.000Z",
+          "results": [{"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "status": "ok", "rev": 4}],
+          "actions": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T13:00:00.000Z",
+          "since": 3,
+          "rev": 4,
+          "items": [{"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "at": "2026-12-24T13:00:00.000Z", "rev": 4, "body": "@unticked"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T13:00:00.000Z", "after_fetch": true, "send": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:30:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": ["2026-12-24|learn|Unit 1"],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": [["tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "2026-12-24T13:30:00.000Z", "@ticked"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T15:00:00.000Z",
+          "results": [
+            {
+              "key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824",
+              "status": "stale",
+              "current": {"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "at": "2026-12-24T14:00:00.000Z", "rev": 5, "body": "@unticked"}
+            }
+          ],
+          "actions": [["tick", "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24|learn|Unit 1", "false"]]
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T15:00:00.000Z",
+          "since": 4,
+          "rev": 5,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "items": [{"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "at": "2026-12-24T14:00:00.000Z", "rev": 5, "body": "@unticked"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T15:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":5,\"groups\":{\"plans\":\"met\"},\"items\":{\"exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":1,\"body\":\"{\\\"subject\\\":\\\"DBMS\\\",\\\"date\\\":\\\"2027-01-10\\\"}\"},\"plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"f585cf56023a664636d47f00d85ed8ec4e0d03a2\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":2},\"tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824\":{\"hash\":\"76c673cbf39337997ff86f79d1b17ac652328dc6\",\"updated_at\":\"2026-12-24T14:00:00.000Z\",\"rev\":5,\"body\":\"{\\\"v\\\":1,\\\"plan\\\":\\\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\\\",\\\"task\\\":\\\"2026-12-24|learn|Unit 1\\\",\\\"done\\\":false}\"}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a tick for a task the plan no longer has",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [
+            {
+              "key": "tick/t-d8c501990dbe8029d23b2d67ae472e48fc5442c9",
+              "at": "2026-12-24T11:00:00.000Z",
+              "rev": 3,
+              "body": "{\"v\":1,\"plan\":\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\",\"task\":\"2026-12-24|learn|A unit that is gone\",\"done\":true}"
+            }
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":3,\"groups\":{\"plans\":\"met\"},\"items\":{\"exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":1,\"body\":\"{\\\"subject\\\":\\\"DBMS\\\",\\\"date\\\":\\\"2027-01-10\\\"}\"},\"plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"f585cf56023a664636d47f00d85ed8ec4e0d03a2\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":2}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a note changed on both, later on the phone",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]},
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T11:00:00.000Z"}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 2,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T11:30:00.000Z", "rev": 2, "body": "@cells phone"}],
+          "actions": [["keep_copy", "Cells (copy)", "Cells are small. Added here."], ["write_note", "Cells", "Cells are small. Added on the phone.", "Cells"]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "notes": [
+              {"title": "Cells", "text": "Cells are small. Added on the phone.", "modified": "2026-12-24T12:00:00.000Z"},
+              {"title": "Cells (copy)", "text": "Cells are small. Added here.", "modified": "2026-12-24T12:00:00.000Z"}
+            ]
+          },
+          "send": [["document/note-2", "2026-12-24T12:00:00.000Z", "@copy here"]]
+        },
+        {"do": "answer", "now": "2026-12-24T12:00:00.000Z", "results": [{"key": "document/note-2", "status": "ok", "rev": 3}], "actions": []},
+        {"do": "changes", "now": "2026-12-24T12:05:00.000Z", "after_fetch": false, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":2,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"f81acf12c41cb21040bab1a15426e6193cbc348d\",\"updated_at\":\"2026-12-24T11:30:00.000Z\",\"rev\":2},\"document/note-2\":{\"hash\":\"b0a3d3f1a2b1382b6bd3be4203647198ab295f90\",\"updated_at\":\"2026-12-24T12:00:00.000Z\",\"rev\":3}},\"notes\":{\"note-1\":\"Cells\",\"note-2\":\"Cells (copy)\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a note changed on both, later on this computer",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]},
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T11:45:00.000Z"}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 2,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T11:30:00.000Z", "rev": 2, "body": "@cells phone"}],
+          "actions": [["keep_copy", "Cells (copy)", "Cells are small. Added on the phone."]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "notes": [
+              {"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T11:45:00.000Z"},
+              {"title": "Cells (copy)", "text": "Cells are small. Added on the phone.", "modified": "2026-12-24T12:00:00.000Z"}
+            ]
+          },
+          "send": [["document/note-1", "2026-12-24T11:45:00.000Z", "@cells here"], ["document/note-2", "2026-12-24T12:00:00.000Z", "@copy phone"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T12:00:00.000Z",
+          "results": [{"key": "document/note-1", "status": "ok", "rev": 3}, {"key": "document/note-2", "status": "ok", "rev": 4}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:05:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:05:00.000Z",
+          "since": 2,
+          "rev": 4,
+          "items": [
+            {"key": "document/note-1", "at": "2026-12-24T11:45:00.000Z", "rev": 3, "body": "@cells here"},
+            {"key": "document/note-2", "at": "2026-12-24T12:00:00.000Z", "rev": 4, "body": "@copy phone"}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:05:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":4,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"f5e9dd37d8cab5e394d7be4203647198ab295f90\",\"updated_at\":\"2026-12-24T11:45:00.000Z\",\"rev\":3},\"document/note-2\":{\"hash\":\"654a736af64312e9b248b1a15426e6193cbc348d\",\"updated_at\":\"2026-12-24T12:00:00.000Z\",\"rev\":4}},\"notes\":{\"note-1\":\"Cells\",\"note-2\":\"Cells (copy)\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a note renamed here, then on the phone",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]},
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cell biology", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 1,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T04:00:00.000Z", "rev": 1, "body": "@cells"}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "send": [["document/note-1", "2026-12-24T12:00:00.000Z", "# Cell biology\n\nCells are small."]]
+        },
+        {"do": "answer", "now": "2026-12-24T12:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 2}], "actions": []},
+        {"do": "changes", "now": "2026-12-24T13:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T13:00:00.000Z",
+          "since": 1,
+          "rev": 3,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T12:30:00.000Z", "rev": 3, "body": "# Biology: cells\n\nCells are small."}],
+          "actions": [["write_note", "Biology- cells", "# Biology: cells\n\nCells are small.", "Cell biology"]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:00:00.000Z",
+          "after_fetch": true,
+          "local": {"notes": [{"title": "Biology- cells", "text": "# Biology: cells\n\nCells are small.", "modified": "2026-12-24T13:00:00.000Z"}]},
+          "send": []
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":3,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"c5a09ca42cd85f73fcd0a528f2c820ae584a0096\",\"updated_at\":\"2026-12-24T12:30:00.000Z\",\"rev\":3}},\"notes\":{\"note-1\":\"Biology- cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a file with another heading than its name keeps its name",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Unit 2", "text": "# Deadlocks\n\nFour conditions.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "# Deadlocks\n\nFour conditions."]]
+        },
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 1}], "actions": []},
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 2,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T11:00:00.000Z", "rev": 2, "body": "# Deadlock conditions\n\nFour conditions."}],
+          "actions": [["write_note", "Unit 2", "# Deadlock conditions\n\nFour conditions.", "Unit 2"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":2,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"7ec2fab86b2c2cab4681c42a7feb41577081c68e\",\"updated_at\":\"2026-12-24T11:00:00.000Z\",\"rev\":2}},\"notes\":{\"note-1\":\"Unit 2\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a note deleted here, and one deleted on the phone",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "notes": [
+              {"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Joins", "text": "Three kinds.", "modified": "2026-12-24T04:00:00.000Z"}
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["document/note-2", "2026-12-24T04:00:00.000Z", "# Joins\n\nThree kinds."], ["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [{"key": "document/note-2", "status": "ok", "rev": 1}, {"key": "document/note-1", "status": "ok", "rev": 2}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Joins", "text": "Three kinds.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [{"key": "document/note-2", "at": "2026-12-24T11:00:00.000Z", "rev": 3}],
+          "actions": [["trash_note", "Joins"]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {"notes": []},
+          "send": [["document/note-1", "2026-12-24T12:00:00.000Z", "deleted"]]
+        },
+        {"do": "answer", "now": "2026-12-24T12:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 4}], "actions": []},
+        {"do": "changes", "now": "2026-12-24T13:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T13:00:00.000Z",
+          "since": 3,
+          "rev": 4,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T12:00:00.000Z", "rev": 4}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T13:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":4,\"groups\":{\"notes\":\"met\"},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a note deleted here but written in on the phone comes back",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]},
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 1}], "actions": []},
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "local": {"notes": []}, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 2,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T11:00:00.000Z", "rev": 2, "body": "@cells phone"}],
+          "actions": [["write_note", "Cells", "Cells are small. Added on the phone.", ""]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small. Added on the phone.", "modified": "2026-12-24T12:00:00.000Z"}]},
+          "send": []
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":2,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"f81acf12c41cb21040bab1a15426e6193cbc348d\",\"updated_at\":\"2026-12-24T11:00:00.000Z\",\"rev\":2}},\"notes\":{\"note-1\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a note deleted on the phone but changed here later goes there again",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]},
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T11:45:00.000Z"}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 2,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T11:00:00.000Z", "rev": 2}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T11:45:00.000Z", "@cells here"]]},
+        {"do": "answer", "now": "2026-12-24T12:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 3}], "actions": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":2,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"f5e9dd37d8cab5e394d7be4203647198ab295f90\",\"updated_at\":\"2026-12-24T11:45:00.000Z\",\"rev\":3}},\"notes\":{\"note-1\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a note from the phone with no heading, and one whose name is taken",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]},
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 1}], "actions": []},
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [
+            {"key": "document/d1", "at": "2026-12-24T11:00:00.000Z", "rev": 2, "body": "Buy a calculator\nand pens"},
+            {"key": "document/d2", "at": "2026-12-24T11:00:00.000Z", "rev": 3, "body": "# Cells\n\nAnother note."}
+          ],
+          "actions": [["write_note", "Buy a calculator", "Buy a calculator\nand pens", ""], ["write_note", "Cells 2", "# Cells\n\nAnother note.", ""]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "notes": [
+              {"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Buy a calculator", "text": "Buy a calculator\nand pens", "modified": "2026-12-24T12:00:00.000Z"},
+              {"title": "Cells 2", "text": "# Cells\n\nAnother note.", "modified": "2026-12-24T12:00:00.000Z"}
+            ]
+          },
+          "send": []
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":3,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/d1\":{\"hash\":\"926f0ba19770c13d8c2b212a4f7046124aeba74f\",\"updated_at\":\"2026-12-24T11:00:00.000Z\",\"rev\":2},\"document/d2\":{\"hash\":\"d6ca4c57a68edcaf01aaaaa1990249148bf6a2ae\",\"updated_at\":\"2026-12-24T11:00:00.000Z\",\"rev\":3},\"document/note-1\":{\"hash\":\"c3da348a27e63dff821ea528f2c820ae584a0096\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":1}},\"notes\":{\"d1\":\"Buy a calculator\",\"d2\":\"Cells 2\",\"note-1\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a note that is being edited here waits until it is saved",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]},
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z", "editing": true}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 5,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T11:30:00.000Z", "rev": 5, "body": "@cells phone"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": true, "send": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:10:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T12:05:00.000Z"}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:10:00.000Z",
+          "since": 4,
+          "rev": 5,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T11:30:00.000Z", "rev": 5, "body": "@cells phone"}],
+          "actions": [["keep_copy", "Cells (copy)", "Cells are small. Added on the phone."]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:10:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "notes": [
+              {"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T12:05:00.000Z"},
+              {"title": "Cells (copy)", "text": "Cells are small. Added on the phone.", "modified": "2026-12-24T12:10:00.000Z"}
+            ]
+          },
+          "send": [["document/note-1", "2026-12-24T12:05:00.000Z", "@cells here"], ["document/note-2", "2026-12-24T12:10:00.000Z", "@copy phone"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":5,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"f81acf12c41cb21040bab1a15426e6193cbc348d\",\"updated_at\":\"2026-12-24T11:30:00.000Z\",\"rev\":5,\"sent\":\"f5e9dd37d8cab5e394d7be4203647198ab295f90\",\"change\":{\"hash\":\"f5e9dd37d8cab5e394d7be4203647198ab295f90\",\"at\":\"2026-12-24T12:05:00.000Z\"}},\"document/note-2\":{\"hash\":\"\",\"updated_at\":\"1970-01-01T00:00:00.000Z\",\"rev\":0,\"sent\":\"654a736af64312e9b248b1a15426e6193cbc348d\",\"change\":{\"hash\":\"654a736af64312e9b248b1a15426e6193cbc348d\",\"at\":\"2026-12-24T12:10:00.000Z\"}}},\"notes\":{\"note-1\":\"Cells\",\"note-2\":\"Cells (copy)\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "switched on when both have a note with the same name",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T11:00:00.000Z"}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 1,
+          "items": [{"key": "document/d1", "at": "2026-12-24T10:00:00.000Z", "rev": 1, "body": "@cells phone"}],
+          "actions": [["keep_copy", "Cells (copy)", "Cells are small. Added on the phone."]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "notes": [
+              {"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T11:00:00.000Z"},
+              {"title": "Cells (copy)", "text": "Cells are small. Added on the phone.", "modified": "2026-12-24T12:00:00.000Z"}
+            ]
+          },
+          "send": [["document/d1", "2026-12-24T11:00:00.000Z", "@cells here"], ["document/note-1", "2026-12-24T12:00:00.000Z", "@copy phone"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":1,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/d1\":{\"hash\":\"f81acf12c41cb21040bab1a15426e6193cbc348d\",\"updated_at\":\"2026-12-24T10:00:00.000Z\",\"rev\":1,\"sent\":\"f5e9dd37d8cab5e394d7be4203647198ab295f90\",\"change\":{\"hash\":\"f5e9dd37d8cab5e394d7be4203647198ab295f90\",\"at\":\"2026-12-24T11:00:00.000Z\"}},\"document/note-1\":{\"hash\":\"\",\"updated_at\":\"1970-01-01T00:00:00.000Z\",\"rev\":0,\"sent\":\"654a736af64312e9b248b1a15426e6193cbc348d\",\"change\":{\"hash\":\"654a736af64312e9b248b1a15426e6193cbc348d\",\"at\":\"2026-12-24T12:00:00.000Z\"}}},\"notes\":{\"d1\":\"Cells\",\"note-1\":\"Cells (copy)\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "the notes folder is gone: nothing is deleted, everything comes back",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "notes": [
+              {"title": "Note 1", "text": "Text 1.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Note 2", "text": "Text 2.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Note 3", "text": "Text 3.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Note 4", "text": "Text 4.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Note 5", "text": "Text 5.", "modified": "2026-12-24T04:00:00.000Z"}
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["document/note-1", "2026-12-24T04:00:00.000Z", "# Note 1\n\nText 1."],
+            ["document/note-2", "2026-12-24T04:00:00.000Z", "# Note 2\n\nText 2."],
+            ["document/note-3", "2026-12-24T04:00:00.000Z", "# Note 3\n\nText 3."],
+            ["document/note-4", "2026-12-24T04:00:00.000Z", "# Note 4\n\nText 4."],
+            ["document/note-5", "2026-12-24T04:00:00.000Z", "# Note 5\n\nText 5."]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "document/note-1", "status": "ok", "rev": 1},
+            {"key": "document/note-2", "status": "ok", "rev": 2},
+            {"key": "document/note-3", "status": "ok", "rev": 3},
+            {"key": "document/note-4", "status": "ok", "rev": 4},
+            {"key": "document/note-5", "status": "ok", "rev": 5}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "local": {"notes": []}, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 5,
+          "items": [
+            {"key": "document/note-1", "at": "2026-12-24T04:00:00.000Z", "rev": 1, "body": "# Note 1\n\nText 1."},
+            {"key": "document/note-2", "at": "2026-12-24T04:00:00.000Z", "rev": 2, "body": "# Note 2\n\nText 2."},
+            {"key": "document/note-3", "at": "2026-12-24T04:00:00.000Z", "rev": 3, "body": "# Note 3\n\nText 3."},
+            {"key": "document/note-4", "at": "2026-12-24T04:00:00.000Z", "rev": 4, "body": "# Note 4\n\nText 4."},
+            {"key": "document/note-5", "at": "2026-12-24T04:00:00.000Z", "rev": 5, "body": "# Note 5\n\nText 5."}
+          ],
+          "actions": [
+            ["write_note", "Note 1", "Text 1.", ""],
+            ["write_note", "Note 2", "Text 2.", ""],
+            ["write_note", "Note 3", "Text 3.", ""],
+            ["write_note", "Note 4", "Text 4.", ""],
+            ["write_note", "Note 5", "Text 5.", ""]
+          ]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "notes": [
+              {"title": "Note 1", "text": "Text 1.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Note 2", "text": "Text 2.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Note 3", "text": "Text 3.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Note 4", "text": "Text 4.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Note 5", "text": "Text 5.", "modified": "2026-12-24T04:00:00.000Z"}
+            ]
+          },
+          "send": []
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":5,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"74b623ce9d7cce1cf22fcd3d78047525d8534550\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":1},\"document/note-2\":{\"hash\":\"dd090ff60c7c29ca8fc43b00f85da3c6b59d6eac\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":2},\"document/note-3\":{\"hash\":\"18d3b37edfe46846bab381eb4cd8ffa09bc603f2\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":3},\"document/note-4\":{\"hash\":\"25ea2255edc943b41c337e6d430dcbfbd0da5976\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":4},\"document/note-5\":{\"hash\":\"bb6e2a6d6e242b915c19eeab89dcbc1a7b330993\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":5}},\"notes\":{\"note-1\":\"Note 1\",\"note-2\":\"Note 2\",\"note-3\":\"Note 3\",\"note-4\":\"Note 4\",\"note-5\":\"Note 5\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "no space on Thambi Cloud, then some is free",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "notes": [
+              {"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"},
+              {"title": "Joins", "text": "There are three kinds of joins to learn.", "modified": "2026-12-24T04:00:00.000Z"}
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": [], "used": 90},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"],
+            ["document/note-2", "2026-12-24T04:00:00.000Z", "# Joins\n\nThere are three kinds of joins to learn."]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [{"key": "document/note-1", "status": "ok", "rev": 1}, {"key": "document/note-2", "status": "quota"}],
+          "actions": [],
+          "not_sent": {"space": 1}
+        },
+        {"do": "changes", "now": "2026-12-24T06:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T06:00:00.000Z",
+          "since": 0,
+          "rev": 1,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T04:00:00.000Z", "rev": 1, "body": "@cells"}],
+          "actions": [],
+          "used": 100,
+          "not_sent": {"space": 1}
+        },
+        {"do": "changes", "now": "2026-12-24T06:00:00.000Z", "after_fetch": true, "send": []},
+        {"do": "changes", "now": "2026-12-24T07:00:00.000Z", "after_fetch": false, "send": []},
+        {"do": "fetch", "now": "2026-12-24T07:00:00.000Z", "since": 1, "rev": 1, "items": [], "actions": [], "used": 100, "not_sent": {"space": 1}},
+        {"do": "changes", "now": "2026-12-24T07:00:00.000Z", "after_fetch": true, "send": []},
+        {"do": "changes", "now": "2026-12-24T08:00:00.000Z", "after_fetch": false, "send": []},
+        {"do": "fetch", "now": "2026-12-24T08:00:00.000Z", "since": 1, "rev": 1, "items": [], "actions": [], "used": 60, "not_sent": {}},
+        {
+          "do": "changes",
+          "now": "2026-12-24T08:00:00.000Z",
+          "after_fetch": true,
+          "send": [["document/note-2", "2026-12-24T04:00:00.000Z", "# Joins\n\nThere are three kinds of joins to learn."]]
+        },
+        {"do": "answer", "now": "2026-12-24T08:00:00.000Z", "results": [{"key": "document/note-2", "status": "quota"}], "actions": [], "not_sent": {"space": 1}},
+        {"do": "try_again", "not_sent": {}},
+        {
+          "do": "changes",
+          "now": "2026-12-24T08:01:00.000Z",
+          "after_fetch": true,
+          "send": [["document/note-2", "2026-12-24T04:00:00.000Z", "# Joins\n\nThere are three kinds of joins to learn."]]
+        },
+        {"do": "answer", "now": "2026-12-24T08:01:00.000Z", "results": [{"key": "document/note-2", "status": "ok", "rev": 2}], "actions": [], "not_sent": {}}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":1,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"c3da348a27e63dff821ea528f2c820ae584a0096\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":1},\"document/note-2\":{\"hash\":\"4fa5085475184348f1fc20cbfb3c6fe82019ddbe\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":2}},\"notes\":{\"note-1\":\"Cells\",\"note-2\":\"Joins\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "an item that was refused goes again only when it changes",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "invalid"}],
+          "actions": [],
+          "not_sent": {"unfit": 1}
+        },
+        {"do": "changes", "now": "2026-12-24T06:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T07:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@edited"}]},
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T07:00:00.000Z", "@edited"]],
+          "not_sent": {}
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":0,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"\",\"updated_at\":\"1970-01-01T00:00:00.000Z\",\"rev\":0,\"sent\":\"054b0b2ed7bff88863bf28001668552afa6ea472\",\"change\":{\"hash\":\"054b0b2ed7bff88863bf28001668552afa6ea472\",\"at\":\"2026-12-24T07:00:00.000Z\"}}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "the synced data was deleted from another device in the middle of a fetch",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}],
+            "notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"], ["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1}, {"key": "document/note-1", "status": "ok", "rev": 2}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 1,
+          "items": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-01T09:00:00.000Z", "rev": 1, "body": "@new"}],
+          "actions": [],
+          "epoch": 1,
+          "more": true,
+          "next": 1
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 1,
+          "rev": 9,
+          "items": [{"key": "document/d9", "at": "2026-12-24T12:00:00.000Z", "rev": 9, "body": "# New\n\nText"}],
+          "actions": [],
+          "epoch": 2,
+          "deleted_elsewhere": true,
+          "is_next": true
+        },
+        {"do": "changes", "now": "2026-12-24T13:00:00.000Z", "after_fetch": false, "send": []},
+        {"do": "fetch", "now": "2026-12-24T13:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": [], "epoch": 2},
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"], ["document/note-2", "2026-12-24T04:00:00.000Z", "@cells"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":2,\"rev\":0,\"groups\":{\"cards\":\"met\",\"notes\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"\",\"updated_at\":\"1970-01-01T00:00:00.000Z\",\"rev\":0,\"sent\":\"42285541ec27d4cb4c2828001668552afa6ea472\",\"change\":{\"hash\":\"42285541ec27d4cb4c2828001668552afa6ea472\",\"at\":\"2026-12-01T09:00:00.000Z\"}},\"document/note-2\":{\"hash\":\"\",\"updated_at\":\"1970-01-01T00:00:00.000Z\",\"rev\":0,\"sent\":\"c3da348a27e63dff821ea528f2c820ae584a0096\",\"change\":{\"hash\":\"c3da348a27e63dff821ea528f2c820ae584a0096\",\"at\":\"2026-12-24T04:00:00.000Z\"}}},\"notes\":{\"note-2\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "the state file was lost: nothing is deleted on either side",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}, {"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3302", "body": "@from the phone"}],
+            "notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"],
+            ["card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "2026-12-24T05:00:00.000Z", "@from the phone"],
+            ["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "status": "ok", "rev": 2},
+            {"key": "document/note-1", "status": "ok", "rev": 3}
+          ],
+          "actions": []
+        },
+        {"do": "lose_state"},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3302", "body": "@from the phone"}],
+            "notes": [{"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T11:00:00.000Z"}]
+          },
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 4,
+          "items": [
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-01T09:00:00.000Z", "rev": 1, "body": "@new"},
+            {"key": "document/note-1", "at": "2026-12-24T04:00:00.000Z", "rev": 3, "body": "@cells"},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "at": "2026-12-24T11:00:00.000Z", "rev": 4}
+          ],
+          "actions": [["put_card", "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "@new"], ["keep_copy", "Cells (copy)", "Cells are small."]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}, {"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3302", "body": "@from the phone"}],
+            "notes": [{"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T11:00:00.000Z"}]
+          },
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "2026-12-24T11:00:00.001Z", "@from the phone"], ["document/note-1", "2026-12-24T11:00:00.000Z", "@cells here"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":4,\"groups\":{\"cards\":\"met\",\"notes\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"42285541ec27d4cb4c2828001668552afa6ea472\",\"updated_at\":\"2026-12-01T09:00:00.000Z\",\"rev\":1},\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3302\":{\"hash\":\"\",\"updated_at\":\"2026-12-24T11:00:00.000Z\",\"rev\":4,\"sent\":\"dcff1a106a629e5dca540c13b2fe9823592db5d4\",\"change\":{\"hash\":\"dcff1a106a629e5dca540c13b2fe9823592db5d4\",\"at\":\"2026-12-24T11:00:00.001Z\"}},\"document/note-1\":{\"hash\":\"c3da348a27e63dff821ea528f2c820ae584a0096\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":3,\"sent\":\"f5e9dd37d8cab5e394d7be4203647198ab295f90\",\"change\":{\"hash\":\"f5e9dd37d8cab5e394d7be4203647198ab295f90\",\"at\":\"2026-12-24T11:00:00.000Z\"}}},\"notes\":{\"note-1\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "an edit made offline keeps its time",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        },
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T09:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@edited"}]},
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T09:00:00.000Z", "@edited"]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T15:00:00.000Z",
+          "after_fetch": false,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T09:00:00.000Z", "@edited"]]
+        },
+        {"do": "answer", "now": "2026-12-24T15:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 2}], "actions": []},
+        {"do": "changes", "now": "2026-12-24T16:00:00.000Z", "after_fetch": false, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":0,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"054b0b2ed7bff88863bf28001668552afa6ea472\",\"updated_at\":\"2026-12-24T09:00:00.000Z\",\"rev\":2}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "the answer to a push was lost, and the card is deleted before the next one",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T06:00:00.000Z",
+          "after_fetch": false,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T07:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": []},
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T07:00:00.000Z", "deleted"]]
+        },
+        {"do": "answer", "now": "2026-12-24T07:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 2}], "actions": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":0,\"groups\":{\"cards\":\"met\"},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "the answer to a push was lost: this computer's own text is not a change of the phone",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small. Added here.", "modified": "2026-12-24T11:00:00.000Z"}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 1,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T04:00:00.000Z", "rev": 1, "body": "@cells"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T11:00:00.000Z", "@cells here"]]},
+        {"do": "answer", "now": "2026-12-24T12:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 2}], "actions": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":1,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/note-1\":{\"hash\":\"f5e9dd37d8cab5e394d7be4203647198ab295f90\",\"updated_at\":\"2026-12-24T11:00:00.000Z\",\"rev\":2}},\"notes\":{\"note-1\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a time and a syllabus added on the phone stay when the plan moves, and when it is deleted",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [{"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T11:00:00.000Z", "rev": 3, "body": "@exam with more"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": true, "send": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-12",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": [["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T13:00:00.000Z", "@plan moved"]]
+        },
+        {"do": "answer", "now": "2026-12-24T13:00:00.000Z", "results": [{"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 4}], "actions": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T13:00:00.000Z",
+          "since": 3,
+          "rev": 4,
+          "items": [{"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T13:00:00.000Z", "rev": 4, "body": "@plan moved"}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:00:00.000Z",
+          "after_fetch": true,
+          "send": [["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T13:00:00.000Z", "@exam with more, moved"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T13:00:00.000Z",
+          "results": [{"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 5}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T14:00:00.000Z",
+          "after_fetch": false,
+          "local": {"plans": []},
+          "send": [["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T14:00:00.000Z", "deleted"]]
+        },
+        {"do": "answer", "now": "2026-12-24T14:00:00.000Z", "results": [{"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 6}], "actions": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T14:00:00.000Z",
+          "since": 4,
+          "rev": 6,
+          "items": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T13:00:00.000Z", "rev": 5, "body": "@exam with more, moved"},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T14:00:00.000Z", "rev": 6}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T14:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":6,\"groups\":{\"plans\":\"met\"},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a plan is deleted, and its exam that nobody touched",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": ["2026-12-24|learn|Unit 1"],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"],
+            ["tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "2026-12-24T05:00:00.000Z", "@ticked"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2},
+            {"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "status": "ok", "rev": 3}
+          ],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T14:00:00.000Z",
+          "after_fetch": false,
+          "local": {"plans": []},
+          "send": [
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T14:00:00.000Z", "deleted"],
+            ["tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "2026-12-24T14:00:00.000Z", "deleted"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T14:00:00.000Z",
+          "results": [
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 4},
+            {"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "status": "ok", "rev": 5}
+          ],
+          "actions": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T14:00:00.000Z",
+          "since": 0,
+          "rev": 5,
+          "items": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-10T09:00:00.000Z", "rev": 1, "body": "@exam"},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T14:00:00.000Z", "rev": 4},
+            {"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "at": "2026-12-24T14:00:00.000Z", "rev": 5}
+          ],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T14:00:00.000Z",
+          "after_fetch": true,
+          "send": [["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T14:00:00.000Z", "deleted"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T14:00:00.000Z",
+          "results": [{"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 6}],
+          "actions": []
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":5,\"groups\":{\"plans\":\"met\"},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a plan is deleted in the same hour as its exam gets a time on the phone",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2}
+          ],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T14:00:00.000Z",
+          "after_fetch": false,
+          "local": {"plans": []},
+          "send": [["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T14:00:00.000Z", "deleted"]]
+        },
+        {"do": "answer", "now": "2026-12-24T14:00:00.000Z", "results": [{"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 4}], "actions": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T14:00:00.000Z",
+          "since": 0,
+          "rev": 4,
+          "items": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T13:30:00.000Z", "rev": 3, "body": "@exam with more"},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T14:00:00.000Z", "rev": 4}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T14:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":4,\"groups\":{\"plans\":\"met\"},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "an exam moved on the phone stays there until the plan moves",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [{"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T11:00:00.000Z", "rev": 3, "body": "@exam moved"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": true, "send": []},
+        {"do": "changes", "now": "2026-12-24T13:00:00.000Z", "after_fetch": false, "send": []},
+        {"do": "fetch", "now": "2026-12-24T13:00:00.000Z", "since": 3, "rev": 3, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T13:00:00.000Z", "after_fetch": true, "send": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T14:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-12",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": [["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T14:00:00.000Z", "@plan moved"]]
+        },
+        {"do": "answer", "now": "2026-12-24T14:00:00.000Z", "results": [{"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 4}], "actions": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T14:00:00.000Z",
+          "since": 3,
+          "rev": 4,
+          "items": [{"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T14:00:00.000Z", "rev": 4, "body": "@plan moved"}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T14:00:00.000Z",
+          "after_fetch": true,
+          "send": [["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T14:00:00.000Z", "@exam moved"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":4,\"groups\":{\"plans\":\"met\"},\"items\":{\"exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"updated_at\":\"2026-12-24T11:00:00.000Z\",\"rev\":3,\"body\":\"{\\\"subject\\\":\\\"DBMS\\\",\\\"date\\\":\\\"2027-01-12\\\"}\",\"sent\":\"ef9d364f5534eb4b8d4a110b46d93c455ea33366\",\"change\":{\"hash\":\"ef9d364f5534eb4b8d4a110b46d93c455ea33366\",\"at\":\"2026-12-24T14:00:00.000Z\"}},\"plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"fa9620aebf785c94c011ba336f84850749aecb4d\",\"updated_at\":\"2026-12-24T14:00:00.000Z\",\"rev\":4}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "an exam deleted on the phone is not made again",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [{"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T11:00:00.000Z", "rev": 3}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": true, "send": []},
+        {"do": "changes", "now": "2026-12-24T13:00:00.000Z", "after_fetch": false, "send": []},
+        {"do": "fetch", "now": "2026-12-24T13:00:00.000Z", "since": 3, "rev": 3, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T13:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":3,\"groups\":{\"plans\":\"met\"},\"items\":{\"exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"updated_at\":\"2026-12-24T11:00:00.000Z\",\"rev\":3},\"plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"f585cf56023a664636d47f00d85ed8ec4e0d03a2\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":2}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "another computer's plan, tick and study day",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 6,
+          "items": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506173", "at": "2026-12-24T11:00:00.000Z", "rev": 3, "body": "@exam"},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506173", "at": "2026-12-24T11:00:00.000Z", "rev": 4, "body": "@plan"},
+            {
+              "key": "tick/t-6242af9391fe167f0f093f5fc45fc102fe93aa9c",
+              "at": "2026-12-24T11:00:00.000Z",
+              "rev": 5,
+              "body": "{\"v\":1,\"plan\":\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506173\",\"task\":\"2026-12-24|learn|Unit 1\",\"done\":true}"
+            },
+            {
+              "key": "day/d-20261223-bbbbbbbb",
+              "at": "2026-12-24T11:00:00.000Z",
+              "rev": 6,
+              "body": "{\"v\":1,\"day\":\"2026-12-23\",\"device\":\"bbbbbbbb\",\"reviews\":2,\"minutes\":0}"
+            }
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": true, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":6,\"groups\":{\"plans\":\"met\"},\"items\":{\"exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":1,\"body\":\"{\\\"subject\\\":\\\"DBMS\\\",\\\"date\\\":\\\"2027-01-10\\\"}\"},\"plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"f585cf56023a664636d47f00d85ed8ec4e0d03a2\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":2}},\"notes\":{},\"other_days\":{\"d-20261223-bbbbbbbb\":\"{\\\"v\\\":1,\\\"day\\\":\\\"2026-12-23\\\",\\\"device\\\":\\\"bbbbbbbb\\\",\\\"reviews\\\":2,\\\"minutes\\\":0}\"},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "the day goes on: this computer's own count is written over, never added up",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"plans": [], "days": [{"day": "2026-12-24", "reviews": 1, "minutes": 25}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["day/d-20261224-k3v9x2ab", "2026-12-24T05:00:00.000Z", "{\"v\":1,\"day\":\"2026-12-24\",\"device\":\"k3v9x2ab\",\"reviews\":1,\"minutes\":25}"]]
+        },
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "day/d-20261224-k3v9x2ab", "status": "ok", "rev": 1}], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"plans": [], "days": [{"day": "2026-12-24", "reviews": 4, "minutes": 25}]},
+          "send": [["day/d-20261224-k3v9x2ab", "2026-12-24T12:00:00.000Z", "{\"v\":1,\"day\":\"2026-12-24\",\"device\":\"k3v9x2ab\",\"reviews\":4,\"minutes\":25}"]]
+        },
+        {"do": "answer", "now": "2026-12-24T12:00:00.000Z", "results": [{"key": "day/d-20261224-k3v9x2ab", "status": "ok", "rev": 2}], "actions": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":0,\"groups\":{\"plans\":\"met\"},\"items\":{\"day/d-20261224-k3v9x2ab\":{\"hash\":\"c7739602991ab97dda169f47878f7fa0ceb3e3f3\",\"updated_at\":\"2026-12-24T12:00:00.000Z\",\"rev\":2}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "the pages of a scan arrive in two fetches",
+      "steps": [
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": false, "local": {}, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T05:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [{"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01", "at": "2026-12-24T05:00:00.000Z", "rev": 3, "body": "@page 1"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": []},
+        {"do": "changes", "now": "2026-12-24T06:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T06:00:00.000Z",
+          "since": 3,
+          "rev": 9,
+          "items": [{"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-02", "at": "2026-12-24T05:30:00.000Z", "rev": 9, "body": "@page 2"}],
+          "actions": [],
+          "next": 2
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T06:00:00.000Z",
+          "since": 2,
+          "rev": 9,
+          "items": [
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01", "at": "2026-12-24T05:00:00.000Z", "rev": 3, "body": "@page 1"},
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-02", "at": "2026-12-24T05:30:00.000Z", "rev": 9, "body": "@page 2"}
+          ],
+          "actions": [["take_scan", "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d", "Unit 3 notes", "DBMS", "10,10"]],
+          "is_next": true
+        },
+        {"do": "scan_done", "now": "2026-12-24T06:00:00.000Z", "scan": "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d"},
+        {
+          "do": "changes",
+          "now": "2026-12-24T06:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01", "2026-12-24T06:00:00.000Z", "deleted"],
+            ["scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-02", "2026-12-24T06:00:00.000Z", "deleted"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T06:00:00.000Z",
+          "results": [
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01", "status": "ok", "rev": 10},
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-02", "status": "ok", "rev": 11}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T07:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T07:00:00.000Z",
+          "since": 9,
+          "rev": 11,
+          "items": [
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01", "at": "2026-12-24T06:00:00.000Z", "rev": 10},
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-02", "at": "2026-12-24T06:00:00.000Z", "rev": 11}
+          ],
+          "actions": []
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":11,\"groups\":{},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a scan that could not be put into the library is offered again",
+      "steps": [
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": false, "local": {}, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T05:00:00.000Z",
+          "since": 0,
+          "rev": 4,
+          "items": [
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01", "at": "2026-12-24T05:00:00.000Z", "rev": 3, "body": "@page 1"},
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-02", "at": "2026-12-24T05:00:00.000Z", "rev": 4, "body": "@page 2"}
+          ],
+          "actions": [["take_scan", "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d", "Unit 3 notes", "DBMS", "10,10"]]
+        },
+        {"do": "changes", "now": "2026-12-24T06:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T06:00:00.000Z",
+          "since": 2,
+          "rev": 4,
+          "items": [
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01", "at": "2026-12-24T05:00:00.000Z", "rev": 3, "body": "@page 1"},
+            {"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-02", "at": "2026-12-24T05:00:00.000Z", "rev": 4, "body": "@page 2"}
+          ],
+          "actions": [["take_scan", "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d", "Unit 3 notes", "DBMS", "10,10"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":4,\"groups\":{},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{\"9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d\":{\"pages\":2,\"have\":[1,2],\"from\":3,\"at\":\"2026-12-24T05:00:00.000Z\"}},\"waiting\":{}}"
+    },
+    {
+      "name": "a scan taken back on the phone, and one that never became complete",
+      "steps": [
+        {"do": "changes", "now": "2026-12-01T05:00:00.000Z", "after_fetch": false, "local": {}, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-01T05:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [{"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01", "at": "2026-12-01T05:00:00.000Z", "rev": 3, "body": "@page 1"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-01T06:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-01T06:00:00.000Z",
+          "since": 3,
+          "rev": 4,
+          "items": [{"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01", "at": "2026-12-01T06:00:00.000Z", "rev": 4}],
+          "actions": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-01T07:00:00.000Z",
+          "since": 4,
+          "rev": 5,
+          "items": [{"key": "scan_page/9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-02", "at": "2026-12-01T07:00:00.000Z", "rev": 5, "body": "@page 2"}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-17T08:00:00.000Z", "after_fetch": false, "send": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":5,\"groups\":{},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a kind is switched off and deleted from Thambi Cloud, then switched on again",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}],
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"],
+            ["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 3}
+          ],
+          "actions": []
+        },
+        {"do": "withdraw", "now": "2026-12-24T12:00:00.000Z", "group": "cards"},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T12:00:00.000Z", "deleted"]]
+        },
+        {"do": "answer", "now": "2026-12-24T12:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 4}], "actions": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 4,
+          "items": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-10T09:00:00.000Z", "rev": 1, "body": "@exam"},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-10T09:00:00.000Z", "rev": 2, "body": "@plan"},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T12:00:00.000Z", "rev": 4}
+          ],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": true, "send": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}],
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": [],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T13:00:00.000Z",
+          "since": 0,
+          "rev": 4,
+          "items": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-10T09:00:00.000Z", "rev": 1, "body": "@exam"},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-10T09:00:00.000Z", "rev": 2, "body": "@plan"},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T12:00:00.000Z", "rev": 4}
+          ],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T12:00:00.001Z", "@new"]]
+        },
+        {"do": "answer", "now": "2026-12-24T13:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 5}], "actions": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":4,\"groups\":{\"cards\":\"met\",\"plans\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"42285541ec27d4cb4c2828001668552afa6ea472\",\"updated_at\":\"2026-12-24T12:00:00.001Z\",\"rev\":5},\"exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":1,\"body\":\"{\\\"subject\\\":\\\"DBMS\\\",\\\"date\\\":\\\"2027-01-10\\\"}\"},\"plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"f585cf56023a664636d47f00d85ed8ec4e0d03a2\",\"updated_at\":\"2026-12-10T09:00:00.000Z\",\"rev\":2}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "plans are switched off and deleted from Thambi Cloud, then switched on again",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": ["2026-12-24|learn|Unit 1"],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-10T09:00:00.000Z", "@plan"],
+            ["tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "2026-12-24T05:00:00.000Z", "@ticked"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 1},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 2},
+            {"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "status": "ok", "rev": 3}
+          ],
+          "actions": []
+        },
+        {"do": "withdraw", "now": "2026-12-24T12:00:00.000Z", "group": "plans"},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {},
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T12:00:00.000Z", "deleted"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T12:00:00.000Z", "deleted"],
+            ["tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "2026-12-24T12:00:00.000Z", "deleted"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T12:00:00.000Z",
+          "results": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 4},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "status": "ok", "rev": 5},
+            {"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "status": "ok", "rev": 6}
+          ],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:00:00.000Z",
+          "after_fetch": false,
+          "local": {
+            "plans": [
+              {
+                "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+                "subject": "DBMS",
+                "exam_date": "2027-01-10",
+                "units": ["Unit 1"],
+                "days": [{"day": "2026-12-24", "tasks": ["learn|Unit 1"]}, {"day": "2027-01-09", "tasks": ["papers"]}],
+                "done": ["2026-12-24|learn|Unit 1"],
+                "created": "2026-12-10T09:00:00.000Z"
+              }
+            ]
+          },
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T13:00:00.000Z",
+          "since": 0,
+          "rev": 6,
+          "items": [
+            {"key": "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T12:00:00.000Z", "rev": 4},
+            {"key": "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "at": "2026-12-24T12:00:00.000Z", "rev": 5},
+            {"key": "tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "at": "2026-12-24T12:00:00.000Z", "rev": 6}
+          ],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T13:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T12:00:00.001Z", "@exam"],
+            ["plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172", "2026-12-24T13:00:00.000Z", "@plan"],
+            ["tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824", "2026-12-24T13:00:00.000Z", "@ticked"]
+          ]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":6,\"groups\":{\"plans\":\"met\"},\"items\":{\"exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"\",\"updated_at\":\"2026-12-24T12:00:00.000Z\",\"rev\":4,\"sent\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"change\":{\"hash\":\"839786f5383d8c6de8f764ab37ffb82eb24a0f07\",\"at\":\"2026-12-24T12:00:00.001Z\"}},\"plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\":{\"hash\":\"\",\"updated_at\":\"2026-12-24T12:00:00.000Z\",\"rev\":5,\"sent\":\"f585cf56023a664636d47f00d85ed8ec4e0d03a2\",\"change\":{\"hash\":\"f585cf56023a664636d47f00d85ed8ec4e0d03a2\",\"at\":\"2026-12-24T13:00:00.000Z\"}},\"tick/t-a9546cbbb241f4c0e08c933aba77505ede1e2824\":{\"hash\":\"\",\"updated_at\":\"1970-01-01T00:00:00.000Z\",\"rev\":0,\"body\":\"{\\\"v\\\":1,\\\"plan\\\":\\\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\\\",\\\"task\\\":\\\"2026-12-24|learn|Unit 1\\\",\\\"done\\\":true}\",\"sent\":\"5cac76bf5d0ab3272626217b90160ba243716dc7\",\"change\":{\"hash\":\"5cac76bf5d0ab3272626217b90160ba243716dc7\",\"at\":\"2026-12-24T13:00:00.000Z\"}}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "a deletion that comes too late for a review on the phone goes again when the switch is off",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        },
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1}], "actions": []},
+        {"do": "withdraw", "now": "2026-12-24T12:00:00.000Z", "group": "cards"},
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {},
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T12:00:00.000Z", "deleted"]]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T12:00:00.000Z",
+          "results": [
+            {
+              "key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+              "status": "stale",
+              "current": {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T18:00:00.000Z", "rev": 2, "body": "@reviewed at 18"}
+            }
+          ],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:01:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-24T18:00:00.001Z", "deleted"]]
+        },
+        {"do": "answer", "now": "2026-12-24T12:01:00.000Z", "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 3}], "actions": []}
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":0,\"groups\":{\"cards\":\"leaving\"},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "switched on in the middle of a run: it waits for a fetch from the start",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {"do": "changes", "now": "2026-12-24T05:00:00.000Z", "after_fetch": true, "send": [["document/note-1", "2026-12-24T04:00:00.000Z", "@cells"]]},
+        {"do": "answer", "now": "2026-12-24T05:00:00.000Z", "results": [{"key": "document/note-1", "status": "ok", "rev": 1}], "actions": []},
+        {"do": "changes", "now": "2026-12-24T12:00:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 1,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T04:00:00.000Z", "rev": 1, "body": "@cells"}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {
+            "notes": [{"title": "Cells", "text": "Cells are small.", "modified": "2026-12-24T04:00:00.000Z"}],
+            "cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]
+          },
+          "send": []
+        },
+        {"do": "changes", "now": "2026-12-24T12:01:00.000Z", "after_fetch": false, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:01:00.000Z",
+          "since": 0,
+          "rev": 1,
+          "items": [{"key": "document/note-1", "at": "2026-12-24T04:00:00.000Z", "rev": 1, "body": "@cells"}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:01:00.000Z",
+          "after_fetch": true,
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":1,\"groups\":{\"cards\":\"met\",\"notes\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"\",\"updated_at\":\"1970-01-01T00:00:00.000Z\",\"rev\":0,\"sent\":\"42285541ec27d4cb4c2828001668552afa6ea472\",\"change\":{\"hash\":\"42285541ec27d4cb4c2828001668552afa6ea472\",\"at\":\"2026-12-01T09:00:00.000Z\"}},\"document/note-1\":{\"hash\":\"c3da348a27e63dff821ea528f2c820ae584a0096\",\"updated_at\":\"2026-12-24T04:00:00.000Z\",\"rev\":1}},\"notes\":{\"note-1\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    },
+    {
+      "name": "switched off for a while: nothing is deleted, and what changed meanwhile is caught up",
+      "steps": [
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}, {"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3302", "body": "@from the phone"}]},
+          "send": []
+        },
+        {"do": "fetch", "now": "2026-12-24T05:00:00.000Z", "since": 0, "rev": 0, "items": [], "actions": []},
+        {
+          "do": "changes",
+          "now": "2026-12-24T05:00:00.000Z",
+          "after_fetch": true,
+          "send": [
+            ["card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "2026-12-01T09:00:00.000Z", "@new"],
+            ["card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "2026-12-24T05:00:00.000Z", "@from the phone"]
+          ]
+        },
+        {
+          "do": "answer",
+          "now": "2026-12-24T05:00:00.000Z",
+          "results": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "status": "ok", "rev": 1}, {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "status": "ok", "rev": 2}],
+          "actions": []
+        },
+        {"do": "changes", "now": "2026-12-24T08:00:00.000Z", "after_fetch": false, "local": {}, "send": []},
+        {
+          "do": "fetch",
+          "now": "2026-12-24T08:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [{"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T08:00:00.000Z", "rev": 3, "body": "@reviewed at 8"}],
+          "actions": []
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": false,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@new"}]},
+          "send": []
+        },
+        {
+          "do": "fetch",
+          "now": "2026-12-24T12:00:00.000Z",
+          "since": 0,
+          "rev": 3,
+          "items": [
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "at": "2026-12-24T05:00:00.000Z", "rev": 2, "body": "@from the phone"},
+            {"key": "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301", "at": "2026-12-24T08:00:00.000Z", "rev": 3, "body": "@reviewed at 8"}
+          ],
+          "actions": [["put_card", "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "@reviewed at 8"]]
+        },
+        {
+          "do": "changes",
+          "now": "2026-12-24T12:00:00.000Z",
+          "after_fetch": true,
+          "local": {"cards": [{"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "body": "@reviewed at 8"}]},
+          "send": [["card/3f2504e0-4f89-41d3-9a0c-0305e82c3302", "2026-12-24T12:00:00.000Z", "deleted"]]
+        }
+      ],
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":3,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"42285541ec27d4cb4c28eddfc9e078d7add3fd81\",\"updated_at\":\"2026-12-24T08:00:00.000Z\",\"rev\":3},\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3302\":{\"hash\":\"dcff1a106a629e5dca540c13b2fe9823592db5d4\",\"updated_at\":\"2026-12-24T05:00:00.000Z\",\"rev\":2,\"change\":{\"hash\":\"\",\"at\":\"2026-12-24T12:00:00.000Z\"}}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}"
+    }
+  ]
+}

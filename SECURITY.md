@@ -10,9 +10,9 @@ We will reply within 5 working days, keep you told about the fix, and credit you
 
 ## What is in scope
 
-- The Mac app (this repository) and the Windows app in `windows/`.
-- How the app talks to the Thambi server: answers (`/v1/messages`), online friends (`/v1/chat`), invite sign-up (`/v1/signup`).
-- Leaks of anything the privacy policy says stays on the Mac.
+- The Mac app (this repository), the Windows app in `windows/` and the phone app in `mobile/`.
+- How the app talks to the Thambi server: sign-in (`/v1/account`, `/v1/signup`), answers (`/v1/messages`), speech passes (`/v1/speech`), connecting a phone (`/v1/devices`), sync (`/v1/sync`) and online friends (`/v1/chat`).
+- Leaks of anything the privacy policy says stays on the student's own device.
 
 ## How Thambi protects you today
 

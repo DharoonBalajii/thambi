@@ -16,3 +16,6 @@ launch-video/
 
 # sherpa-onnx libraries, fetched by scripts/fetch-sherpa-onnx.sh
 Vendor/
+
+# Notes for the owner only, never committed (this repository is public)
+*.local.md

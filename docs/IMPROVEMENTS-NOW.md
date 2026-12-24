@@ -6,7 +6,7 @@ Each item says why it matters and roughly how big it is (S small, M medium, L la
 
 The load test plan for Thambi Cloud is kept with the server code, outside this public repository, because it names the server.
 
-**Done on 6 December 2026:** #1 (per-token limits in the nginx file, ready for when a domain is enabled), #11 (nightly database copy, kept 14 days), #13 (invite codes: `thambi-admin invite`, sign-up in the panel), #19 (SECURITY.md), #20 to #22 (docs), #23 to #25 (password fields and private windows, never-capture list, erase everything), #29 for online friends (safety code), and online friends chat with online status through the server. The SSH tunnel to the server now starts at login on the developer's Mac. Still open in those areas: Safari private windows, encrypting saved conversations beyond FileVault, and HTTPS on a domain (#3).
+**Done on 6 December 2026:** #1 (per-token limits in the nginx file, ready for when a domain is enabled), #11 (nightly database copy; the last 3 are kept, 14 before release), #13 (invite codes: `thambi-admin invite`, sign-up in the panel), #19 (SECURITY.md), #20 to #22 (docs), #23 to #25 (password fields and private windows, never-capture list, erase everything), #29 for online friends (safety code), and online friends chat with online status through the server. The SSH tunnel to the server now starts at login on the developer's Mac. Still open in those areas: Safari private windows, encrypting saved conversations beyond FileVault, and HTTPS on a domain (#3).
 
 ## 1. Before more students get tokens (Thambi Cloud)
 

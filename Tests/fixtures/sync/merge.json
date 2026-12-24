@@ -1,0 +1,70 @@
+{
+  "about": "Two devices changed the same thing. The later change wins, whichever arrives first. Equal times: the copy already on the server stays, so every device ends with the same one.",
+  "cases": [
+    {
+      "name": "phone reviewed later, computer sends second",
+      "server": {
+        "updated_at": "2026-12-24T18:00:00.000Z",
+        "body": "phone"
+      },
+      "incoming": {
+        "updated_at": "2026-12-24T09:00:00.000Z",
+        "body": "computer"
+      },
+      "status": "stale",
+      "kept": "phone"
+    },
+    {
+      "name": "computer reviewed later",
+      "server": {
+        "updated_at": "2026-12-24T09:00:00.000Z",
+        "body": "phone"
+      },
+      "incoming": {
+        "updated_at": "2026-12-24T18:00:00.000Z",
+        "body": "computer"
+      },
+      "status": "ok",
+      "kept": "computer"
+    },
+    {
+      "name": "the very same moment",
+      "server": {
+        "updated_at": "2026-12-24T09:00:00.000Z",
+        "body": "phone"
+      },
+      "incoming": {
+        "updated_at": "2026-12-24T09:00:00.000Z",
+        "body": "computer"
+      },
+      "status": "stale",
+      "kept": "phone"
+    },
+    {
+      "name": "the same change sent twice is fine",
+      "server": {
+        "updated_at": "2026-12-24T09:00:00.000Z",
+        "body": "phone"
+      },
+      "incoming": {
+        "updated_at": "2026-12-24T09:00:00.000Z",
+        "body": "phone"
+      },
+      "status": "ok",
+      "kept": "phone"
+    },
+    {
+      "name": "deleted on one, edited later on the other",
+      "server": {
+        "updated_at": "2026-12-24T09:00:00.000Z",
+        "deleted": true
+      },
+      "incoming": {
+        "updated_at": "2026-12-24T18:00:00.000Z",
+        "body": "computer"
+      },
+      "status": "ok",
+      "kept": "computer"
+    }
+  ]
+}

@@ -14,7 +14,7 @@ Every feature below is judged against three rules:
 - [x] Points at things on screen, in time with the voice, without covering content
 - [x] Follow-up questions (remembers the last 10 exchanges)
 - [x] Notes box for "write down..." requests, with Copy
-- [x] Haiku by default, Sonnet only for hard questions; prompt caching
+- [x] Claude Haiku for everything, chosen on the server; prompt caching
 - [x] Local neural voice (free, offline), macOS voice fallback
 - [x] Acronyms spelled out ("E S P")
 - [x] API keys in the macOS Keychain
@@ -29,7 +29,6 @@ Every feature below is judged against three rules:
 - [x] Online friends: text chat and who is online, through the server, encrypted end to end, with safety codes
 - [x] Screenshot privacy: password apps, private windows, a never-capture list, and the app in front while a password is typed are left out
 - [x] Erase everything, on this Mac and the online friends profile on the server
-- [x] Thambi Cloud reachable from anywhere through a Cloudflare quick tunnel (address changes on restart; chat polls through it)
 - [x] A fixed address for Thambi Cloud, built into the app (`api.dhelix.site` through Cloudflare); students sign in with a Thambi account
 - [x] Spoken questions with no key on the student's computer: the server hands out short-lived AssemblyAI passes and rotates between several keys
 - [x] Thambi's voice inside the app (Pocket TTS through sherpa-onnx, Mac and Windows), downloaded once; the Python voice server is gone
@@ -91,6 +90,6 @@ Each of these is off by default and needs the user's explicit OK.
 |---|---|
 | Realtime voice | Billed per minute; many times the cost of the current setup |
 | Named agents, multi-agent, "always approve" | High cost and risk for little study value |
-| Passwords and email sign-in | Thambi Cloud uses access tokens and invite codes; nothing to leak or reset |
+| Passwords of our own | Clerk handles sign-in; Thambi's server never sees or stores a password |
 | Chrome extension, Spotify | Outside the study-buddy goal |
 | Notch UI | Cosmetic; revisit after Phase 2 |

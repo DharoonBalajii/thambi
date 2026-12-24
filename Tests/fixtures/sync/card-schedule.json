@@ -1,0 +1,612 @@
+{
+  "about" : "Flashcard schedule (FSRS-4.5) worked out by the Mac's StudyPractice.swift. Every port must give the same numbers (stability and difficulty to 6 decimals, times to the millisecond).",
+  "sequences" : [
+    {
+      "name" : "good every time, on the day",
+      "reviews" : [
+        {
+          "at" : "2027-01-15T08:00:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            4,
+            14
+          ],
+          "difficulty" : 5.1618000000000004,
+          "due" : "2027-01-19T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "4 days",
+            "14 days"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 1,
+          "stability" : 3.7145000000000001,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-19T08:00:00.000Z",
+          "days_before" : [
+            0,
+            6,
+            15,
+            36
+          ],
+          "difficulty" : 5.1618000000000004,
+          "due" : "2027-02-03T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "6 days",
+            "15 days",
+            "1 mo"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 2,
+          "stability" : 14.808100506000001,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-02-03T08:00:00.000Z",
+          "days_before" : [
+            0,
+            23,
+            49,
+            114
+          ],
+          "difficulty" : 5.1618000000000004,
+          "due" : "2027-03-24T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "23 days",
+            "2 mo",
+            "4 mo"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 3,
+          "stability" : 49.461604946000001,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-03-30T08:00:00.000Z",
+          "days_before" : [
+            0,
+            74,
+            156,
+            356
+          ],
+          "difficulty" : 5.1618000000000004,
+          "due" : "2027-09-02T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "2 mo",
+            "5 mo",
+            "12 mo"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 4,
+          "stability" : 156.164281759,
+          "state" : "review"
+        }
+      ]
+    },
+    {
+      "name" : "again at first, then learned",
+      "reviews" : [
+        {
+          "at" : "2027-01-15T08:00:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            4,
+            14
+          ],
+          "difficulty" : 7.6214000000000004,
+          "due" : "2027-01-15T08:10:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "4 days",
+            "14 days"
+          ],
+          "lapses" : 0,
+          "rating" : 1,
+          "reviews" : 1,
+          "stability" : 0.48720000000000002,
+          "state" : "learning"
+        },
+        {
+          "at" : "2027-01-15T08:10:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            1,
+            2
+          ],
+          "difficulty" : 7.5451524000000001,
+          "due" : "2027-01-16T08:10:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "1 day",
+            "2 days"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 2,
+          "stability" : 0.50366738700000002,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-16T08:10:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            2,
+            6
+          ],
+          "difficulty" : 7.4712684759999997,
+          "due" : "2027-01-18T08:10:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "2 days",
+            "6 days"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 3,
+          "stability" : 2.4852965619999998,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-19T08:10:00.000Z",
+          "days_before" : [
+            0,
+            4,
+            8,
+            18
+          ],
+          "difficulty" : 6.529997453,
+          "due" : "2027-02-06T08:10:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "4 days",
+            "8 days",
+            "18 days"
+          ],
+          "lapses" : 0,
+          "rating" : 4,
+          "reviews" : 4,
+          "stability" : 17.569359907999999,
+          "state" : "review"
+        }
+      ]
+    },
+    {
+      "name" : "hard, easy, forgotten, relearned",
+      "reviews" : [
+        {
+          "at" : "2027-01-15T08:00:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            4,
+            14
+          ],
+          "difficulty" : 6.3916000000000004,
+          "due" : "2027-01-16T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "4 days",
+            "14 days"
+          ],
+          "lapses" : 0,
+          "rating" : 2,
+          "reviews" : 1,
+          "stability" : 1.4003000000000001,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-16T08:00:00.000Z",
+          "days_before" : [
+            0,
+            2,
+            4,
+            9
+          ],
+          "difficulty" : 5.4837987000000004,
+          "due" : "2027-01-25T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "2 days",
+            "4 days",
+            "9 days"
+          ],
+          "lapses" : 0,
+          "rating" : 4,
+          "reviews" : 2,
+          "stability" : 8.8615000869999996,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-25T08:00:00.000Z",
+          "days_before" : [
+            0,
+            14,
+            30,
+            69
+          ],
+          "difficulty" : 7.2131717399999999,
+          "due" : "2027-01-25T08:10:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "14 days",
+            "30 days",
+            "2 mo"
+          ],
+          "lapses" : 1,
+          "rating" : 1,
+          "reviews" : 3,
+          "stability" : 2.382988519,
+          "state" : "relearning"
+        },
+        {
+          "at" : "2027-01-25T08:10:00.000Z",
+          "days_before" : [
+            0,
+            2,
+            2,
+            3
+          ],
+          "difficulty" : 7.1495792160000002,
+          "due" : "2027-01-27T08:10:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "2 days",
+            "2 days",
+            "3 days"
+          ],
+          "lapses" : 1,
+          "rating" : 3,
+          "reviews" : 4,
+          "stability" : 2.3978644469999999,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-27T08:10:00.000Z",
+          "days_before" : [
+            0,
+            3,
+            6,
+            14
+          ],
+          "difficulty" : 7.0879580610000001,
+          "due" : "2027-02-02T08:10:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "3 days",
+            "6 days",
+            "14 days"
+          ],
+          "lapses" : 1,
+          "rating" : 3,
+          "reviews" : 5,
+          "stability" : 6.3771833410000003,
+          "state" : "review"
+        }
+      ]
+    },
+    {
+      "name" : "easy and late",
+      "reviews" : [
+        {
+          "at" : "2027-01-15T08:00:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            4,
+            14
+          ],
+          "difficulty" : 3.9319999999999999,
+          "due" : "2027-01-29T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "4 days",
+            "14 days"
+          ],
+          "lapses" : 0,
+          "rating" : 4,
+          "reviews" : 1,
+          "stability" : 13.820600000000001,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-02-24T08:00:00.000Z",
+          "days_before" : [
+            0,
+            36,
+            109,
+            289
+          ],
+          "difficulty" : 3.9701238000000001,
+          "due" : "2027-06-13T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 mo",
+            "4 mo",
+            "10 mo"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 2,
+          "stability" : 109.36148812499999,
+          "state" : "review"
+        },
+        {
+          "at" : "2028-03-30T08:00:00.000Z",
+          "days_before" : [
+            0,
+            263,
+            785,
+            1095
+          ],
+          "difficulty" : 4.8767432619999997,
+          "due" : "2028-12-18T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "9 mo",
+            "2.2 yr",
+            "3.0 yr"
+          ],
+          "lapses" : 0,
+          "rating" : 2,
+          "reviews" : 3,
+          "stability" : 262.79420844999999,
+          "state" : "review"
+        }
+      ]
+    },
+    {
+      "name" : "reviewed again the same minute",
+      "reviews" : [
+        {
+          "at" : "2027-01-15T08:00:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            4,
+            14
+          ],
+          "difficulty" : 5.1618000000000004,
+          "due" : "2027-01-19T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "4 days",
+            "14 days"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 1,
+          "stability" : 3.7145000000000001,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-15T08:00:00.000Z",
+          "days_before" : [
+            0,
+            4,
+            4,
+            5
+          ],
+          "difficulty" : 5.1618000000000004,
+          "due" : "2027-01-19T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "4 days",
+            "4 days",
+            "5 days"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 2,
+          "stability" : 3.7145000000000001,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-15T08:00:36.000Z",
+          "days_before" : [
+            0,
+            4,
+            4,
+            5
+          ],
+          "difficulty" : 4.2921224999999996,
+          "due" : "2027-01-20T08:00:36.000Z",
+          "labels_before" : [
+            "10 min",
+            "4 days",
+            "4 days",
+            "5 days"
+          ],
+          "lapses" : 0,
+          "rating" : 4,
+          "reviews" : 3,
+          "stability" : 3.7182251059999998,
+          "state" : "review"
+        }
+      ]
+    },
+    {
+      "name" : "forgotten three times",
+      "reviews" : [
+        {
+          "at" : "2027-01-15T08:00:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            4,
+            14
+          ],
+          "difficulty" : 5.1618000000000004,
+          "due" : "2027-01-19T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "4 days",
+            "14 days"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 1,
+          "stability" : 3.7145000000000001,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-19T08:00:00.000Z",
+          "days_before" : [
+            0,
+            6,
+            15,
+            36
+          ],
+          "difficulty" : 6.9011550000000002,
+          "due" : "2027-01-19T08:10:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "6 days",
+            "15 days",
+            "1 mo"
+          ],
+          "lapses" : 1,
+          "rating" : 1,
+          "reviews" : 2,
+          "stability" : 1.43323449,
+          "state" : "relearning"
+        },
+        {
+          "at" : "2027-01-19T08:12:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            1,
+            2
+          ],
+          "difficulty" : 8.5865899950000006,
+          "due" : "2027-01-19T08:22:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "1 day",
+            "2 days"
+          ],
+          "lapses" : 1,
+          "rating" : 1,
+          "reviews" : 3,
+          "stability" : 0.60560778500000001,
+          "state" : "relearning"
+        },
+        {
+          "at" : "2027-01-19T08:24:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            1,
+            2
+          ],
+          "difficulty" : 10,
+          "due" : "2027-01-19T08:34:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "1 day",
+            "2 days"
+          ],
+          "lapses" : 1,
+          "rating" : 1,
+          "reviews" : 4,
+          "stability" : 0.29596254399999999,
+          "state" : "relearning"
+        },
+        {
+          "at" : "2027-01-19T08:36:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            1,
+            2
+          ],
+          "difficulty" : 9.8500157999999995,
+          "due" : "2027-01-20T08:36:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "1 day",
+            "2 days"
+          ],
+          "lapses" : 1,
+          "rating" : 3,
+          "reviews" : 5,
+          "stability" : 0.302213854,
+          "state" : "review"
+        }
+      ]
+    },
+    {
+      "name" : "clock went back an hour",
+      "reviews" : [
+        {
+          "at" : "2027-01-15T08:00:00.000Z",
+          "days_before" : [
+            0,
+            1,
+            4,
+            14
+          ],
+          "difficulty" : 5.1618000000000004,
+          "due" : "2027-01-19T08:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "1 day",
+            "4 days",
+            "14 days"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 1,
+          "stability" : 3.7145000000000001,
+          "state" : "review"
+        },
+        {
+          "at" : "2027-01-15T07:00:00.000Z",
+          "days_before" : [
+            0,
+            4,
+            4,
+            5
+          ],
+          "difficulty" : 5.1618000000000004,
+          "due" : "2027-01-19T07:00:00.000Z",
+          "labels_before" : [
+            "10 min",
+            "4 days",
+            "4 days",
+            "5 days"
+          ],
+          "lapses" : 0,
+          "rating" : 3,
+          "reviews" : 2,
+          "stability" : 3.7145000000000001,
+          "state" : "review"
+        }
+      ]
+    }
+  ]
+}

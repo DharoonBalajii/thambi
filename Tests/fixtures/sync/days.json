@@ -1,0 +1,105 @@
+{
+  "about": "Study days are counted per device and added up. A day counts for the streak when any device has a review or a minute. The streak counts back from today, or from yesterday when today has nothing yet.",
+  "cases": [
+    {
+      "name": "two devices on one day",
+      "today": "2026-12-24",
+      "rows": [
+        {
+          "day": "2026-12-24",
+          "device": "aaaaaaaa",
+          "reviews": 10,
+          "minutes": 25
+        },
+        {
+          "day": "2026-12-24",
+          "device": "bbbbbbbb",
+          "reviews": 5,
+          "minutes": 0
+        },
+        {
+          "day": "2026-12-23",
+          "device": "bbbbbbbb",
+          "reviews": 1,
+          "minutes": 0
+        }
+      ],
+      "reviewsToday": 15,
+      "minutesToday": 25,
+      "streak": 2,
+      "longest": 2
+    },
+    {
+      "name": "nothing yet today keeps the streak",
+      "today": "2026-12-24",
+      "rows": [
+        {
+          "day": "2026-12-23",
+          "device": "aaaaaaaa",
+          "reviews": 0,
+          "minutes": 15
+        },
+        {
+          "day": "2026-12-22",
+          "device": "aaaaaaaa",
+          "reviews": 3,
+          "minutes": 0
+        }
+      ],
+      "reviewsToday": 0,
+      "minutesToday": 0,
+      "streak": 2,
+      "longest": 2
+    },
+    {
+      "name": "a gap ends it, the longest run is kept",
+      "today": "2027-01-02",
+      "rows": [
+        {
+          "day": "2026-12-28",
+          "device": "aaaaaaaa",
+          "reviews": 1,
+          "minutes": 0
+        },
+        {
+          "day": "2026-12-29",
+          "device": "aaaaaaaa",
+          "reviews": 1,
+          "minutes": 0
+        },
+        {
+          "day": "2026-12-30",
+          "device": "bbbbbbbb",
+          "reviews": 1,
+          "minutes": 0
+        },
+        {
+          "day": "2027-01-02",
+          "device": "aaaaaaaa",
+          "reviews": 0,
+          "minutes": 1
+        }
+      ],
+      "reviewsToday": 0,
+      "minutesToday": 1,
+      "streak": 1,
+      "longest": 3
+    },
+    {
+      "name": "a row of zeros is not a study day",
+      "today": "2026-12-24",
+      "rows": [
+        {
+          "day": "2026-12-24",
+          "device": "aaaaaaaa",
+          "reviews": 0,
+          "minutes": 0
+        }
+      ],
+      "reviewsToday": 0,
+      "minutesToday": 0,
+      "streak": 0,
+      "longest": 0
+    }
+  ]
+}

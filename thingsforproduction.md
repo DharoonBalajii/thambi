@@ -13,6 +13,9 @@ What must be done before Thambi (Mac, Windows, and the Thambi Phone app in `mobi
 - [ ] Review rate limits for `/v1/sync`, `/v1/devices/*` and the reminder sender under real load.
 - [ ] Load test again with sync, pairing and push traffic (`load/`), and confirm memory stays under `MemoryMax=600M`.
 - [ ] Review `GLOBAL_DAILY_USD` and the per-student daily allowance for public numbers.
+- [ ] Restore one backup on another machine, as a test, and write down the steps.
+- [ ] A plan for the day the AI provider or the server is down: what students see, who gets the alarm, what to do first.
+- [ ] Decide whether new accounts need an invite code (`ACCOUNTS_NEED_INVITE`, off today).
 
 ## Firebase (notifications)
 
@@ -25,7 +28,9 @@ What must be done before Thambi (Mac, Windows, and the Thambi Phone app in `mobi
 
 - [ ] Release signing key made, backed up in two places, and Play App Signing turned on.
 - [ ] Play Store listing: screenshots, description, content rating, target audience (students; check rules for under-18 users).
-- [ ] Play Console data safety form: exam dates and documents are synced to Thambi Cloud; screenshots are sent to the AI and not kept; device token for notifications.
+- [ ] Play Console data safety form. Say all of this: username and account id; questions, photos and pages sent to the AI and not kept; synced notes, documents, cards, plans, study days and exam dates; the notification token; crash reports; how often and what kind of question is asked.
+- [ ] Play Console: the data deletion questions, with the address of a web page where an account can be deleted. Google asks for this page **and** a way inside the app.
+- [ ] Reports of AI answers reach you, and someone reads them. Google asks for a way to report an answer inside the app.
 - [ ] Privacy policy URL that covers the phone app.
 - [ ] Android 13+ notification permission flow tested on a real phone; Android 14 rules for full-screen and exact alarms checked (we use FCM, not exact alarms).
 - [ ] Crash reports (Sentry) with the same scrubbing rules as the Mac (`ThambiCrashScrub`), off until the privacy policy is agreed.
@@ -45,8 +50,17 @@ What must be done before Thambi (Mac, Windows, and the Thambi Phone app in `mobi
 - [ ] Same policy text in the Windows app and the phone app.
 - [ ] Decide on end-to-end encryption of synced items (key made on the device, server stores only sealed data). Optional, but worth it before public release.
 - [ ] A way for a student to delete all their synced data and devices from the phone and the Mac.
+- [ ] Publisher name, address and contact filled in the policy and the terms. The security contact in `SECURITY.md` is still a placeholder.
+- [ ] `Legal/TERMS.md` still describes the time when students brought their own AI key. Write it anew, with a lawyer.
+- [ ] The policy and the terms on a public web page.
+- [ ] India's data protection rules, whose main duties start on 13 May 2027, checked with a lawyer: the notice, consent and how to withdraw it, a contact for complaints, telling students and the Data Protection Board about a breach, how long logs are kept, and students under 18 (a parent's consent, or 18 and over only).
+- [ ] A support address, and a way to report a problem from inside each app.
 
 ## Mac and Windows
 
+- [ ] Mac: Developer ID signing, notarisation, a signed download, and a way to ship fixes.
+- [ ] Windows: run and checked on a real PC (`windows-to-test.md`), and a signed installer or the Microsoft Store.
+- [ ] First run on a clean account on each platform, once with VoiceOver or Narrator, and once with the keyboard only.
+- [ ] Every critical and high finding of the review in `REVIEW-FINDINGS.local.md` fixed or decided.
 - [ ] "Send to phone" stays off by default and is explained the first time.
 - [ ] Windows app gets sync later; until then say clearly that notes from Windows do not reach the phone.

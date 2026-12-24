@@ -16,8 +16,7 @@ policy and README sections that were taken out with it.
   "Do it for me" privacy section restored.
 - **Answers on this Mac** (Apple's on-device model or Ollama): switched off because every answer
   now comes from Thambi Cloud. Before shipping it: the Ask page menu and the privacy paragraph.
-- **Your own OpenRouter key** (Mac): removed as a choice. The Mac app answers only through Thambi
-  Cloud. The Windows app still uses the student's own key until Thambi Cloud is ported to it.
+- **Your own OpenRouter key**: removed as a choice. Every app answers only through Thambi Cloud.
 
 The rest of this file has two parts:
 

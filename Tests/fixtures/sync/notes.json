@@ -1,0 +1,25 @@
+{
+  "about": "A desktop note is a Markdown file whose name is its title. On the way to the phone a note that does not start with a heading gets its title as one; on the way back that heading is taken off again when it equals the title.",
+  "cases": [
+    {
+      "title": "Unit 2 deadlocks",
+      "file": "Four conditions:\n- mutual exclusion",
+      "document": "# Unit 2 deadlocks\n\nFour conditions:\n- mutual exclusion"
+    },
+    {
+      "title": "Unit 2 deadlocks",
+      "file": "# Deadlocks\n\nFour conditions",
+      "document": "# Deadlocks\n\nFour conditions"
+    },
+    {
+      "title": "Unit 2 deadlocks",
+      "file": "\n\n## Deadlocks\nFour conditions",
+      "document": "\n\n## Deadlocks\nFour conditions"
+    },
+    {
+      "title": "Empty note",
+      "file": "",
+      "document": "# Empty note\n\n"
+    }
+  ]
+}

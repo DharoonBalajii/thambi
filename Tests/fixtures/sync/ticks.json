@@ -1,0 +1,53 @@
+{
+  "about": "The id of a ticked plan task: \"t-\" and the first 40 hex characters of SHA-256 of \"<plan id>|<day>|<kind>|<unit>\" in UTF-8. A task with no unit has an empty last part.",
+  "ticks": [
+    {
+      "plan": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "day": "2026-12-24",
+      "kind": "learn",
+      "unit": "Unit 1 ER model",
+      "task": "2026-12-24|learn|Unit 1 ER model",
+      "id": "t-4bfb5101a22ba35e8b0b456ae23583034d18e516"
+    },
+    {
+      "plan": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "day": "2026-12-25",
+      "kind": "revise",
+      "unit": "Unit 1 ER model",
+      "task": "2026-12-25|revise|Unit 1 ER model",
+      "id": "t-3f62773f5c5de2f906c6cb237efb01b44057693e"
+    },
+    {
+      "plan": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "day": "2026-12-26",
+      "kind": "learn",
+      "unit": "அலகு 2 பரிமாற்றங்கள்",
+      "task": "2026-12-26|learn|அலகு 2 பரிமாற்றங்கள்",
+      "id": "t-ce38e8df82ded48d047eb9bababf8f3b64b3f1e3"
+    },
+    {
+      "plan": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "day": "2026-12-27",
+      "kind": "revise",
+      "unit": "Unit 3: B+ trees & hashing",
+      "task": "2026-12-27|revise|Unit 3: B+ trees & hashing",
+      "id": "t-32fa91bc91186e7490e8187fd5cb84816f49d6ee"
+    },
+    {
+      "plan": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "day": "2027-01-09",
+      "kind": "fullRevision",
+      "unit": null,
+      "task": "2027-01-09|fullRevision|",
+      "id": "t-6a066fb9c757a990af738daa2154aeb1cf558582"
+    },
+    {
+      "plan": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "day": "2027-01-09",
+      "kind": "papers",
+      "unit": null,
+      "task": "2027-01-09|papers|",
+      "id": "t-c47e08a16843ed5231438eb4b5f684b419ed4cf2"
+    }
+  ]
+}

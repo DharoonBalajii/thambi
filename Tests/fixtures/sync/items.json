@@ -1,0 +1,542 @@
+{
+  "about": "Bodies of synced items. `ok` says whether a device or the server accepts the body for that kind and id. `topics` is what every reader keeps of an exam's syllabus. See docs/SYNC-FORMAT.md.",
+  "items": [
+    {
+      "name": "a reviewed card",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T10:00:00.000Z\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+      "ok": true
+    },
+    {
+      "name": "a new card in Tamil, no source, no last review",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"கணினி என்றால் என்ன?\",\"back\":\"A machine that follows stored instructions.\",\"subject\":\"CS\",\"origin\":\"typed\",\"created\":\"2026-12-24T10:00:00.000Z\",\"state\":\"new\",\"stability\":0,\"difficulty\":0,\"due\":\"2026-12-24T10:00:00.000Z\",\"reviews\":0,\"lapses\":0}",
+      "ok": true
+    },
+    {
+      "name": "a card with a field from a later version",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T10:00:00.000Z\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":1,\"lapses\":0,\"colour\":\"blue\"}",
+      "ok": true
+    },
+    {
+      "name": "a card with no front",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T10:00:00.000Z\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+      "ok": false
+    },
+    {
+      "name": "a card with an empty back",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"  \",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T10:00:00.000Z\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+      "ok": false
+    },
+    {
+      "name": "a card with an unknown state",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"paused\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T10:00:00.000Z\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+      "ok": false
+    },
+    {
+      "name": "a card with a negative stability",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":-1,\"difficulty\":5.1618,\"due\":\"2026-12-28T10:00:00.000Z\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+      "ok": false
+    },
+    {
+      "name": "a card with a difficulty out of range",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":11,\"due\":\"2026-12-28T10:00:00.000Z\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+      "ok": false
+    },
+    {
+      "name": "a card with text where a number belongs",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T10:00:00.000Z\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":\"many\",\"lapses\":0}",
+      "ok": false
+    },
+    {
+      "name": "a card due on a date that cannot be read",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"What is 3NF?\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"tomorrow\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+      "ok": false
+    },
+    {
+      "name": "a card that is not JSON",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "front: What is 3NF?",
+      "ok": false
+    },
+    {
+      "name": "a card that is a list",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "[]",
+      "ok": false
+    },
+    {
+      "name": "a card whose front is too long",
+      "kind": "card",
+      "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+      "body": "{\"v\":1,\"front\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"back\":\"2NF and no transitive dependency.\",\"subject\":\"DBMS\",\"source\":\"Unit 2 notes, page 4\",\"origin\":\"material\",\"created\":\"2026-12-01T09:00:00.000Z\",\"state\":\"review\",\"stability\":3.7145,\"difficulty\":5.1618,\"due\":\"2026-12-28T10:00:00.000Z\",\"last_review\":\"2026-12-24T10:00:00.000Z\",\"reviews\":1,\"lapses\":0}",
+      "ok": false
+    },
+    {
+      "name": "a plan",
+      "kind": "plan",
+      "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "body": "{\"v\":1,\"subject\":\"DBMS\",\"exam_date\":\"2027-01-10\",\"units\":[\"Unit 1 ER model\",\"Unit 2 Transactions\"],\"days\":[{\"day\":\"2026-12-24\",\"tasks\":[{\"kind\":\"learn\",\"unit\":\"Unit 1 ER model\"}]},{\"day\":\"2026-12-25\",\"tasks\":[{\"kind\":\"revise\",\"unit\":\"Unit 1 ER model\"},{\"kind\":\"learn\",\"unit\":\"Unit 2 Transactions\"}]},{\"day\":\"2027-01-09\",\"tasks\":[{\"kind\":\"fullRevision\"},{\"kind\":\"papers\"}]}],\"questions\":[{\"text\":\"Explain the ACID properties with an example.\",\"asked\":4,\"years\":[\"2022\",\"2023\"],\"marks\":16,\"unit\":\"Unit 2 Transactions\",\"topic\":\"ACID\"}]}",
+      "ok": true
+    },
+    {
+      "name": "a plan with no questions",
+      "kind": "plan",
+      "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "body": "{\"v\":1,\"subject\":\"DBMS\",\"exam_date\":\"2027-01-10\",\"units\":[\"Unit 1 ER model\",\"Unit 2 Transactions\"],\"days\":[{\"day\":\"2026-12-24\",\"tasks\":[{\"kind\":\"learn\",\"unit\":\"Unit 1 ER model\"}]},{\"day\":\"2026-12-25\",\"tasks\":[{\"kind\":\"revise\",\"unit\":\"Unit 1 ER model\"},{\"kind\":\"learn\",\"unit\":\"Unit 2 Transactions\"}]},{\"day\":\"2027-01-09\",\"tasks\":[{\"kind\":\"fullRevision\"},{\"kind\":\"papers\"}]}]}",
+      "ok": true
+    },
+    {
+      "name": "a plan for a date that does not exist",
+      "kind": "plan",
+      "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "body": "{\"v\":1,\"subject\":\"DBMS\",\"exam_date\":\"2027-02-30\",\"units\":[\"Unit 1 ER model\",\"Unit 2 Transactions\"],\"days\":[{\"day\":\"2026-12-24\",\"tasks\":[{\"kind\":\"learn\",\"unit\":\"Unit 1 ER model\"}]},{\"day\":\"2026-12-25\",\"tasks\":[{\"kind\":\"revise\",\"unit\":\"Unit 1 ER model\"},{\"kind\":\"learn\",\"unit\":\"Unit 2 Transactions\"}]},{\"day\":\"2027-01-09\",\"tasks\":[{\"kind\":\"fullRevision\"},{\"kind\":\"papers\"}]}],\"questions\":[{\"text\":\"Explain the ACID properties with an example.\",\"asked\":4,\"years\":[\"2022\",\"2023\"],\"marks\":16,\"unit\":\"Unit 2 Transactions\",\"topic\":\"ACID\"}]}",
+      "ok": false
+    },
+    {
+      "name": "a plan with a task of an unknown kind",
+      "kind": "plan",
+      "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "body": "{\"v\":1,\"subject\":\"DBMS\",\"exam_date\":\"2027-01-10\",\"units\":[\"Unit 1 ER model\",\"Unit 2 Transactions\"],\"days\":[{\"day\":\"2026-12-24\",\"tasks\":[{\"kind\":\"sleep\"}]}],\"questions\":[{\"text\":\"Explain the ACID properties with an example.\",\"asked\":4,\"years\":[\"2022\",\"2023\"],\"marks\":16,\"unit\":\"Unit 2 Transactions\",\"topic\":\"ACID\"}]}",
+      "ok": false
+    },
+    {
+      "name": "a plan with too many units",
+      "kind": "plan",
+      "id": "7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+      "body": "{\"v\":1,\"subject\":\"DBMS\",\"exam_date\":\"2027-01-10\",\"units\":[\"Unit 1\",\"Unit 2\",\"Unit 3\",\"Unit 4\",\"Unit 5\",\"Unit 6\",\"Unit 7\",\"Unit 8\",\"Unit 9\",\"Unit 10\",\"Unit 11\",\"Unit 12\",\"Unit 13\",\"Unit 14\",\"Unit 15\",\"Unit 16\",\"Unit 17\",\"Unit 18\",\"Unit 19\",\"Unit 20\",\"Unit 21\"],\"days\":[{\"day\":\"2026-12-24\",\"tasks\":[{\"kind\":\"learn\",\"unit\":\"Unit 1 ER model\"}]},{\"day\":\"2026-12-25\",\"tasks\":[{\"kind\":\"revise\",\"unit\":\"Unit 1 ER model\"},{\"kind\":\"learn\",\"unit\":\"Unit 2 Transactions\"}]},{\"day\":\"2027-01-09\",\"tasks\":[{\"kind\":\"fullRevision\"},{\"kind\":\"papers\"}]}],\"questions\":[{\"text\":\"Explain the ACID properties with an example.\",\"asked\":4,\"years\":[\"2022\",\"2023\"],\"marks\":16,\"unit\":\"Unit 2 Transactions\",\"topic\":\"ACID\"}]}",
+      "ok": false
+    },
+    {
+      "name": "a tick",
+      "kind": "tick",
+      "id": "t-4bfb5101a22ba35e8b0b456ae23583034d18e516",
+      "body": "{\"v\":1,\"plan\":\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\",\"task\":\"2026-12-24|learn|Unit 1 ER model\",\"done\":true}",
+      "ok": true
+    },
+    {
+      "name": "a tick taken back",
+      "kind": "tick",
+      "id": "t-4bfb5101a22ba35e8b0b456ae23583034d18e516",
+      "body": "{\"v\":1,\"plan\":\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\",\"task\":\"2026-12-24|learn|Unit 1 ER model\",\"done\":false}",
+      "ok": true
+    },
+    {
+      "name": "a tick whose id does not match its task",
+      "kind": "tick",
+      "id": "t-4bfb5101a22ba35e8b0b456ae23583034d18e516",
+      "body": "{\"v\":1,\"plan\":\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\",\"task\":\"2026-12-25|learn|Unit 1 ER model\",\"done\":true}",
+      "ok": false
+    },
+    {
+      "name": "a tick with done as text",
+      "kind": "tick",
+      "id": "t-4bfb5101a22ba35e8b0b456ae23583034d18e516",
+      "body": "{\"v\":1,\"plan\":\"7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172\",\"task\":\"2026-12-24|learn|Unit 1 ER model\",\"done\":\"yes\"}",
+      "ok": false
+    },
+    {
+      "name": "a study day",
+      "kind": "day",
+      "id": "d-20261224-k3v9x2ab",
+      "body": "{\"v\":1,\"day\":\"2026-12-24\",\"device\":\"k3v9x2ab\",\"reviews\":12,\"minutes\":25}",
+      "ok": true
+    },
+    {
+      "name": "a study day whose id does not match",
+      "kind": "day",
+      "id": "d-20261224-k3v9x2ab",
+      "body": "{\"v\":1,\"day\":\"2026-12-25\",\"device\":\"k3v9x2ab\",\"reviews\":12,\"minutes\":25}",
+      "ok": false
+    },
+    {
+      "name": "a study day with more minutes than a day has",
+      "kind": "day",
+      "id": "d-20261224-k3v9x2ab",
+      "body": "{\"v\":1,\"day\":\"2026-12-24\",\"device\":\"k3v9x2ab\",\"reviews\":0,\"minutes\":1441}",
+      "ok": false
+    },
+    {
+      "name": "a study day with a negative count",
+      "kind": "day",
+      "id": "d-20261224-k3v9x2ab",
+      "body": "{\"v\":1,\"day\":\"2026-12-24\",\"device\":\"k3v9x2ab\",\"reviews\":-1,\"minutes\":0}",
+      "ok": false
+    },
+    {
+      "name": "a scanned page",
+      "kind": "scan_page",
+      "id": "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01",
+      "body": "{\"v\":1,\"scan\":\"9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d\",\"page\":1,\"pages\":3,\"title\":\"Unit 3 notes\",\"subject\":\"DBMS\",\"type\":\"image/jpeg\",\"data\":\"/9j/4AAQSkZJRg==\"}",
+      "ok": true
+    },
+    {
+      "name": "a scanned page with no subject",
+      "kind": "scan_page",
+      "id": "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01",
+      "body": "{\"v\":1,\"scan\":\"9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d\",\"page\":1,\"pages\":3,\"title\":\"Unit 3 notes\",\"type\":\"image/jpeg\",\"data\":\"/9j/4AAQSkZJRg==\"}",
+      "ok": true
+    },
+    {
+      "name": "a scanned page after the last page",
+      "kind": "scan_page",
+      "id": "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-04",
+      "body": "{\"v\":1,\"scan\":\"9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d\",\"page\":4,\"pages\":3,\"title\":\"Unit 3 notes\",\"subject\":\"DBMS\",\"type\":\"image/jpeg\",\"data\":\"/9j/4AAQSkZJRg==\"}",
+      "ok": false
+    },
+    {
+      "name": "a scanned page whose id does not match",
+      "kind": "scan_page",
+      "id": "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-02",
+      "body": "{\"v\":1,\"scan\":\"9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d\",\"page\":1,\"pages\":3,\"title\":\"Unit 3 notes\",\"subject\":\"DBMS\",\"type\":\"image/jpeg\",\"data\":\"/9j/4AAQSkZJRg==\"}",
+      "ok": false
+    },
+    {
+      "name": "a scanned page that is not a JPEG",
+      "kind": "scan_page",
+      "id": "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01",
+      "body": "{\"v\":1,\"scan\":\"9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d\",\"page\":1,\"pages\":3,\"title\":\"Unit 3 notes\",\"subject\":\"DBMS\",\"type\":\"image/jpeg\",\"data\":\"iVBORw0KGgo=\"}",
+      "ok": false
+    },
+    {
+      "name": "a scanned page of another type",
+      "kind": "scan_page",
+      "id": "9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d-01",
+      "body": "{\"v\":1,\"scan\":\"9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d\",\"page\":1,\"pages\":3,\"title\":\"Unit 3 notes\",\"subject\":\"DBMS\",\"type\":\"text/html\",\"data\":\"/9j/4AAQSkZJRg==\"}",
+      "ok": false
+    },
+    {
+      "name": "an exam with its syllabus",
+      "kind": "exam",
+      "id": "5c0e8f4a-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+      "body": "{\"subject\":\"DBMS\",\"date\":\"2027-01-10\",\"start\":\"10:00\",\"end\":\"13:00\",\"venue\":\"Hall A\",\"reminders\":[\"d7\",\"d1\"],\"topics\":[{\"text\":\"ER model\",\"done\":true},{\"text\":\"இயல்பாக்கம்\",\"done\":false}]}",
+      "ok": true,
+      "topics": [
+        {
+          "text": "ER model",
+          "done": true
+        },
+        {
+          "text": "இயல்பாக்கம்",
+          "done": false
+        }
+      ]
+    },
+    {
+      "name": "an exam with no syllabus",
+      "kind": "exam",
+      "id": "5c0e8f4a-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+      "body": "{\"subject\":\"DBMS\",\"date\":\"2027-01-10\",\"start\":\"10:00\",\"end\":\"13:00\",\"venue\":\"Hall A\",\"reminders\":[\"d7\",\"d1\"]}",
+      "ok": true,
+      "topics": []
+    },
+    {
+      "name": "an exam whose syllabus is too long: later topics and longer text are cut",
+      "kind": "exam",
+      "id": "5c0e8f4a-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+      "body": "{\"subject\":\"DBMS\",\"date\":\"2027-01-10\",\"start\":\"10:00\",\"end\":\"13:00\",\"venue\":\"Hall A\",\"reminders\":[\"d7\",\"d1\"],\"topics\":[{\"text\":\"Topic 1\",\"done\":false},{\"text\":\"Relational algebra Relational algebra Relational algebra Relational algebra Relational algebra Relational algebra Relational algebra\",\"done\":false},{\"text\":\"Topic 3\",\"done\":false},{\"text\":\"Topic 4\",\"done\":true},{\"text\":\"Topic 5\",\"done\":false},{\"text\":\"Topic 6\",\"done\":true},{\"text\":\"Topic 7\",\"done\":false},{\"text\":\"Topic 8\",\"done\":true},{\"text\":\"Topic 9\",\"done\":false},{\"text\":\"Topic 10\",\"done\":true},{\"text\":\"Topic 11\",\"done\":false},{\"text\":\"Topic 12\",\"done\":true},{\"text\":\"Topic 13\",\"done\":false},{\"text\":\"Topic 14\",\"done\":true},{\"text\":\"Topic 15\",\"done\":false},{\"text\":\"Topic 16\",\"done\":true},{\"text\":\"Topic 17\",\"done\":false},{\"text\":\"Topic 18\",\"done\":true},{\"text\":\"Topic 19\",\"done\":false},{\"text\":\"Topic 20\",\"done\":true},{\"text\":\"Topic 21\",\"done\":false},{\"text\":\"Topic 22\",\"done\":true},{\"text\":\"Topic 23\",\"done\":false},{\"text\":\"Topic 24\",\"done\":true},{\"text\":\"Topic 25\",\"done\":false},{\"text\":\"Topic 26\",\"done\":true},{\"text\":\"Topic 27\",\"done\":false},{\"text\":\"Topic 28\",\"done\":true},{\"text\":\"Topic 29\",\"done\":false},{\"text\":\"Topic 30\",\"done\":true},{\"text\":\"Topic 31\",\"done\":false},{\"text\":\"Topic 32\",\"done\":true},{\"text\":\"Topic 33\",\"done\":false},{\"text\":\"Topic 34\",\"done\":true},{\"text\":\"Topic 35\",\"done\":false},{\"text\":\"Topic 36\",\"done\":true},{\"text\":\"Topic 37\",\"done\":false},{\"text\":\"Topic 38\",\"done\":true},{\"text\":\"Topic 39\",\"done\":false},{\"text\":\"Topic 40\",\"done\":true},{\"text\":\"Topic 41\",\"done\":false},{\"text\":\"Topic 42\",\"done\":true},{\"text\":\"Topic 43\",\"done\":false},{\"text\":\"Topic 44\",\"done\":true},{\"text\":\"Topic 45\",\"done\":false},{\"text\":\"Topic 46\",\"done\":true},{\"text\":\"Topic 47\",\"done\":false},{\"text\":\"Topic 48\",\"done\":true},{\"text\":\"Topic 49\",\"done\":false},{\"text\":\"Topic 50\",\"done\":true},{\"text\":\"Topic 51\",\"done\":false},{\"text\":\"Topic 52\",\"done\":true},{\"text\":\"Topic 53\",\"done\":false},{\"text\":\"Topic 54\",\"done\":true},{\"text\":\"Topic 55\",\"done\":false},{\"text\":\"Topic 56\",\"done\":true},{\"text\":\"Topic 57\",\"done\":false},{\"text\":\"Topic 58\",\"done\":true},{\"text\":\"Topic 59\",\"done\":false},{\"text\":\"Topic 60\",\"done\":true},{\"text\":\"Topic 61\",\"done\":false},{\"text\":\"Topic 62\",\"done\":true},{\"text\":\"Topic 63\",\"done\":false},{\"text\":\"Topic 64\",\"done\":true},{\"text\":\"Topic 65\",\"done\":false}]}",
+      "ok": true,
+      "topics": [
+        {
+          "text": "Topic 1",
+          "done": false
+        },
+        {
+          "text": "Relational algebra Relational algebra Relational algebra Relational algebra Relational algebra Relational algebra Relati",
+          "done": false
+        },
+        {
+          "text": "Topic 3",
+          "done": false
+        },
+        {
+          "text": "Topic 4",
+          "done": true
+        },
+        {
+          "text": "Topic 5",
+          "done": false
+        },
+        {
+          "text": "Topic 6",
+          "done": true
+        },
+        {
+          "text": "Topic 7",
+          "done": false
+        },
+        {
+          "text": "Topic 8",
+          "done": true
+        },
+        {
+          "text": "Topic 9",
+          "done": false
+        },
+        {
+          "text": "Topic 10",
+          "done": true
+        },
+        {
+          "text": "Topic 11",
+          "done": false
+        },
+        {
+          "text": "Topic 12",
+          "done": true
+        },
+        {
+          "text": "Topic 13",
+          "done": false
+        },
+        {
+          "text": "Topic 14",
+          "done": true
+        },
+        {
+          "text": "Topic 15",
+          "done": false
+        },
+        {
+          "text": "Topic 16",
+          "done": true
+        },
+        {
+          "text": "Topic 17",
+          "done": false
+        },
+        {
+          "text": "Topic 18",
+          "done": true
+        },
+        {
+          "text": "Topic 19",
+          "done": false
+        },
+        {
+          "text": "Topic 20",
+          "done": true
+        },
+        {
+          "text": "Topic 21",
+          "done": false
+        },
+        {
+          "text": "Topic 22",
+          "done": true
+        },
+        {
+          "text": "Topic 23",
+          "done": false
+        },
+        {
+          "text": "Topic 24",
+          "done": true
+        },
+        {
+          "text": "Topic 25",
+          "done": false
+        },
+        {
+          "text": "Topic 26",
+          "done": true
+        },
+        {
+          "text": "Topic 27",
+          "done": false
+        },
+        {
+          "text": "Topic 28",
+          "done": true
+        },
+        {
+          "text": "Topic 29",
+          "done": false
+        },
+        {
+          "text": "Topic 30",
+          "done": true
+        },
+        {
+          "text": "Topic 31",
+          "done": false
+        },
+        {
+          "text": "Topic 32",
+          "done": true
+        },
+        {
+          "text": "Topic 33",
+          "done": false
+        },
+        {
+          "text": "Topic 34",
+          "done": true
+        },
+        {
+          "text": "Topic 35",
+          "done": false
+        },
+        {
+          "text": "Topic 36",
+          "done": true
+        },
+        {
+          "text": "Topic 37",
+          "done": false
+        },
+        {
+          "text": "Topic 38",
+          "done": true
+        },
+        {
+          "text": "Topic 39",
+          "done": false
+        },
+        {
+          "text": "Topic 40",
+          "done": true
+        },
+        {
+          "text": "Topic 41",
+          "done": false
+        },
+        {
+          "text": "Topic 42",
+          "done": true
+        },
+        {
+          "text": "Topic 43",
+          "done": false
+        },
+        {
+          "text": "Topic 44",
+          "done": true
+        },
+        {
+          "text": "Topic 45",
+          "done": false
+        },
+        {
+          "text": "Topic 46",
+          "done": true
+        },
+        {
+          "text": "Topic 47",
+          "done": false
+        },
+        {
+          "text": "Topic 48",
+          "done": true
+        },
+        {
+          "text": "Topic 49",
+          "done": false
+        },
+        {
+          "text": "Topic 50",
+          "done": true
+        },
+        {
+          "text": "Topic 51",
+          "done": false
+        },
+        {
+          "text": "Topic 52",
+          "done": true
+        },
+        {
+          "text": "Topic 53",
+          "done": false
+        },
+        {
+          "text": "Topic 54",
+          "done": true
+        },
+        {
+          "text": "Topic 55",
+          "done": false
+        },
+        {
+          "text": "Topic 56",
+          "done": true
+        },
+        {
+          "text": "Topic 57",
+          "done": false
+        },
+        {
+          "text": "Topic 58",
+          "done": true
+        },
+        {
+          "text": "Topic 59",
+          "done": false
+        },
+        {
+          "text": "Topic 60",
+          "done": true
+        }
+      ]
+    },
+    {
+      "name": "an exam with topics that do not fit: only those are left out",
+      "kind": "exam",
+      "id": "5c0e8f4a-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+      "body": "{\"subject\":\"DBMS\",\"date\":\"2027-01-10\",\"start\":\"10:00\",\"end\":\"13:00\",\"venue\":\"Hall A\",\"reminders\":[\"d7\",\"d1\"],\"topics\":[{\"text\":\"  \",\"done\":true},{\"text\":5,\"done\":true},\"Joins\",{\"text\":\"Joins\"},{\"text\":\"Indexes\",\"done\":\"yes\"}]}",
+      "ok": true,
+      "topics": [
+        {
+          "text": "Joins",
+          "done": false
+        },
+        {
+          "text": "Indexes",
+          "done": false
+        }
+      ]
+    },
+    {
+      "name": "an exam whose syllabus is not a list",
+      "kind": "exam",
+      "id": "5c0e8f4a-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+      "body": "{\"subject\":\"DBMS\",\"date\":\"2027-01-10\",\"start\":\"10:00\",\"end\":\"13:00\",\"venue\":\"Hall A\",\"reminders\":[\"d7\",\"d1\"],\"topics\":\"everything\"}",
+      "ok": true,
+      "topics": []
+    },
+    {
+      "name": "an exam on a date that does not exist",
+      "kind": "exam",
+      "id": "5c0e8f4a-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+      "body": "{\"subject\":\"DBMS\",\"date\":\"2027-02-30\",\"start\":\"10:00\",\"end\":\"13:00\",\"venue\":\"Hall A\",\"reminders\":[\"d7\",\"d1\"]}",
+      "ok": false
+    },
+    {
+      "name": "an exam with no subject",
+      "kind": "exam",
+      "id": "5c0e8f4a-1b2c-4d3e-8f90-a1b2c3d4e5f6",
+      "body": "{\"date\":\"2027-01-10\"}",
+      "ok": false
+    }
+  ]
+}

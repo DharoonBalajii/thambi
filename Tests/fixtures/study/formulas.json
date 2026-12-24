@@ -1,0 +1,582 @@
+{
+  "about": "Formulas in answers, as StudyMath reads them on the Mac (StudyMath.swift). Every port must give the same text for each one. 'formulas': LaTeX and the one line of text it becomes. 'inline': a sentence before and after its formulas are written out. 'answers': an answer split at the formulas that stand on their own, and the whole of it as plain text.",
+  "formulas": [
+    {
+      "latex": "E = mc^2",
+      "linear": "E = mc²"
+    },
+    {
+      "latex": "\\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}",
+      "linear": "(−b ± √(b² − 4ac))/2a"
+    },
+    {
+      "latex": "x_{i+1}^{2}",
+      "linear": "xᵢ₊₁²"
+    },
+    {
+      "latex": "\\sum_{i=1}^{n} i",
+      "linear": "∑ᵢ₌₁ⁿi"
+    },
+    {
+      "latex": "\\sin\\theta \\leq 1",
+      "linear": "sin θ ≤ 1"
+    },
+    {
+      "latex": "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}",
+      "linear": "(a, b; c, d)"
+    },
+    {
+      "latex": "\\vec{F} = m\\vec{a}",
+      "linear": "F⃗ = ma⃗"
+    },
+    {
+      "latex": "\\left( \\frac{1}{2} \\right)^n",
+      "linear": "(1/2)ⁿ"
+    },
+    {
+      "latex": "O(n \\log n)",
+      "linear": "O(nlog n)"
+    },
+    {
+      "latex": "90^\\circ",
+      "linear": "90°"
+    },
+    {
+      "latex": "\\unknownthing{x}",
+      "linear": "unknownthingx"
+    },
+    {
+      "latex": "f(x) = \\begin{cases} x & x > 0 \\\\ -x & x \\le 0 \\end{cases}",
+      "linear": "f(x) = {x, x > 0; −x, x ≤ 0"
+    },
+    {
+      "latex": "A \\rightarrow B",
+      "linear": "A → B"
+    },
+    {
+      "latex": "2H_2 + O_2 \\rightarrow 2H_2O",
+      "linear": "2H₂ + O₂ → 2H₂O"
+    },
+    {
+      "latex": "{a \\rightarrow b}",
+      "linear": "a → b"
+    },
+    {
+      "latex": "\\frac{a \\rightarrow b}{c}",
+      "linear": "(a → b)/c"
+    },
+    {
+      "latex": "N_2 + 3H_2 \\rightleftharpoons 2NH_3",
+      "linear": "N₂ + 3H₂⇌2NH₃"
+    },
+    {
+      "latex": "\\left( a \\rightarrow b \\right)",
+      "linear": "(a → b)"
+    },
+    {
+      "latex": "\\begin{aligned} A &\\rightarrow \\alpha \\\\ B &= \\beta \\end{aligned}",
+      "linear": "A → α; B = β"
+    },
+    {
+      "latex": "a \\not= b",
+      "linear": "a ≠ b"
+    },
+    {
+      "latex": "x \\not\\in A",
+      "linear": "x∉A"
+    },
+    {
+      "latex": "A \\not\\subset B",
+      "linear": "A⊄B"
+    },
+    {
+      "latex": "a \\not\\equiv b \\pmod{n}",
+      "linear": "a≢b(mod n)"
+    },
+    {
+      "latex": "\\not p",
+      "linear": "¬p"
+    },
+    {
+      "latex": "x \\notin A",
+      "linear": "x∉A"
+    },
+    {
+      "latex": "\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1",
+      "linear": "lim_(x → 0)(sin x)/x = 1"
+    },
+    {
+      "latex": "\\int_0^1 x^2 \\, dx = \\frac{1}{3}",
+      "linear": "∫₀¹x² dx = 1/3"
+    },
+    {
+      "latex": "\\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}",
+      "linear": "∫_(−∞)^∞e^(−x²)dx = √π"
+    },
+    {
+      "latex": "\\oint \\vec{E} \\cdot d\\vec{A} = \\frac{Q}{\\varepsilon_0}",
+      "linear": "∮E⃗ · dA⃗ = Q/ε₀"
+    },
+    {
+      "latex": "\\overline{AB}",
+      "linear": "ĀB̄"
+    },
+    {
+      "latex": "\\hat{y}",
+      "linear": "ŷ"
+    },
+    {
+      "latex": "\\bar{x} = \\frac{1}{n}\\sum_{i=1}^n x_i",
+      "linear": "x̄ = 1/n∑ᵢ₌₁ⁿxᵢ"
+    },
+    {
+      "latex": "\\sqrt[3]{x+1}",
+      "linear": "∛(x + 1)"
+    },
+    {
+      "latex": "\\sqrt[n]{x}",
+      "linear": "ⁿ√x"
+    },
+    {
+      "latex": "\\sqrt{x}",
+      "linear": "√x"
+    },
+    {
+      "latex": "\\binom{n}{k} = \\frac{n!}{k!(n-k)!}",
+      "linear": "C(n, k) = (n!)/(k!(n − k)!)"
+    },
+    {
+      "latex": "f'(x)",
+      "linear": "f′(x)"
+    },
+    {
+      "latex": "f''(x)^2",
+      "linear": "f′′(x)²"
+    },
+    {
+      "latex": "\\mathbb{R}^n",
+      "linear": "ℝⁿ"
+    },
+    {
+      "latex": "\\mathcal{L}\\{f(t)\\}",
+      "linear": "ℒ{f(t)}"
+    },
+    {
+      "latex": "x_1, x_2, \\ldots, x_n",
+      "linear": "x₁, x₂, …, xₙ"
+    },
+    {
+      "latex": "a = -b",
+      "linear": "a = −b"
+    },
+    {
+      "latex": "(-b)",
+      "linear": "(−b)"
+    },
+    {
+      "latex": "\\text{speed} = \\frac{\\text{distance}}{\\text{time}}",
+      "linear": "speed = distance/time"
+    },
+    {
+      "latex": "\\det A = 0",
+      "linear": "det A = 0"
+    },
+    {
+      "latex": "\\log_2 n",
+      "linear": "log₂n"
+    },
+    {
+      "latex": "\\log(n)",
+      "linear": "log(n)"
+    },
+    {
+      "latex": "\\Delta H < 0",
+      "linear": "ΔH < 0"
+    },
+    {
+      "latex": "2^{10}",
+      "linear": "2¹⁰"
+    },
+    {
+      "latex": "10^{-3}",
+      "linear": "10⁻³"
+    },
+    {
+      "latex": "e^{i\\pi} + 1 = 0",
+      "linear": "e^(iπ) + 1 = 0"
+    },
+    {
+      "latex": "\\therefore x = 2",
+      "linear": "∴x = 2"
+    },
+    {
+      "latex": "10\\%",
+      "linear": "10%"
+    },
+    {
+      "latex": "a\\quad b",
+      "linear": "a b"
+    },
+    {
+      "latex": "\\begin{bmatrix} 1 & 2 \\\\ 3 & 4 \\end{bmatrix}",
+      "linear": "[1, 2; 3, 4]"
+    },
+    {
+      "latex": "\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix} = ad - bc",
+      "linear": "|a, b; c, d| = ad − bc"
+    },
+    {
+      "latex": "\\begin{bmatrix} 1 & & 3 \\\\ & 5 & \\end{bmatrix}",
+      "linear": "[1, 3; 5]"
+    },
+    {
+      "latex": "\\left\\{ \\begin{array}{ll} 1 & x \\ge 0 \\\\ 0 & x < 0 \\end{array} \\right.",
+      "linear": "{1 x ≥ 0; 0 x < 0"
+    },
+    {
+      "latex": "\\left| x \\right|",
+      "linear": "|x|"
+    },
+    {
+      "latex": "\\left\\lfloor \\frac{n}{2} \\right\\rfloor",
+      "linear": "⌊n/2⌋"
+    },
+    {
+      "latex": "\\frac12",
+      "linear": "1/2"
+    },
+    {
+      "latex": "\\frac{\\partial u}{\\partial t}",
+      "linear": "(∂u)/(∂t)"
+    },
+    {
+      "latex": "\\sum\\limits_{i=0}^{n} x_i",
+      "linear": "∑ᵢ₌₀ⁿxᵢ"
+    },
+    {
+      "latex": "\\max_{x \\in S} f(x)",
+      "linear": "max_(x ∈ S)f(x)"
+    },
+    {
+      "latex": "\\overset{\\Delta}{\\rightarrow}",
+      "linear": " → ^Δ"
+    },
+    {
+      "latex": "\\underset{x}{\\min}",
+      "linear": "minₓ"
+    },
+    {
+      "latex": "\\mathbf{v} \\times \\mathbf{B}",
+      "linear": "v × B"
+    },
+    {
+      "latex": "\\boldsymbol{\\alpha}",
+      "linear": "α"
+    },
+    {
+      "latex": "\\sigma_{x} \\approx 0.45",
+      "linear": "σₓ ≈ 0.45"
+    },
+    {
+      "latex": "3.14r^2",
+      "linear": "3.14r²"
+    },
+    {
+      "latex": "x^\\prime",
+      "linear": "x′"
+    },
+    {
+      "latex": "\\|x\\|",
+      "linear": "‖x‖"
+    },
+    {
+      "latex": "\\langle x, y \\rangle",
+      "linear": "⟨x, y⟩"
+    },
+    {
+      "latex": "\\neg p \\lor q",
+      "linear": "¬p ∨ q"
+    },
+    {
+      "latex": "p \\Rightarrow q \\iff \\lnot q \\Rightarrow \\lnot p",
+      "linear": "p ⇒ q ⇔ ¬q ⇒ ¬p"
+    },
+    {
+      "latex": "A \\cup B \\subseteq C",
+      "linear": "A ∪ B ⊆ C"
+    },
+    {
+      "latex": "(A \\bowtie B)",
+      "linear": "(A⋈B)"
+    },
+    {
+      "latex": "\\pi_{name}(\\sigma_{age > 18}(Student))",
+      "linear": "πₙₐₘₑ(σ_(age > 18)(Student))"
+    },
+    {
+      "latex": "T(n) = 2T(n/2) + O(n)",
+      "linear": "T(n) = 2T(n/2) + O(n)"
+    },
+    {
+      "latex": "\\displaystyle \\sum_{k} k",
+      "linear": "∑ₖk"
+    },
+    {
+      "latex": "\\text{வேகம்} = \\frac{d}{t}",
+      "linear": "வேகம் = d/t"
+    },
+    {
+      "latex": "\\text{गति} = \\frac{d}{t}",
+      "linear": "गति = d/t"
+    },
+    {
+      "latex": "\\color{red} x",
+      "linear": "x"
+    },
+    {
+      "latex": "\\textcolor{red}{x} + 1",
+      "linear": "x + 1"
+    },
+    {
+      "latex": "x\\!y\\;z",
+      "linear": "xy z"
+    },
+    {
+      "latex": "\\tag{1} x",
+      "linear": "x"
+    },
+    {
+      "latex": "a \\\\ b & c",
+      "linear": "a bc"
+    },
+    {
+      "latex": "\\right) x",
+      "linear": ")x"
+    },
+    {
+      "latex": "\\end{x} x",
+      "linear": "x"
+    },
+    {
+      "latex": "\\frac{1",
+      "linear": "1/"
+    },
+    {
+      "latex": "x^",
+      "linear": "x"
+    },
+    {
+      "latex": "_^_^",
+      "linear": "_^_^"
+    },
+    {
+      "latex": "}}}{{{",
+      "linear": ""
+    },
+    {
+      "latex": "\\sqrt[",
+      "linear": "√"
+    },
+    {
+      "latex": "",
+      "linear": ""
+    }
+  ],
+  "inline": [
+    {
+      "text": "The value $x^2$ and \\(y_1\\).",
+      "shown": "The value x² and y₁."
+    },
+    {
+      "text": "It costs $5 to $10 a month, or $20.",
+      "shown": "It costs $5 to $10 a month, or $20."
+    },
+    {
+      "text": "Run `echo $HOME and $PATH` now",
+      "shown": "Run `echo $HOME and $PATH` now"
+    },
+    {
+      "text": "time is $O(n)$ and $n$",
+      "shown": "time is O(n) and n"
+    },
+    {
+      "text": "So $E = mc^2$, and $F=ma$.",
+      "shown": "So E = mc², and F = ma."
+    },
+    {
+      "text": "A $5 pen and a $10 book",
+      "shown": "A $5 pen and a $10 book"
+    },
+    {
+      "text": "US$5 and $x$",
+      "shown": "US$5 and x"
+    },
+    {
+      "text": "\\$x^2\\$ stays",
+      "shown": "\\$x^2\\$ stays"
+    },
+    {
+      "text": "$ x^2 $ stays",
+      "shown": "$ x^2 $ stays"
+    },
+    {
+      "text": "$x^2$3 stays",
+      "shown": "$x^2$3 stays"
+    },
+    {
+      "text": "Energy \\(\\frac{1}{2}mv^2\\) in joules",
+      "shown": "Energy 1/2mv² in joules"
+    },
+    {
+      "text": "சமன்பாடு $x^2$ ஆகும்",
+      "shown": "சமன்பாடு x² ஆகும்"
+    },
+    {
+      "text": "இது$x^2$ஆகும்",
+      "shown": "இது$x^2$ஆகும்"
+    },
+    {
+      "text": "சமன்பாடு $\\frac{d}{t}$ ஆகும்",
+      "shown": "சமன்பாடு d/t ஆகும்"
+    },
+    {
+      "text": "मान $x^2$ है",
+      "shown": "मान x² है"
+    },
+    {
+      "text": "यह की$x^2$है",
+      "shown": "यह की$x^2$है"
+    },
+    {
+      "text": "no formula here",
+      "shown": "no formula here"
+    },
+    {
+      "text": "",
+      "shown": ""
+    },
+    {
+      "text": "$\\rightarrow$ and $a \\rightarrow b$",
+      "shown": " →  and a → b"
+    },
+    {
+      "text": "a line $x\n+ y$ broken",
+      "shown": "a line $x\n+ y$ broken"
+    },
+    {
+      "text": "$aaaaaaaaaaaaaaaaaaaaaaaaa$ is no formula",
+      "shown": "$aaaaaaaaaaaaaaaaaaaaaaaaa$ is no formula"
+    },
+    {
+      "text": "$கணம்$ short",
+      "shown": "கணம் short"
+    }
+  ],
+  "answers": [
+    {
+      "text": "So\n$$a+b$$\nand \\[c\\] end",
+      "readable": "So\n\na + b\n\nand \nc\n end",
+      "pieces": [
+        {
+          "text": "So\n"
+        },
+        {
+          "formula": "a+b"
+        },
+        {
+          "text": "\nand "
+        },
+        {
+          "formula": "c"
+        },
+        {
+          "text": " end"
+        }
+      ]
+    },
+    {
+      "text": "a $$\\frac{1}{2}$$ b",
+      "readable": "a \n1/2\n b",
+      "pieces": [
+        {
+          "text": "a "
+        },
+        {
+          "formula": "\\frac{1}{2}"
+        },
+        {
+          "text": " b"
+        }
+      ]
+    },
+    {
+      "text": "plain",
+      "readable": "plain",
+      "pieces": [
+        {
+          "text": "plain"
+        }
+      ]
+    },
+    {
+      "text": "costs $5",
+      "readable": "costs $5",
+      "pieces": [
+        {
+          "text": "costs $5"
+        }
+      ]
+    },
+    {
+      "text": "$$x$$",
+      "readable": "\nx\n",
+      "pieces": [
+        {
+          "formula": "x"
+        }
+      ]
+    },
+    {
+      "text": "$$x",
+      "readable": "$$x",
+      "pieces": [
+        {
+          "text": "$$x"
+        }
+      ]
+    },
+    {
+      "text": "\\[\n x^2 \n\\]",
+      "readable": "\nx²\n",
+      "pieces": [
+        {
+          "formula": "x^2"
+        }
+      ]
+    },
+    {
+      "text": "$$a \\\\ b$$ and $y^2$",
+      "readable": "\na b\n and y²",
+      "pieces": [
+        {
+          "formula": "a \\\\ b"
+        },
+        {
+          "text": " and y²"
+        }
+      ]
+    },
+    {
+      "text": "வேகம்:\n$$v = \\frac{d}{t}$$",
+      "readable": "வேகம்:\n\nv = d/t\n",
+      "pieces": [
+        {
+          "text": "வேகம்:\n"
+        },
+        {
+          "formula": "v = \\frac{d}{t}"
+        }
+      ]
+    }
+  ]
+}

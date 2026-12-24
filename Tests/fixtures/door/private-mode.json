@@ -1,0 +1,157 @@
+{
+  "about": "Private mode, on the Mac and on Windows. Both apps are tested with this file (Tests/door/main.swift, windows/tests/Thambi.Core.Tests/PrivateModeTests.cs). hear: questions heard by the cloud service. tidy: dictation tidied by the AI. crash: crash reports. online and wifi: the two kinds of friends. phone: sending to the phone. eye: Thambi seeing the screen. {device} is Mac or PC.",
+  "texts": [
+    { "text": null, "isOn": false, "before": [], "damaged": false, "why": "a new computer" },
+    { "text": "off", "isOn": false, "before": [], "damaged": false },
+    { "text": "on hear=1 tidy=0 crash=1 online=0 wifi=0 phone=0 eye=1", "isOn": true, "before": ["hear", "crash", "eye"], "damaged": false },
+    { "text": "on hear=0 tidy=0 crash=0 online=0 wifi=0 phone=0 eye=0", "isOn": true, "before": [], "damaged": false },
+    { "text": "on hear=1 tidy=1 crash=1 online=1 wifi=1 phone=1 eye=1", "isOn": true, "before": ["hear", "tidy", "crash", "online", "wifi", "phone", "eye"], "damaged": false },
+    { "text": "on crash=1", "isOn": true, "before": ["crash"], "damaged": false, "why": "what is not named stays closed" },
+    { "text": "on", "isOn": true, "before": [], "damaged": false },
+    { "text": "", "isOn": true, "before": [], "damaged": true },
+    { "text": " ", "isOn": true, "before": [], "damaged": true },
+    { "text": "On hear=1", "isOn": true, "before": [], "damaged": true },
+    { "text": "on ", "isOn": true, "before": [], "damaged": true },
+    { "text": "on  hear=1", "isOn": true, "before": [], "damaged": true },
+    { "text": "on hear=2", "isOn": true, "before": [], "damaged": true },
+    { "text": "on hear", "isOn": true, "before": [], "damaged": true },
+    { "text": "on hear=", "isOn": true, "before": [], "damaged": true },
+    { "text": "on hear=1=1", "isOn": true, "before": [], "damaged": true },
+    { "text": "on hear=1 hear=0", "isOn": true, "before": [], "damaged": true },
+    { "text": "on crash=1 camera=1", "isOn": true, "before": [], "damaged": true },
+    { "text": "on\nhear=1", "isOn": true, "before": [], "damaged": true },
+    { "text": "off hear=1", "isOn": true, "before": [], "damaged": true },
+    { "text": "OFF", "isOn": true, "before": [], "damaged": true },
+    { "text": "false", "isOn": true, "before": [], "damaged": true },
+    { "text": "{\"on\":false}", "isOn": true, "before": [], "damaged": true }
+  ],
+  "stories": [
+    {
+      "name": "on and off again, with a restart in between",
+      "saved": null, "open": ["hear", "crash", "online", "eye"],
+      "steps": [
+        { "do": "start", "isOn": false, "open": ["hear", "crash", "online", "eye"], "saved": null },
+        { "do": "switch on", "isOn": true, "open": [], "saved": "on hear=1 tidy=0 crash=1 online=1 wifi=0 phone=0 eye=1" },
+        { "do": "start", "isOn": true, "open": [], "saved": "on hear=1 tidy=0 crash=1 online=1 wifi=0 phone=0 eye=1" },
+        { "do": "switch off", "isOn": false, "open": ["hear", "crash", "online", "eye"], "saved": "off" },
+        { "do": "start", "isOn": false, "open": ["hear", "crash", "online", "eye"], "saved": "off" }
+      ]
+    },
+    {
+      "name": "what was closed before stays closed after",
+      "saved": "off", "open": [],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [], "saved": "on hear=0 tidy=0 crash=0 online=0 wifi=0 phone=0 eye=0" },
+        { "do": "switch off", "isOn": false, "open": [], "saved": "off" }
+      ]
+    },
+    {
+      "name": "one switch by hand ends it, the rest comes back, the screen does not",
+      "saved": "off", "open": ["crash", "wifi", "eye"],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [] },
+        { "do": "start", "isOn": true, "open": [] },
+        { "do": "open online", "isOn": false, "open": ["crash", "online", "wifi"], "saved": "off",
+          "notice": "Private mode is now off because you turned on online friends. Your other switches are back to how they were. Thambi still can't see your screen." }
+      ]
+    },
+    {
+      "name": "the switch that was on before comes back by hand",
+      "saved": "off", "open": ["online"],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [] },
+        { "do": "open online", "isOn": false, "open": ["online"], "saved": "off", "notice": "Private mode is now off because you turned on online friends." }
+      ]
+    },
+    {
+      "name": "the screen by its own switch",
+      "saved": "off", "open": ["hear", "eye"],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [] },
+        { "do": "open eye", "isOn": false, "open": ["hear", "eye"], "saved": "off",
+          "notice": "Private mode is now off because you let Thambi see your screen. Your other switches are back to how they were." }
+      ]
+    },
+    {
+      "name": "cloud hearing by hand",
+      "saved": "off", "open": ["hear"],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [] },
+        { "do": "open hear", "isOn": false, "open": ["hear"], "saved": "off", "notice": "Private mode is now off because you stopped hearing questions on this {device}." }
+      ]
+    },
+    {
+      "name": "AI tidying by hand",
+      "saved": "off", "open": ["phone"],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [] },
+        { "do": "open tidy", "isOn": false, "open": ["tidy", "phone"], "saved": "off",
+          "notice": "Private mode is now off because you chose AI to tidy up what you dictate. Your other switches are back to how they were." }
+      ]
+    },
+    {
+      "name": "crash reports by hand",
+      "saved": "off", "open": ["eye"],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [] },
+        { "do": "open crash", "isOn": false, "open": ["crash"], "saved": "off",
+          "notice": "Private mode is now off because you turned on crash reports. Thambi still can't see your screen." }
+      ]
+    },
+    {
+      "name": "friends on the same Wi-Fi and the phone by hand",
+      "saved": "off", "open": [],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [] },
+        { "do": "open wifi", "isOn": false, "open": ["wifi"], "saved": "off", "notice": "Private mode is now off because you turned on friends on the same Wi-Fi." },
+        { "do": "switch on", "isOn": true, "open": [], "saved": "on hear=0 tidy=0 crash=0 online=0 wifi=1 phone=0 eye=0" },
+        { "do": "open phone", "isOn": false, "open": ["wifi", "phone"], "saved": "off",
+          "notice": "Private mode is now off because you turned on sending to your phone. Your other switches are back to how they were." }
+      ]
+    },
+    {
+      "name": "closing something by hand does not end it",
+      "saved": "off", "open": ["crash"],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [] },
+        { "do": "close crash", "isOn": true, "open": [] },
+        { "do": "switch off", "isOn": false, "open": ["crash"], "saved": "off" }
+      ]
+    },
+    {
+      "name": "single switches say nothing while private mode is off",
+      "saved": "off", "open": ["crash"],
+      "steps": [
+        { "do": "close crash", "isOn": false, "open": [], "saved": "off" },
+        { "do": "open online", "isOn": false, "open": ["online"], "saved": "off" }
+      ]
+    },
+    {
+      "name": "switched on twice, it remembers the first time",
+      "saved": "off", "open": ["hear", "wifi"],
+      "steps": [
+        { "do": "switch on", "isOn": true, "open": [] },
+        { "do": "switch on", "isOn": true, "open": [], "saved": "on hear=1 tidy=0 crash=0 online=0 wifi=1 phone=0 eye=0" },
+        { "do": "switch off", "isOn": false, "open": ["hear", "wifi"], "saved": "off" }
+      ]
+    },
+    {
+      "name": "Thambi stopped halfway through closing",
+      "saved": "on hear=1 tidy=0 crash=1 online=1 wifi=0 phone=0 eye=0", "open": ["crash", "online"],
+      "steps": [
+        { "do": "start", "isOn": true, "open": [], "saved": "on hear=1 tidy=0 crash=1 online=1 wifi=0 phone=0 eye=0" },
+        { "do": "switch off", "isOn": false, "open": ["hear", "crash", "online"], "saved": "off" }
+      ]
+    },
+    {
+      "name": "saved text that can't be read",
+      "saved": "maybe", "open": ["hear", "crash", "eye"],
+      "steps": [
+        { "do": "start", "isOn": true, "open": [], "saved": "on hear=0 tidy=0 crash=0 online=0 wifi=0 phone=0 eye=0",
+          "notice": "Thambi couldn't read how private mode was set, so it is on. Nothing will be switched back on when you turn it off." },
+        { "do": "start", "isOn": true, "open": [], "saved": "on hear=0 tidy=0 crash=0 online=0 wifi=0 phone=0 eye=0" },
+        { "do": "switch off", "isOn": false, "open": [], "saved": "off" }
+      ]
+    }
+  ]
+}
