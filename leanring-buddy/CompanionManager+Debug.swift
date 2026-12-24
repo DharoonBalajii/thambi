@@ -42,23 +42,31 @@ extension CompanionManager {
             hasMicrophonePermission = true
             hasScreenContentPermission = true
             isAnswerInProgress = UserDefaults.standard.bool(forKey: "ThambiDebugRenderAnswering")
+            // Both looks of the screen switch. Only the pictures: a test run never sees the screen by itself.
+            ScreenEyeControl.shared.galleryState = .off
+            writePNG(CompanionPanelView(companionManager: self), named: "panel-eye-off.png", width: 320)
+            ScreenEyeControl.shared.galleryState = .on
             writePNG(CompanionPanelView(companionManager: self), named: "panel.png", width: 320)
             let moods: [ThambiMascot.Mood] = [.idle, .listening, .thinking, .speaking, .acting, .asking, .happy, .sorry]
-            writePNG(
-                HStack(spacing: 18) { ForEach(Array(moods.enumerated()), id: \.offset) { _, mood in ThambiMascot(mood: mood, size: 56, audioLevel: 0.6) } }
-                    .padding(20).background(DS.Colors.background),
-                named: "mascot.png", width: 640
-            )
+            for eyesClosed in [false, true] {
+                writePNG(
+                    HStack(spacing: 18) { ForEach(Array(moods.enumerated()), id: \.offset) { _, mood in ThambiMascot(mood: mood, size: 56, audioLevel: 0.6) } }
+                        .environment(\.thambiEyesClosed, eyesClosed)
+                        .padding(20).background(DS.Colors.background),
+                    named: eyesClosed ? "mascot-eyes-closed.png" : "mascot.png", width: 640
+                )
+            }
             computerControlAgent.showForTesting(task: "open TextEdit and type hello", phase: .waitingForApproval(step: 2, description: "Press Command + N in TextEdit", why: "a new document gives a place to type", isRisky: false))
             writePNG(ControlCardView(agent: computerControlAgent, onStop: {}), named: "card-ask.png", width: 400)
             computerControlAgent.showForTesting(task: "send this email", phase: .waitingForApproval(step: 3, description: "Click “Send” in Mail", why: "the reply is written, sending it finishes the task", isRisky: true))
             writePNG(ControlCardView(agent: computerControlAgent, onStop: {}), named: "card-risky.png", width: 400)
             computerControlAgent.showForTesting(task: "open Calculator and work out 12 times 8", phase: .finished(message: "the calculator shows 96, which is 12 times 8.", succeeded: true))
             writePNG(ControlCardView(agent: computerControlAgent, onStop: {}), named: "card-done.png", width: 400)
-            statusItemIconForTesting: do {
-                let icon = ThambiMascotArt.menuBarIcon(pointSize: 72)
+            for eyesClosed in [false, true] {
+                let icon = ThambiMascotArt.menuBarIcon(pointSize: 72, eyesClosed: eyesClosed)
                 if let tiff = icon.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
-                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: debugRenderDirectory).appendingPathComponent("menubar-icon.png"))
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: debugRenderDirectory)
+                        .appendingPathComponent(eyesClosed ? "menubar-icon-eyes-closed.png" : "menubar-icon.png"))
                 }
             }
             let sampleNotes = UserDefaults.standard.string(forKey: "ThambiDebugRenderNotes")
@@ -134,7 +142,7 @@ extension CompanionManager {
                     debugSubjectMemory = context.subjectMemory
                     if let section = context.section { debugDocumentText = [debugDocumentText, section].compactMap { $0 }.joined(separator: "\n\n") }
                 }
-                let debugWantsDrawing = ThambiDrawing.userAskedToDraw(debugQuestion)
+                let debugWantsDrawing = ThambiDrawing.userAskedToDraw(debugQuestion) && !SpeechTimedTags.userAskedToDrawOnScreen(debugQuestion)
                 var answer = (try? await claudeAPI.analyzeImageStreaming(
                     images: [(data: debugImageData, label: label)],
                     systemPrompt: Self.companionVoiceResponseSystemPrompt
@@ -176,28 +184,18 @@ extension CompanionManager {
                 if !debugTimed.events.isEmpty {
                     let pieces = SpeechTimedTags.split(Self.parsePointingCoordinates(from: debugTimed.text).spokenText)
                     answer += "\n[timed: \(debugTimed.events.count) event(s) -> " + pieces.map { "\($0.eventIndexes)\"\($0.text.prefix(28))\"" }.joined(separator: " | ") + "]"
-                    let placedMarks: [ScreenMarksLayer.Placed] = debugTimed.events.compactMap { event in
-                        guard case .mark(let tag) = event else { return nil }
-                        let rect: CGRect
-                        switch tag.kind {
-                        case .circle: rect = CGRect(x: tag.numbers[0] - tag.numbers[2], y: tag.numbers[1] - tag.numbers[2], width: tag.numbers[2] * 2, height: tag.numbers[2] * 2)
-                        case .underline: rect = CGRect(x: min(tag.numbers[0], tag.numbers[2]), y: max(tag.numbers[1], tag.numbers[3]), width: abs(tag.numbers[2] - tag.numbers[0]), height: 0)
-                        case .box: rect = CGRect(x: min(tag.numbers[0], tag.numbers[2]), y: min(tag.numbers[1], tag.numbers[3]), width: abs(tag.numbers[2] - tag.numbers[0]), height: abs(tag.numbers[3] - tag.numbers[1]))
-                        }
-                        return ScreenMarksLayer.Placed(id: UUID(), kind: tag.kind, label: tag.label, rect: rect)
+                    // One screen, as large in points as the picture is in pixels.
+                    let pictureSize = CGSize(width: debugImageRep.pixelsWide, height: debugImageRep.pixelsHigh)
+                    let pictureScreen = MarkScreen(displayFrame: CGRect(origin: .zero, size: pictureSize), pixelSize: pictureSize, isCursorScreen: true)
+                    var board = MarkBoard()
+                    board.questionAsked(keep: .untilCleared, at: 0)
+                    for case .mark(let tag) in debugTimed.events {
+                        if let mark = MarkPlacing.place(tag, on: [pictureScreen]) { board.show(mark, options: ThambiSettings.markOptions, reduceMotion: false, at: 0) }
                     }
-                    if !placedMarks.isEmpty, let screenshot = NSImage(data: debugImageData) {
-                        let size = CGSize(width: debugImageRep.pixelsWide, height: debugImageRep.pixelsHigh)
-                        let renderer = ImageRenderer(content:
-                            ZStack(alignment: .topLeading) {
-                                Image(nsImage: screenshot).resizable().frame(width: size.width, height: size.height)
-                                ScreenMarksLayer(marks: placedMarks, drawsOn: false)
-                            }
-                            .frame(width: size.width, height: size.height)
-                        )
-                        if let tiff = renderer.nsImage?.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
-                            try? png.write(to: URL(fileURLWithPath: debugOutputPath + ".marks.png"))
-                        }
+                    if !board.marks.isEmpty,
+                       let picture = MarkPainting.picture(of: board.marks, over: debugImageData, screen: pictureSize, options: ThambiSettings.markOptions),
+                       let png = NSBitmapImageRep(cgImage: picture).representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: debugOutputPath + ".marks.png"))
                     }
                 }
                 try? answer.write(toFile: debugOutputPath, atomically: true, encoding: .utf8)

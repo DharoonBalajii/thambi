@@ -37,10 +37,7 @@ extension CompanionManager {
                 await buddyDictationManager.startPushToTalkFromKeyboardShortcut(
                     currentDraftText: "",
                     // Always recognised on this Mac: what you dictate into other apps never leaves it.
-                    transcriptionProviderOverride: AppleSpeechTranscriptionProvider(
-                        requiresOnDeviceRecognition: true,
-                        localeIdentifier: chosenLanguage
-                    ),
+                    transcriptionProviderOverride: AppleSpeechTranscriptionProvider(localeIdentifier: chosenLanguage),
                     updateDraftText: { _ in },
                     submitDraftText: { [weak self] finalTranscript in
                         self?.typeDictatedText(finalTranscript)
@@ -82,13 +79,16 @@ extension CompanionManager {
         guard let textToType = DictationText.prepared(transcript, dictionaryFileContents: ThambiDictionary.load()) else { return }
         Task {
             let textToType = await tidied(textToType)
-            let didType = await DictationTextInserter.type(textToType)
+            let outcome = await DictationTextInserter.type(textToType)
             let wordCount = textToType.split(whereSeparator: \.isWhitespace).count
             // The words themselves are never logged.
-            print("⌨️ Type by voice: \(didType ? "typed" : "could not type") \(wordCount) word(s)")
-            dictationStatusText = didType
-                ? "Typed \(wordCount) word\(wordCount == 1 ? "" : "s")"
-                : (DictationTextInserter.isFocusedElementSecure ? "Didn't type: that is a password field" : "Couldn't type there")
+            print("⌨️ Type by voice: \(outcome == .typed ? "typed" : "did not finish typing") \(wordCount) word(s)")
+            switch outcome {
+            case .typed: dictationStatusText = "Typed \(wordCount) word\(wordCount == 1 ? "" : "s")"
+            case .passwordField: dictationStatusText = "Stopped typing: that is a password field"
+            case .movedAway: dictationStatusText = "Stopped typing: you moved to another app"
+            case .couldNotType: dictationStatusText = "Couldn't type there"
+            }
         }
     }
 

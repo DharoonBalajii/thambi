@@ -95,6 +95,8 @@ enum BuddyNavigationMode {
     case navigatingToTarget
     /// Buddy has arrived at the target and is pointing at it with a speech bubble
     case pointingAtTarget
+    /// Buddy is on his way to a mark, drawing it, or waiting beside it for the next one
+    case drawingMark
 }
 
 // SwiftUI view for the blue glowing cursor pointer.
@@ -137,6 +139,7 @@ struct BlueCursorView: View {
     let screenFrame: CGRect
     let isFirstAppearance: Bool
     @ObservedObject var companionManager: CompanionManager
+    @ObservedObject private var marks: MarkController
 
     @State private var cursorPosition: CGPoint
     @State private var isCursorOnThisScreen: Bool
@@ -145,6 +148,7 @@ struct BlueCursorView: View {
         self.screenFrame = screenFrame
         self.isFirstAppearance = isFirstAppearance
         self.companionManager = companionManager
+        marks = companionManager.marks
 
         // Seed the cursor position from the current mouse location so the
         // buddy doesn't flash at (0,0) before onAppear fires.
@@ -154,7 +158,7 @@ struct BlueCursorView: View {
         _cursorPosition = State(initialValue: CGPoint(x: localX + 35, y: localY + 25))
         _isCursorOnThisScreen = State(initialValue: screenFrame.contains(mouseLocation))
     }
-    @State private var timer: Timer?
+    @State private var mouseFollowing: UUID?
     @State private var welcomeText: String = ""
     @State private var showWelcome: Bool = true
     @State private var bubbleSize: CGSize = .zero
@@ -295,22 +299,11 @@ struct BlueCursorView: View {
                     }
             }
 
-            // Boxes, underlines and circles Thambi draws around parts of this screen as it explains them.
-            ScreenMarksLayer(marks: companionManager.screenMarks.filter { $0.displayFrame == screenFrame }.map { mark in
-                ScreenMarksLayer.Placed(
-                    id: mark.id, kind: mark.kind, label: mark.label,
-                    rect: CGRect(
-                        x: mark.globalRect.minX - screenFrame.minX, y: screenFrame.maxY - mark.globalRect.maxY,
-                        width: mark.globalRect.width, height: mark.globalRect.height
-                    )
-                )
-            })
-            .allowsHitTesting(false)
+            // Everything Thambi draws on this screen as he explains it.
+            ScreenMarksLayer(marks: marks, displayFrame: screenFrame)
 
-            // What the student circled or underlined while asking, in their amber.
-            StudentSketchLayer(strokes: companionManager.studentSketches.filter { $0.displayFrame == screenFrame }.map { sketch in
-                (id: sketch.id, points: sketch.points.map { CGPoint(x: $0.x - screenFrame.minX, y: screenFrame.maxY - $0.y) })
-            })
+            // What the student circled or underlined while asking, in their orange pen.
+            StudentSketchLayer(sketches: ScreenSketchRules.numbered(companionManager.studentSketches, now: .distantPast).filter { $0.displayFrame == screenFrame }, displayFrame: screenFrame)
 
             // Drawn arrow from the buddy to just short of the exact spot being pointed at.
             if let highlightedTargetInSwiftUI {
@@ -336,6 +329,7 @@ struct BlueCursorView: View {
                 audioLevel: companionManager.currentAudioPowerLevel,
                 isActive: buddyIsVisibleOnThisScreen
             )
+                .followsScreenEye()
                 .rotationEffect(.degrees(buddyNavigationMode == .navigatingToTarget ? buddyFlightLeanDegrees : 0))
                 .shadow(color: DS.Colors.well.opacity(0.45), radius: 3, x: 0, y: 1)
                 .scaleEffect(buddyFlightScale)
@@ -347,7 +341,8 @@ struct BlueCursorView: View {
                         : nil,
                     value: cursorPosition
                 )
-                .animation(.easeIn(duration: 0.25), value: companionManager.voiceState)
+                .animation(.easeIn(duration: DS.Motion.normal), value: companionManager.voiceState)
+                .animation(.easeOut(duration: DS.Motion.slow), value: companionManager.isOverlayOnlyForMarks)
                 .animation(
                     buddyNavigationMode == .navigatingToTarget ? nil : .easeInOut(duration: 0.3),
                     value: triangleRotationDegrees
@@ -392,8 +387,22 @@ struct BlueCursorView: View {
             }
         }
         .onDisappear {
-            timer?.invalidate()
+            mouseFollowing.map(MouseFollower.shared.stopFollowing)
             navigationAnimationTimer?.invalidate()
+            marks.buddyIsGone(from: screenFrame)
+        }
+        // The next mark is reached from where he is.
+        .onChange(of: cursorPosition, initial: true) { _, position in
+            marks.buddyIs(at: position, on: screenFrame)
+        }
+        .onChange(of: marks.drawing) { _, drawing in
+            if let drawing, drawing.displayFrame == screenFrame {
+                drawMark(drawing)
+            } else if drawing != nil {
+                standDownBecauseNextTargetIsOnAnotherScreen()
+            } else if buddyNavigationMode == .drawingMark {
+                startFlyingBackToCursor()
+            }
         }
         .onChange(of: companionManager.detectedElementScreenLocation) { newLocation in
             // When a UI element location is detected, navigate the buddy to
@@ -450,11 +459,11 @@ struct BlueCursorView: View {
         case .followingCursor:
             // If another screen's BlueCursorView is navigating to an element,
             // hide the cursor on this screen to prevent a duplicate buddy
-            if companionManager.detectedElementScreenLocation != nil {
+            if companionManager.detectedElementScreenLocation != nil || marks.drawing != nil {
                 return false
             }
-            return isCursorOnThisScreen
-        case .navigatingToTarget, .pointingAtTarget:
+            return isCursorOnThisScreen && !companionManager.isOverlayOnlyForMarks
+        case .navigatingToTarget, .pointingAtTarget, .drawingMark:
             return true
         }
     }
@@ -462,8 +471,7 @@ struct BlueCursorView: View {
     // MARK: - Cursor Tracking
 
     private func startTrackingCursor() {
-        timer = Timer.scheduledTimer(withTimeInterval: 0.016, repeats: true) { _ in
-            let mouseLocation = NSEvent.mouseLocation
+        mouseFollowing = MouseFollower.shared.follow { mouseLocation in
             // Only touch SwiftUI state when something changed: writing the same value 60 times a
             // second redraws the overlay for nothing and keeps the CPU busy while the mouse is still.
             let isMouseOnThisScreen = self.screenFrame.contains(mouseLocation)
@@ -492,8 +500,6 @@ struct BlueCursorView: View {
                 self.cursorPosition = newCursorPosition
             }
         }
-        // Let macOS batch the wake-ups a little; invisible at 60 fps, kinder to the battery.
-        timer?.tolerance = 0.004
     }
 
     /// Converts a macOS screen point (AppKit, bottom-left origin) to SwiftUI
@@ -512,9 +518,11 @@ struct BlueCursorView: View {
         guard !showWelcome || welcomeText.isEmpty else { return }
 
         // LOCAL: when moving between several targets, drop the previous target's drawing first.
-        withAnimation(.easeOut(duration: 0.25)) {
+        withAnimation(.easeOut(duration: DS.Motion.normal)) {
             highlightedTargetInSwiftUI = nil
         }
+        // He may have been waiting beside a mark.
+        marks.buddyIsDone(on: screenFrame)
 
         // Convert the AppKit screen location to SwiftUI coordinates for this screen
         let targetInSwiftUI = convertScreenPointToSwiftUICoordinates(screenLocation)
@@ -636,7 +644,7 @@ struct BlueCursorView: View {
 
         // Draw the ring + arrow on the exact spot now that the buddy has landed.
         highlightedBuddyRestingPosition = pendingHighlightBuddyRestingPosition
-        withAnimation(.easeOut(duration: 0.2)) {
+        withAnimation(.easeOut(duration: DS.Motion.normal)) {
             highlightedTargetInSwiftUI = pendingHighlightTargetInSwiftUI
         }
 
@@ -703,17 +711,69 @@ struct BlueCursorView: View {
         guard buddyNavigationMode != .followingCursor else { return }
         navigationAnimationTimer?.invalidate()
         navigationAnimationTimer = nil
-        currentPointingSessionIdentifier = UUID()
-        withAnimation(.easeOut(duration: 0.3)) {
-            highlightedTargetInSwiftUI = nil
-        }
+        putDownPointer()
         buddyNavigationMode = .followingCursor
         isReturningToCursor = false
+        marks.buddyIsDone(on: screenFrame)
+    }
+
+    /// The arrow and its label go, and anything still waiting to happen for them.
+    private func putDownPointer() {
+        currentPointingSessionIdentifier = UUID()
+        withAnimation(.easeOut(duration: DS.Motion.normal)) {
+            highlightedTargetInSwiftUI = nil
+        }
         navigationBubbleText = ""
         navigationBubbleOpacity = 0.0
         navigationBubbleScale = 1.0
         triangleRotationDegrees = -35.0
         buddyFlightScale = 1.0
+    }
+
+    // MARK: - Drawing marks
+
+    /// The buddy draws a mark: he flies to where its line starts, follows the line with the tip of
+    /// his head while it is drawn, and steps aside. Only the clock decides where he is, the same one
+    /// the line goes by, so the two are never apart.
+    private func drawMark(_ drawing: MarkController.Drawing) {
+        // The welcome is not interrupted: this mark draws itself.
+        guard !showWelcome || welcomeText.isEmpty else { return marks.buddyIsDone(on: screenFrame) }
+        putDownPointer()
+        companionManager.clearDetectedElementLocation()
+        pendingHighlightTargetInSwiftUI = nil
+        buddyNavigationMode = .drawingMark
+        isReturningToCursor = false
+
+        let session = currentPointingSessionIdentifier, takeoff = cursorPosition, leftAt = MarkClock.now
+        func holdingPen(at part: Double) -> CGPoint { MarkGuide.holdingPen(at: drawing.shape.penTip(at: part)) }
+        func between(_ start: CGPoint, _ end: CGPoint, _ part: Double) -> CGPoint {
+            CGPoint(x: start.x + (end.x - start.x) * part, y: start.y + (end.y - start.y) * part)
+        }
+        navigationAnimationTimer?.invalidate()
+        navigationAnimationTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { timer in
+            let now = MarkClock.now
+            if now < drawing.startsAt {
+                cursorPosition = between(takeoff, holdingPen(at: 0), MarkMotion.inOut((now - leftAt) / (drawing.startsAt - leftAt)))
+            } else if now < drawing.endsAt {
+                cursorPosition = holdingPen(at: MarkMotion.inOut((now - drawing.startsAt) / (drawing.endsAt - drawing.startsAt)))
+            } else if now < drawing.endsAt + DS.Motion.slow {
+                cursorPosition = between(holdingPen(at: 1), drawing.restingSpot, MarkMotion.inOut((now - drawing.endsAt) / DS.Motion.slow))
+            } else {
+                timer.invalidate()
+                cursorPosition = drawing.restingSpot
+                waitBesideMark(session: session, since: now)
+            }
+        }
+    }
+
+    /// Waits for the voice's next mark or target (up to a minute), which then takes over. When
+    /// nothing more is coming he goes home after a moment.
+    private func waitBesideMark(session: UUID, since: Double) {
+        guard buddyNavigationMode == .drawingMark, currentPointingSessionIdentifier == session else { return }
+        let waited = MarkClock.now - since
+        let hasMoreToShow = marks.marksToCome > 0 || companionManager.hasPendingSpeechSyncedPointTargets
+        guard waited < 1.5 || (hasMoreToShow && waited < 60) else { return startFlyingBackToCursor() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { waitBesideMark(session: session, since: since) }
     }
 
     /// Streams the navigation bubble text one character at a time with variable
@@ -749,7 +809,7 @@ struct BlueCursorView: View {
 
     /// Flies the buddy back to the current cursor position after pointing is done.
     private func startFlyingBackToCursor() {
-        withAnimation(.easeOut(duration: 0.4)) {
+        withAnimation(.easeOut(duration: DS.Motion.slow)) {
             highlightedTargetInSwiftUI = nil
         }
         let mouseLocation = NSEvent.mouseLocation
@@ -780,6 +840,7 @@ struct BlueCursorView: View {
         navigationBubbleOpacity = 0.0
         navigationBubbleScale = 1.0
         companionManager.clearDetectedElementLocation()
+        marks.buddyIsDone(on: screenFrame)
     }
 
     // MARK: - Welcome Animation
@@ -957,80 +1018,53 @@ class OverlayWindowManager {
 
 /// Draws a single arrow from the buddy to just short of the exact spot Thambi is pointing at.
 /// Arrow only (no circles), and the arrow stops short of the target and sits off to one side,
-/// so the thing being pointed at is never covered. The shaft draws on, the head pops in, then
-/// the whole arrow gently nudges toward the target to draw the eye. White under-strokes keep
-/// it readable on both light and dark slides.
+/// so the thing being pointed at is never covered. The shaft draws on, the head follows, the arrow
+/// bobs twice toward the target and is then perfectly still. White under-strokes keep it readable
+/// on both light and dark slides.
 struct TargetHighlightView: View {
     let target: CGPoint
     let buddyRestingPosition: CGPoint
     /// True draws the finished arrow at once, with no movement (pictures of the overlay).
     var startsDrawn = false
 
-    @State private var arrowShaftProgress: CGFloat = 0.0
-    @State private var arrowHeadOpacity: Double = 0.0
-    @State private var arrowNudgeTowardTargetDistance: CGFloat = 0.0
+    @State private var landedAt = MarkClock.now
+    @State private var isStill = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let blueStrokeStyle = StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round)
     private let whiteOutlineStrokeStyle = StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round)
 
-    private var arrowEndpoints: (tail: CGPoint, head: CGPoint) {
-        TargetArrowLayout.arrowEndpoints(target: target, buddyRestingPosition: buddyRestingPosition)
-    }
-
-    /// Unit vector along the arrow, from tail to head.
-    private var directionTowardTarget: CGPoint {
-        let endpoints = arrowEndpoints
-        let deltaX = endpoints.head.x - endpoints.tail.x
-        let deltaY = endpoints.head.y - endpoints.tail.y
-        let length = max(hypot(deltaX, deltaY), 0.001)
-        return CGPoint(x: deltaX / length, y: deltaY / length)
-    }
+    /// The shaft, then the head, then the bobs.
+    private static let drawnAfter = DS.Motion.slow + DS.Motion.quick
+    private static let stillAfter = drawnAfter + Double(MarkMotion.pointerBobs) * MarkMotion.pointerBobDuration
 
     var body: some View {
-        let endpoints = arrowEndpoints
-        ZStack {
-            // Shaft draws on from the buddy toward the target
-            HighlightArrowShaftShape(tail: endpoints.tail, head: endpoints.head)
-                .trim(from: 0, to: arrowShaftProgress)
-                .stroke(Color.white, style: whiteOutlineStrokeStyle)
-
-            HighlightArrowShaftShape(tail: endpoints.tail, head: endpoints.head)
-                .trim(from: 0, to: arrowShaftProgress)
-                .stroke(DS.Colors.overlayCursorBlue, style: blueStrokeStyle)
-                .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.7), radius: 4, x: 0, y: 0)
-
-            // Arrowhead appears once the shaft has arrived
-            HighlightArrowHeadShape(tail: endpoints.tail, head: endpoints.head)
-                .stroke(Color.white, style: whiteOutlineStrokeStyle)
-                .opacity(arrowHeadOpacity)
-
-            HighlightArrowHeadShape(tail: endpoints.tail, head: endpoints.head)
-                .stroke(DS.Colors.overlayCursorBlue, style: blueStrokeStyle)
-                .shadow(color: DS.Colors.overlayCursorBlue.opacity(0.7), radius: 4, x: 0, y: 0)
-                .opacity(arrowHeadOpacity)
+        // Pictures, and Reduce Motion: the finished arrow at once.
+        let isFinished = startsDrawn || reduceMotion || isStill
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: isFinished)) { _ in
+            arrow(at: isFinished ? Self.stillAfter : MarkClock.now - landedAt)
         }
-        .offset(
-            x: directionTowardTarget.x * arrowNudgeTowardTargetDistance,
-            y: directionTowardTarget.y * arrowNudgeTowardTargetDistance
-        )
-        .onAppear {
-            // Pictures, and Reduce Motion: the finished arrow at once, no drawing on or nudging.
-            if startsDrawn || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-                arrowShaftProgress = 1.0
-                arrowHeadOpacity = 1.0
-                return
-            }
-            withAnimation(.easeOut(duration: 0.4)) {
-                arrowShaftProgress = 1.0
-            }
-            withAnimation(.easeIn(duration: 0.15).delay(0.35)) {
-                arrowHeadOpacity = 1.0
-            }
-            // A small repeating nudge toward the target (max 7pt, leaving the gap intact).
-            withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true).delay(0.6)) {
-                arrowNudgeTowardTargetDistance = 7
-            }
+        .task {
+            guard !isFinished else { return }
+            try? await Task.sleep(nanoseconds: UInt64(Self.stillAfter * 1_000_000_000))
+            if !Task.isCancelled { isStill = true }
         }
+    }
+
+    private func arrow(at time: Double) -> some View {
+        let ends = TargetArrowLayout.arrowEndpoints(target: target, buddyRestingPosition: buddyRestingPosition)
+        let length = max(hypot(ends.head.x - ends.tail.x, ends.head.y - ends.tail.y), 0.001)
+        let bob = MarkMotion.pointerBob(at: time - Self.drawnAfter, reduceMotion: false)
+        let shaft = HighlightArrowShaftShape(tail: ends.tail, head: ends.head).trim(from: 0, to: MarkMotion.out(time / DS.Motion.slow))
+        let head = HighlightArrowHeadShape(tail: ends.tail, head: ends.head)
+        let headOpacity = MarkMotion.out((time - DS.Motion.slow) / DS.Motion.quick)
+        return ZStack {
+            shaft.stroke(Color.white, style: whiteOutlineStrokeStyle)
+            head.stroke(Color.white, style: whiteOutlineStrokeStyle).opacity(headOpacity)
+            shaft.stroke(DS.Colors.overlayCursorBlue, style: blueStrokeStyle)
+            head.stroke(DS.Colors.overlayCursorBlue, style: blueStrokeStyle).opacity(headOpacity)
+        }
+        .offset(x: (ends.head.x - ends.tail.x) / length * bob, y: (ends.head.y - ends.tail.y) / length * bob)
     }
 }
 
@@ -1067,105 +1101,5 @@ private struct HighlightArrowHeadShape: Shape {
         headPath.addLine(to: head)
         headPath.addLine(to: rightBarbPoint)
         return headPath
-    }
-}
-
-
-// MARK: - Marks drawn over the screen
-
-/// One box, underline or circle Thambi drew on a screen, in global AppKit coordinates.
-struct ScreenMark: Identifiable, Equatable {
-    let id = UUID()
-    let kind: SpeechTimedTags.MarkKind
-    let globalRect: CGRect
-    let displayFrame: CGRect
-    let label: String
-
-    static func == (left: ScreenMark, right: ScreenMark) -> Bool { left.id == right.id }
-}
-
-/// Draws marks in a view's own coordinates (top-left origin). Each one draws itself on in a
-/// third of a second, or simply appears when Reduce Motion is on.
-struct ScreenMarksLayer: View {
-    struct Placed: Identifiable {
-        let id: UUID
-        let kind: SpeechTimedTags.MarkKind
-        let label: String
-        let rect: CGRect
-    }
-
-    let marks: [Placed]
-    var drawsOn = true
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(marks) { mark in
-                ScreenMarkView(mark: mark, drawsOn: drawsOn)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-}
-
-private struct ScreenMarkShape: Shape {
-    let kind: SpeechTimedTags.MarkKind
-
-    func path(in rect: CGRect) -> Path {
-        switch kind {
-        case .box: return Path(roundedRect: rect, cornerRadius: 6, style: .continuous)
-        case .circle: return Path(ellipseIn: rect)
-        case .underline:
-            var path = Path()
-            path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-            return path
-        }
-    }
-}
-
-private struct ScreenMarkView: View {
-    let mark: ScreenMarksLayer.Placed
-    let drawsOn: Bool
-
-    @State private var progress: CGFloat = 0
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        // A little air around the thing being marked, so the line does not sit on its edge.
-        let padding: CGFloat = mark.kind == .underline ? 0 : 5
-        let rect = mark.rect.insetBy(dx: -padding, dy: mark.kind == .underline ? -2 : -padding)
-        let shown = (drawsOn && !reduceMotion) ? progress : 1
-
-        ZStack(alignment: .topLeading) {
-            // A dark line underneath keeps the mark visible on light and dark pages alike.
-            ScreenMarkShape(kind: mark.kind)
-                .trim(from: 0, to: shown)
-                .stroke(DS.Colors.well.opacity(0.55), style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round))
-            ScreenMarkShape(kind: mark.kind)
-                .trim(from: 0, to: shown)
-                .stroke(DS.Colors.cool, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-        }
-        .frame(width: max(rect.width, 1), height: max(rect.height, 1))
-        .overlay(alignment: .topLeading) {
-            if !mark.label.isEmpty {
-                Text(mark.label)
-                    .font(DS.font(12, .semibold))
-                    .foregroundColor(DS.Colors.well)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(DS.Colors.cool))
-                    .fixedSize()
-                    // Above the mark, or below it when the mark is at the top of the screen.
-                    .offset(x: 0, y: rect.minY > 30 ? -26 : max(rect.height, 1) + 6)
-                    .opacity(Double(shown))
-            }
-        }
-        .offset(x: rect.minX, y: rect.minY)
-        .accessibilityElement()
-        .accessibilityLabel(mark.label.isEmpty ? "Marked area" : "Marked: \(mark.label)")
-        .onAppear {
-            guard drawsOn, !reduceMotion else { return }
-            withAnimation(.easeOut(duration: 0.35)) { progress = 1 }
-        }
     }
 }

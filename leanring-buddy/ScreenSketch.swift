@@ -4,14 +4,15 @@
 //
 //  Draw while talking: while the talk keys are held, the student can drag the mouse to circle,
 //  underline or scribble over what they mean. The strokes are drawn into that screen's screenshot
-//  in amber (the student's colour) and the question says where they are, so "what is this?" means
-//  the part they circled.
+//  in orange with a white edge (the student's pen; Thambi's own marks are yellow) and the question
+//  says where they are, so "what is this?" means the part they circled. Two or more are numbered.
 //
 //  The rules here are pure (Foundation and Core Graphics, no UI) so they can be unit-tested.
 //  Nothing is stored: strokes live in memory until the answer has been spoken.
 //
 
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -22,6 +23,8 @@ nonisolated struct StudentSketch: Identifiable, Equatable {
     let points: [CGPoint]
     let displayFrame: CGRect
     let drawnAt: Date
+    /// Its place in the question, from 1, when the student made two or more marks.
+    var number: Int?
 
     init(points: [CGPoint], displayFrame: CGRect, drawnAt: Date = Date()) {
         self.points = points
@@ -86,6 +89,25 @@ nonisolated enum ScreenSketchRules {
         points.count >= 3 && length(of: points) >= shortestStroke
     }
 
+    /// A stroke as it is kept: straight when Shift was held, a clean circle or box when it is
+    /// roughly one, otherwise as it was drawn with needless points dropped. Nil for a click.
+    static func finished(_ points: [CGPoint], isStraight: Bool = false) -> [CGPoint]? {
+        guard isMark(points) else { return nil }
+        guard isStraight else { return SketchShapes.cleaned(simplified(points)) }
+        let line = SketchShapes.straightened(points)
+        return length(of: line) >= shortestStroke ? line : nil
+    }
+
+    /// The strokes of this question in the order they were drawn, numbered when there are two or more.
+    static func numbered(_ sketches: [StudentSketch], now: Date = Date()) -> [StudentSketch] {
+        let fresh = sketches.filter { now.timeIntervalSince($0.drawnAt) <= freshFor }
+        return fresh.enumerated().map { index, sketch in
+            var sketch = sketch
+            sketch.number = fresh.count > 1 ? index + 1 : nil
+            return sketch
+        }
+    }
+
     /// A loop (circle, lasso) when the ends meet again; otherwise a line (underline, arrow, scribble).
     static func isLoop(_ points: [CGPoint]) -> Bool {
         guard points.count >= 4, let first = points.first, let last = points.last else { return false }
@@ -131,21 +153,23 @@ nonisolated enum ScreenSketchRules {
                 let rect = pixelRect(of: sketch.points, displayFrame: screen.displayFrame, pixelSize: screen.pixelSize).integral
                 let place = "from (\(Int(rect.minX)),\(Int(rect.minY))) to (\(Int(rect.maxX)),\(Int(rect.maxY))) in screenshot pixels"
                 let shape = isLoop(sketch.points) ? "a loop around the area" : "a line over the area"
-                lines.append("- screen \(index + 1): \(shape) \(place)")
+                lines.append("- " + (sketch.number.map { "mark \($0), " } ?? "") + "screen \(index + 1): \(shape) \(place)")
             }
         }
         guard !lines.isEmpty else { return nil }
         let count = lines.count == 1 ? "one mark" : "\(lines.count) marks"
+        let shown = lines.count == 1 ? "the orange line" : "the numbered orange lines"
         return """
 
 
-        (while asking, the user drew \(count) on the screen with the mouse, shown as the amber line in the screenshot:
+        (while asking, the user drew \(count) on the screen with the mouse, shown as \(shown) in the screenshot:
         \(lines.joined(separator: "\n"))
-        "this", "here" and "that" mean what they marked. answer about it first, and point at it if pointing helps. the amber line is theirs, not part of the page.)
+        "this", "here" and "that" mean what they marked. answer about it first, and point at it if pointing helps. \(shown) \(lines.count == 1 ? "is" : "are") theirs, not part of the page.)
         """
     }
 
-    /// The screenshot with the strokes drawn on it in amber over a dark edge, so they show on any page.
+    /// The screenshot with the strokes drawn on it in orange over a white edge, so they show on any
+    /// page, each with its number when it has one.
     /// Returns nil if the image cannot be read; the caller then sends the screenshot as it was.
     static func drawing(_ sketches: [StudentSketch], ontoJPEG data: Data, displayFrame: CGRect, quality: CGFloat = 0.8) -> Data? {
         guard !sketches.isEmpty,
@@ -158,6 +182,7 @@ nonisolated enum ScreenSketchRules {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let pixelSize = CGSize(width: width, height: height)
         let lineWidth = max(4, CGFloat(width) / 300)
+        let pen = color(MarkPalette.pen), edge = color(MarkPalette.penEdge)
         context.setLineCap(.round)
         context.setLineJoin(.round)
         for sketch in sketches where sketch.points.count >= 2 {
@@ -166,7 +191,7 @@ nonisolated enum ScreenSketchRules {
                 let pixel = pixelPoint(point, displayFrame: displayFrame, pixelSize: pixelSize)
                 return CGPoint(x: pixel.x, y: CGFloat(height) - pixel.y)
             }
-            for (color, widthFactor) in [(CGColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 0.6), 2.2), (CGColor(red: 0.96, green: 0.65, blue: 0.14, alpha: 1), 1.0)] {
+            for (color, widthFactor) in [(edge, 2.0), (pen, 1.0)] {
                 context.setStrokeColor(color)
                 context.setLineWidth(lineWidth * widthFactor)
                 context.beginPath()
@@ -174,11 +199,44 @@ nonisolated enum ScreenSketchRules {
                 context.strokePath()
             }
         }
+        // The numbers come last, so no stroke crosses one.
+        for sketch in sketches where sketch.points.count >= 2 {
+            guard let number = sketch.number else { continue }
+            let badge = badgeCircle(for: pixelRect(of: sketch.points, displayFrame: displayFrame, pixelSize: pixelSize), pixelSize: pixelSize)
+            let circle = CGRect(x: badge.minX, y: CGFloat(height) - badge.maxY, width: badge.width, height: badge.height)
+            context.setFillColor(edge)
+            context.fillEllipse(in: circle.insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2))
+            context.setFillColor(pen)
+            context.fillEllipse(in: circle)
+            let font = CTFontCreateUIFontForLanguage(.emphasizedSystem, badge.height * 0.62, nil) ?? CTFontCreateWithName("Helvetica-Bold" as CFString, badge.height * 0.62, nil)
+            let digits = NSAttributedString(string: "\(number)", attributes: [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): color(MarkPalette.edge)
+            ])
+            let line = CTLineCreateWithAttributedString(digits)
+            let ink = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+            context.textPosition = CGPoint(x: circle.midX - ink.midX, y: circle.midY - ink.midY)
+            CTLineDraw(line, context)
+        }
         guard let marked = context.makeImage() else { return nil }
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, marked, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return output as Data
+    }
+
+    /// Where a stroke's number goes: on the top-left corner of the box around it, which a loop
+    /// leaves empty, and always whole on the picture. Pixels, from the top left.
+    static func badgeCircle(for stroke: CGRect, pixelSize: CGSize) -> CGRect {
+        let radius = max(11, pixelSize.width / 96), margin = radius + 3
+        let x = min(max(stroke.minX, margin), max(margin, pixelSize.width - margin))
+        let y = min(max(stroke.minY, margin), max(margin, pixelSize.height - margin))
+        return CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
+    }
+
+    private static func color(_ hex: String) -> CGColor {
+        let (red, green, blue) = MarkPalette.rgb(hex)
+        return CGColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
     }
 }

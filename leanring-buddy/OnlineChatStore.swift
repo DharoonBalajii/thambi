@@ -60,17 +60,19 @@ final class OnlineChatStore: ObservableObject {
     private var seenSet: Set<String> = []
     private var pulseTask: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
-    private let session: URLSession = {
+    private let session = OnlineChatStore.makeSession()
+
+    private static func makeSession(use: NetworkDoor.Use = .normal) -> NetworkSession {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.httpCookieStorage = nil
         configuration.httpShouldSetCookies = false
         configuration.timeoutIntervalForResource = 7 * 24 * 3600
         configuration.waitsForConnectivity = false
-        return URLSession(configuration: configuration)
-    }()
+        return NetworkSession(for: .friends, use: use, configuration: configuration)
+    }
 
-    private static let enabledKey = "onlineFriendsEnabled"
+    private static let enabledKey = NetworkSettings.onlineFriendsKey
     private static let nameKey = "onlineFriendsName"
     private static let showOnlineKey = "onlineFriendsShowOnline"
     private static let maximumStoredLines = 5000
@@ -159,6 +161,7 @@ final class OnlineChatStore: ObservableObject {
     func turnOn(name rawName: String) {
         let cleaned = StudySocial.cleanedName(rawName)
         guard !cleaned.isEmpty else { return }
+        PrivateModeControl.shared.opened(.onlineFriends)
         name = cleaned
         UserDefaults.standard.set(cleaned, forKey: Self.nameKey)
         isEnabled = true
@@ -210,9 +213,14 @@ final class OnlineChatStore: ObservableObject {
         for task in pending { await task?.value }
 
         var removed = !hasJoined
-        if !removed, route() != nil { removed = (try? await request("profile", method: "DELETE")) != nil }
+        if !removed, route() != nil {
+            // Online friends is switched off by now, and the door opens for this one request only.
+            let leaving = Self.makeSession(use: .leaving)
+            defer { leaving.finishTasksAndInvalidate() }
+            removed = (try? await request("profile", method: "DELETE", through: leaving)) != nil
+        }
         if !removed && !evenIfOffline {
-            if wasEnabled {
+            if wasEnabled, !PrivateModeControl.shared.isOn {
                 isEnabled = true
                 UserDefaults.standard.set(true, forKey: Self.enabledKey)
                 startConnection()
@@ -534,7 +542,7 @@ final class OnlineChatStore: ObservableObject {
     private struct ServerError: Error { let status: Int; let message: String? }
 
     @discardableResult
-    private func request(_ path: String, method: String, body: [String: Any]? = nil, timeout: TimeInterval = 20) async throws -> Data {
+    private func request(_ path: String, method: String, body: [String: Any]? = nil, timeout: TimeInterval = 20, through other: NetworkSession? = nil) async throws -> Data {
         guard let route = route(), let url = OnlineChat.url(server: route.server, path: path) else { throw ServerError(status: 0, message: "Set up Thambi Cloud first.") }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -544,7 +552,7 @@ final class OnlineChatStore: ObservableObject {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await (other ?? session).data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
@@ -560,6 +568,7 @@ final class OnlineChatStore: ObservableObject {
             if let message = server.message, !message.isEmpty { return message }
             return "The server said no (\(server.status))."
         }
+        if let refusal = error as? NetworkDoor.Refusal { return refusal.localizedDescription }
         if (error as NSError).domain == NSURLErrorDomain { return "Can't reach the server. Trying again." }
         return "Something went wrong. Trying again."
     }

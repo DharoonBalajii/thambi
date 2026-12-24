@@ -41,12 +41,13 @@ enum DesignGalleryDebug {
             while library.importItems.contains(where: { $0.status == .reading }) { try? await Task.sleep(nanoseconds: 200_000_000) }
         }
         DS.Motion.picturesAreStill = true
+        ScreenEyeControl.shared.galleryState = .on
         let only = UserDefaults.standard.string(forKey: "ThambiDebugGalleryOnly")
         func wanted(_ name: String) -> Bool { only.map { name.hasPrefix($0) } ?? true }
 
         // Main window, every page, with an empty Ask page and one with a conversation.
         let chat = StudyChatModel(library: library)
-        for page in MainWindowPage.ordered where wanted("window-\(page.slug)") {
+        for page in MainWindowPage.ordered + [.whatLeaves] where wanted("window-\(page.slug)") {
             for dark in [false, true] {
                 await render(MainWindowView(library: library, chat: chat, page: page), size: CGSize(width: 1080, height: 720),
                              to: output, name: "window-\(page.slug)", dark: dark)
@@ -89,7 +90,15 @@ enum DesignGalleryDebug {
                     await render(CompanionPanelView(companionManager: companionManager), width: 320, to: output, name: name, dark: dark)
                 }
             }
-            let sectionKeys = ["panelSectionAnswersExpanded", "panelSectionVoiceExpanded", "panelSectionControlExpanded"]
+            // "Thambi can see my screen" switched off, both ways.
+            for (name, state) in [("panel-eye-off", ScreenEye.State.off), ("panel-eye-hour", ScreenEye.offForAnHour(now: ScreenEye.seconds(Date())))] {
+                ScreenEyeControl.shared.galleryState = state
+                for dark in [false, true] {
+                    await render(CompanionPanelView(companionManager: companionManager), width: 320, to: output, name: name, dark: dark)
+                }
+            }
+            ScreenEyeControl.shared.galleryState = .on
+            let sectionKeys = ["panelSectionAnswersExpanded", "panelSectionHighlightingExpanded", "panelSectionVoiceExpanded", "panelSectionControlExpanded"]
             let savedSections = sectionKeys.map { UserDefaults.standard.object(forKey: $0) }
             sectionKeys.forEach { UserDefaults.standard.set(true, forKey: $0) }
             for dark in [false, true] {
@@ -142,6 +151,16 @@ enum DesignGalleryDebug {
                 writeSnapshot(of: captions, to: output.appendingPathComponent("captions.png"))
             }
             await render(MascotGalleryStrip(), width: 640, to: output, name: "mascot", dark: true)
+            await render(MascotGalleryStrip().environment(\.thambiEyesClosed, true), width: 640, to: output, name: "mascot-eyes-closed", dark: true)
+        }
+
+        // Thambi's marks: every kind in every colour and both styles, on a light and a dark slide.
+        if wanted("marks") {
+            for color in MarkColor.allCases {
+                for dark in [false, true] {
+                    await render(MarksGallerySheet(color: color, pageIsDark: dark), size: MarksGallerySheet.size, to: output, name: "marks-\(color.rawValue)", dark: dark, forcedDark: true)
+                }
+            }
         }
 
         // The welcome window, every step. Permissions half granted, so both row looks show.
@@ -233,7 +252,7 @@ enum DesignGalleryDebug {
 }
 
 private extension MainWindowPage {
-    var slug: String { title.lowercased() }
+    var slug: String { self == .whatLeaves ? "leaves" : title.lowercased() }
 }
 
 /// A plain made-up page under the overlay, so the buddy, its label, the arrow and a mark can be
@@ -257,12 +276,50 @@ private struct OverlayGalleryScene: View {
                 .padding(.top, 10)
             }
             .padding(48)
-            ScreenMarksLayer(marks: [.init(id: UUID(), kind: .box, label: "Ready queue", rect: CGRect(x: 48, y: 248, width: 150, height: 90))], drawsOn: false)
+            let mark = ScreenMark(kind: .box, localRect: CGRect(x: 48, y: 248, width: 150, height: 90), displayFrame: CGRect(x: 0, y: 0, width: 900, height: 520), label: "Ready queue")
+            MarkPictures(marks: MarkSample.shown([mark], options: MarkOptions(), reduceMotion: false, startingAt: 0), time: 60, options: MarkOptions())
             TargetHighlightView(target: CGPoint(x: 530, y: 300), buddyRestingPosition: CGPoint(x: 700, y: 400), startsDrawn: true)
             ThambiMascot(mood: .speaking, size: 22, audioLevel: 0.5).position(x: 700, y: 400)
             OverlayBubble(text: "this one!").position(x: 760, y: 420)
             OverlayBubble(text: "hey! i'm thambi").position(x: 120, y: 470)
         }
+    }
+}
+
+/// Rows: clean, hand-drawn, the spotlight. Columns: half drawn, the height of a pulse, standing still.
+struct MarksGallerySheet: View {
+    let color: MarkColor
+    let pageIsDark: Bool
+
+    static let size = CGSize(width: MarkSample.size.width * 3 + 24, height: MarkSample.size.height * 3 + 24)
+
+    var body: some View {
+        let isOnLight = !pageIsDark
+        let rows: [(marks: [ScreenMark], style: MarkStyle)] = [
+            (MarkSample.all(isOnLight: isOnLight), .clean), (MarkSample.all(isOnLight: isOnLight), .handDrawn), (MarkSample.spotlight(isOnLight: isOnLight), .clean)
+        ]
+        VStack(spacing: 12) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                HStack(spacing: 12) {
+                    ForEach(0..<3, id: \.self) { moment in slide(row.marks, style: row.style, moment: moment) }
+                }
+            }
+        }
+    }
+
+    private func slide(_ marks: [ScreenMark], style: MarkStyle, moment: Int) -> some View {
+        var options = MarkOptions()
+        options.color = color
+        options.style = style
+        return ZStack {
+            MarkSample.Slide(isDark: pageIsDark)
+            // Each at its own moment: a long line is half drawn later than a short one.
+            ForEach(MarkSample.shown(marks, options: options, reduceMotion: false, startingAt: 0)) { shown in
+                let time = [shown.timeline.drawnAt / 2, shown.timeline.drawnAt + MarkMotion.pulseDuration / 2, 60][moment]
+                MarkPictures(marks: [shown], time: time, options: options)
+            }
+        }
+        .frame(width: MarkSample.size.width, height: MarkSample.size.height)
     }
 }
 

@@ -151,14 +151,20 @@ enum ThambiPermission: CaseIterable, Identifiable {
         }
     }
 
+    /// The ones setup is not finished without. Asking for Screen Content takes a small picture, so
+    /// it is not asked for, and not missed, while "Thambi can see my screen" is off.
+    @MainActor static func needed(in manager: CompanionManager) -> [ThambiPermission] {
+        allCases.filter { $0 != .screenContent || manager.hasScreenContentPermission || !ScreenEyeControl.shared.isClosed }
+    }
+
     /// Screen Content can only be asked for once Screen Recording is on.
     @MainActor static func shown(in manager: CompanionManager) -> [ThambiPermission] {
-        allCases.filter { $0 != .screenContent || manager.hasScreenRecordingPermission }
+        needed(in: manager).filter { $0 != .screenContent || manager.hasScreenRecordingPermission }
     }
 
     /// The first one still to grant: the only one with an amber button.
     @MainActor static func next(in manager: CompanionManager) -> ThambiPermission? {
-        allCases.first { !$0.isGranted(in: manager) }
+        needed(in: manager).first { !$0.isGranted(in: manager) }
     }
 }
 
@@ -198,7 +204,7 @@ extension ThambiCloud {
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["invite": invite, "name": name])
-        let session = URLSession(configuration: .ephemeral)
+        let session = NetworkSession(for: .signIn, configuration: .ephemeral, gate: .settingUp(server))
         defer { session.finishTasksAndInvalidate() }
         do {
             let (data, response) = try await session.data(for: request)
@@ -372,8 +378,8 @@ struct OnboardingView: View {
             VStack(alignment: .leading, spacing: 0) {
                 stepText("Your notes stay yours.", "Read what leaves this Mac before you start.")
                 VStack(alignment: .leading, spacing: 14) {
-                    featureRow(0, "internaldrive", "Stored on this Mac", "Materials, notes, cards and messages. No analytics, no ads.")
-                    featureRow(1, "text.bubble", "Sent only when you ask", "Your question and a few passages go through Thambi Cloud. The server keeps counts and cost, never the text.")
+                    featureRow(0, "internaldrive", "Stored on this Mac", "Materials, notes, cards and messages, unless you turn on \"Send to my phone\". No analytics, no ads.")
+                    featureRow(1, "text.bubble", "Sent only when you ask", "Your question and a few passages go through Thambi Cloud, which keeps only counts and cost. Speaking a question also sends its audio and a picture of each display.")
                     featureRow(2, "exclamationmark.triangle", "AI can be wrong", "Check what matters and follow your college's rules.")
                 }
                 .padding(.top, 24)
@@ -810,7 +816,7 @@ struct OnboardingView: View {
             OnboardingPrivacyScene()
         case .permissions:
             OnboardingPermissionScene(granted: ThambiPermission.allCases.filter { $0.isGranted(in: companionManager) }.count,
-                                      total: ThambiPermission.allCases.count)
+                                      total: ThambiPermission.needed(in: companionManager).count)
         case .cloud:
             OnboardingAnswerScene()
         case .ready:

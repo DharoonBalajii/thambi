@@ -17,6 +17,8 @@ check(StudyAnswerFormat.detected(in: "what is a primary key") == nil, "no marks"
 check(StudyAnswerFormat.detected(in: "100 marks exam tips") == nil, "100 marks not an answer length")
 check(StudyAnswerFormat.normal.instruction == nil && StudyAnswerFormat.tenMarks.instruction!.contains("10-mark"), "instructions")
 check(StudyAnswerFormat.twoMarks.maximumOutputTokens < StudyAnswerFormat.sixteenMarks.maximumOutputTokens, "longer answers get more room")
+let marksEdges: [(String, Int?)] = [("FOR 13 MARKS", 10), ("10 - marks", 10), ("3 marks and 16 marks", 2), ("0 marks", nil), ("25 marks", 16), ("26 marks", nil), ("Q5 marks", nil), ("_5 marks", nil), ("5 marks விடை", 5), ("விடை5 marks", nil), ("5 marksவிடை", nil), ("௫ marks", nil), ("", nil)]
+for (question, marks) in marksEdges { check(StudyAnswerFormat.detected(in: question)?.rawValue == marks, "marks in \(question)") }
 
 // MARK: Cost
 let cost = StudyCost.rupees(input: 2_000, cached: 1_000, cacheWrite: 0, output: 300)
@@ -232,6 +234,19 @@ let sugg = StudyInsights.suggestions(dueCards: 3, weak: weakest, subjects: ["OS"
 check(sugg == [.review(count: 3), .weakTopic(subject: "OS", topic: "Paging"), .quiz(subject: "DBMS")], "suggestions in order")
 check(StudyInsights.suggestions(dueCards: 0, weak: [], subjects: ["OS", "DBMS"], lastPractised: ["OS": nowI]) == [.quiz(subject: "DBMS")], "quiz the subject left longest")
 check(StudyInsights.accuracy(mixed, days: 7, now: nowI) == (2, 7), "accuracy")
+// The files a Windows PC writes and reads too: StudyStoresTests.cs has the same text.
+func sameJSON<T: Codable>(_ type: T.Type, _ text: String) -> (value: T, isSame: Bool)? {
+    guard let value = try? JSONDecoder().decode(type, from: Data(text.utf8)), let written = try? JSONEncoder().encode(value),
+          let before = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? NSObject, let after = try? JSONSerialization.jsonObject(with: written) as? NSObject else { return nil }
+    return (value, before == after)
+}
+let sharedAttempts = sameJSON([StudyAttempt].self, """
+[
+  {"id":"3F2504E0-4F89-41D3-9A0C-0305E82C3301","at":785000000.5,"subject":"OS","topic":"Unit 2 Paging","question":"What is a page fault?","expected":"The page is not in memory.","studentAnswer":"பக்கம் இல்லை","verdict":"partly","sourceLabel":"Book, page 4","wasSure":true,"isResolved":false},
+  {"id":"3F2504E0-4F89-41D3-9A0C-0305E82C3302","at":785000060,"subject":"OS","topic":"Book","question":"What is a frame?","expected":"A block of memory.","studentAnswer":"","verdict":"wrong","wasSure":false,"isResolved":true}
+]
+""")
+check(sharedAttempts?.isSame == true && sharedAttempts?.value[0].at == Date(timeIntervalSince1970: 1_763_307_200.5) && sharedAttempts.map { StudyInsights.mistakes($0.value).map(\.question) } == ["What is a page fault?"], "answers from a Windows PC")
 
 // MARK: Teach-back
 let teach = TeachBack.parse("""
@@ -255,6 +270,12 @@ let remindNow = cal.date(from: DateComponents(year: 2026, month: 11, day: 25, ho
 let reminders = StudyReminderPlan.upcoming(dueDates: [remindNow, cal.date(byAdding: .day, value: 2, to: remindNow)!], planTasks: ["2026-11-27": 2], hour: 19, minute: 0, now: remindNow, calendar: cal)
 check(reminders.count == 6 && reminders[0].body == "1 card to review." && reminders[1].body == "1 card to review and 2 tasks on today's plan.", "reminders say what is due")
 check(StudyReminderPlan.upcoming(dueDates: [], planTasks: [:], hour: 19, minute: 0, now: remindNow, calendar: cal).isEmpty, "quiet when nothing is due")
+var berlin = Calendar(identifier: .gregorian); berlin.timeZone = TimeZone(identifier: "Europe/Berlin")!
+for (month, day, expected) in [(3, 28, "2026-03-29T03:00:00+02:00"), (10, 24, "2026-10-25T02:30:00+02:00")] {
+    let noon = berlin.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!
+    let format = ISO8601DateFormatter(); format.timeZone = berlin.timeZone
+    check(StudyReminderPlan.upcoming(dueDates: [noon], planTasks: [:], hour: 2, minute: 30, days: 2, now: noon, calendar: berlin).map { format.string(from: $0.date) } == [expected], "a reminder on the night the clocks change")
+}
 
 // MARK: Reading pages with AI
 check(StudyPageReading.text(fromReply: "NOTHING.") == nil && StudyPageReading.text(fromReply: "  ") == nil, "nothing readable")
@@ -313,6 +334,32 @@ check(StudyMath.withInlineFormulas("It costs $5 to $10 a month, or $20.") == "It
 check(StudyMath.withInlineFormulas("Run `echo $HOME and $PATH` now") == "Run `echo $HOME and $PATH` now", "code stays")
 check(StudyMath.withInlineFormulas("time is $O(n)$ and $n$") == "time is O(n) and n", "short formulas")
 check(StudyMath.readable("a $$\\frac{1}{2}$$ b") == "a \n1/2\n b", "readable, got \(StudyMath.readable("a $$\\frac{1}{2}$$ b"))")
+check(lin("A \\rightarrow B") == "A → B" && lin("N_2 + 3H_2 \\rightleftharpoons 2NH_3") == "N₂ + 3H₂⇌2NH₃", "arrows are not the end of a bracket, got \(lin("A \\rightarrow B"))")
+check(lin("a \\not= b") == "a ≠ b" && lin("x \\not\\in A") == "x∉A" && lin("\\not p") == "¬p", "not, got \(lin("a \\not= b"))")
+check(lin(String(repeating: "\\hat ", count: 100) + "x") == "hatx" + String(repeating: "\u{0302}", count: 39), "commands inside commands stop at sixty")
+check(lin(String(repeating: "\\sqrt[", count: 100)).count < 1_000, "a root inside the index of a root is worked out once")
+// The Windows tests (StudyMathTests.cs) read the same examples, so a formula looks the same on both.
+struct FormulaExamples: Decodable {
+    struct Formula: Decodable { var latex: String; var linear: String }
+    struct Inline: Decodable { var text: String; var shown: String }
+    struct Answer: Decodable { var text: String; var readable: String; var pieces: [[String: String]] }
+    var formulas: [Formula]
+    var inline: [Inline]
+    var answers: [Answer]
+}
+if let data = FileManager.default.contents(atPath: "Tests/fixtures/study/formulas.json"), let examples = try? JSONDecoder().decode(FormulaExamples.self, from: data) {
+    // Compared byte by byte: "é" as one letter and as two are the same to ==, but not to C#.
+    func same(_ a: String, _ b: String) -> Bool { a.utf8.elementsEqual(b.utf8) }
+    check(examples.formulas.count >= 90 && examples.inline.count >= 20 && examples.answers.count >= 9, "formula examples are all there")
+    for example in examples.formulas { check(same(lin(example.latex), example.linear), "\(example.latex), got \(lin(example.latex))") }
+    for example in examples.inline { check(same(StudyMath.withInlineFormulas(example.text), example.shown), "\(example.text), got \(StudyMath.withInlineFormulas(example.text))") }
+    for example in examples.answers {
+        let pieces = StudyMath.pieces(of: example.text).map { piece -> [String: String] in
+            switch piece { case .text(let text): return ["text": text]; case .formula(let latex): return ["formula": latex] }
+        }
+        check(pieces == example.pieces && same(StudyMath.readable(example.text), example.readable), "\(example.text), got \(pieces)")
+    }
+} else { check(false, "formula examples read") }
 extension MathNode { var lastMatrix: MathNode { if case .row(let nodes) = self, let last = nodes.last { return last }; return self } }
 
 // MARK: ⌘K and conversations
@@ -321,13 +368,23 @@ check(StudyPalette.score("sys", title: "Operating systems") > StudyPalette.score
 check(StudyPalette.score("os", title: "Operating Systems") > 0 && StudyPalette.score("zq", title: "Operating Systems") == 0, "initials")
 check(StudyPalette.score("unit process", title: "Processes unit 2") > 0 && StudyPalette.score("", title: "x") == 0, "words in any order")
 check(StudyPalette.score("செயல்", title: "செயல்முறை குறிப்புகள்") > 80, "tamil titles")
+let paletteScores: [(String, String, Double)] = [("resume", "Résumé tips", 85.4545), ("strasse", "Straße", 100), ("abc", "ＡＢＣ", 100), ("fi", "ﬁle", 85), ("கா", "காலம்", 83.3333), ("ல", "காலம்", 43.3333), ("க", "கா", 0), ("ह", "हिन्दी", 0), ("opsy", "Operating systems", 17), ("os", "Pros and cons", 41.5385), ("process", "Unit 2: Processes", 64.1176), ("cess uni", "Unit 2: Processes", 35), ("b s", "banana split", 57.5), ("  plan ", "Plan", 100), ("plan", "", 0), ("😀", "😀 party", 81.4286)]
+for (query, title, expected) in paletteScores { check(abs(StudyPalette.score(query, title: title) - expected) < 0.001, "score of \(query) in \(title)") }
 func convo(_ q: String, daysAgo: Int = 0, subject: String? = nil) -> SavedConversation {
     SavedConversation(subject: subject, updatedAt: cal.date(byAdding: .day, value: -daysAgo, to: remindNow)!, messages: [.init(isStudent: true, text: q), .init(isStudent: false, text: "An answer about semaphores",
         sources: [StudySource(number: 1, materialID: UUID(), materialTitle: "Book", subject: "OS", page: 2, text: String(repeating: "x", count: 5_000), score: 1), StudySource(number: 2, materialID: UUID(), materialTitle: "B", subject: "OS", page: 1, text: "y", score: 1)], citedNumbers: [1])])
 }
 let keptConvo = StudyConversationRules.prepared(convo("What is a semaphore?"))
 check(keptConvo.messages[1].sources.map(\.number) == [1] && keptConvo.messages[1].sources[0].text.count == 1_200 && keptConvo.title == "What is a semaphore?", "only cited passages kept")
+check(SavedConversation(messages: [.init(isStudent: false, text: "hello"), .init(isStudent: true, text: "What\n\n is  this?\t" + String(repeating: "மி", count: 100))]).title == "What is this? " + String(repeating: "மி", count: 66) && SavedConversation(messages: []).title == "Conversation", "a title is 80 characters on one line")
 check((try? JSONDecoder().decode(SavedConversation.self, from: JSONEncoder().encode(keptConvo))) == keptConvo, "conversation round trip")
+let sharedConvo = sameJSON(SavedConversation.self, """
+{"id":"3F2504E0-4F89-41D3-9A0C-0305E82C3301","subject":"OS","createdAt":785000000,"updatedAt":785000060.25,"messages":[
+  {"isStudent":true,"text":"What is a semaphore?","sources":[],"citedNumbers":[],"subject":"OS","format":5},
+  {"isStudent":false,"text":"A counter [1].","sources":[{"number":1,"materialID":"3F2504E0-4F89-41D3-9A0C-0305E82C3302","materialTitle":"Book","subject":"OS","page":2,"text":"A semaphore is a counter.","score":0.5}],"citedNumbers":[1],"costRupees":0.03125,"savedNotePath":"/Users/asha/Notes/Semaphore.md","localModel":"apple"}
+]}
+""")
+check(sharedConvo?.isSame == true && sharedConvo?.value.messages[0].format == .fiveMarks && sharedConvo?.value.messages[1].sources[0].placeLabel == "Book, page 2", "a conversation from a Windows PC")
 let convos = [convo("old", daysAgo: 20), convo("paging", daysAgo: 1), convo("threads", subject: "OS"), convo("locks", daysAgo: 3)]
 check(StudyConversationRules.grouped(StudyConversationRules.search("", in: convos), now: remindNow, calendar: cal).map(\.title) == ["Today", "Yesterday", "This week", "Earlier"], "conversations by day")
 check(StudyConversationRules.search("SEMAPHORES paging", in: convos).map(\.title) == ["paging"] && StudyConversationRules.search("os threads", in: convos).count == 1, "conversation search")
@@ -335,6 +392,7 @@ check(StudyConversationRules.overflow((0..<305).map { convo("q\($0)", daysAgo: $
 
 check(StudyPalette.snippet("deadlock", in: "Some long words come before this. A deadlock is a set of processes.").hasPrefix("…before this. A deadlock is") || StudyPalette.snippet("deadlock", in: "Some long words come before this. A deadlock is a set of processes.").contains("A deadlock is a set"), "snippet around the match")
 check(StudyPalette.snippet("zzz", in: "Short text") == "Short text", "snippet without a match")
+check(StudyPalette.snippet("quantum", in: "abcdefghijklmnopqrstuvwxyzabcdefquantum", length: 20) == "…ijklmnopqrstuvwxyzab" && StudyPalette.snippet("காலம்", in: "இது ஒரு நீண்ட வாக்கியம் ஆகும் அதன் பிறகு காலம் வருகிறது", length: 20) == "…நீண்ட வாக்கியம் ஆகும் அதன் பிற", "snippet begins at a word when there is one")
 
 // MARK: Answers on this Mac
 check(AnswerEngine.automatic.place(isOnline: true, hasLocalModel: true) == .cloud && AnswerEngine.automatic.place(isOnline: false, hasLocalModel: true) == .thisMac && AnswerEngine.automatic.place(isOnline: false, hasLocalModel: false) == nil, "automatic")
@@ -408,6 +466,7 @@ check(!weekdayRoutine.isDue(at: when("2026-11-21T09:30:00Z"), calendar: utcCalen
 
 let bank = "1. Define normalisation and explain\nits types with examples\n2) What is a B+ tree?\n\nQ3. Explain ACID properties\n- Explain deadlock\n2) What is a B+ tree?\nUnit\n"
 check(StudyJob.questions(in: bank) == ["Define normalisation and explain its types with examples", "What is a B+ tree?", "Explain ACID properties", "Explain deadlock"], "questions: \(StudyJob.questions(in: bank))")
+check(StudyJob.questions(in: "1. Define normalisation and explain\r\nits types with examples\r\n2) What is a B+ tree?") == ["Define normalisation and explain its types with examples", "What is a B+ tree?"], "a bank copied from Windows")
 let longText = String(repeating: "word ", count: 800)
 let packPassages: [(material: String, page: Int?, text: String)] = (1...6).map { ("Unit 1.pdf", $0, longText) } + [("Unit 2.pdf", 1, longText), ("Tiny", nil, "short")]
 var pack = StudyJob.revisionPack(subject: "DBMS", passages: packPassages, now: monday)!
@@ -443,6 +502,9 @@ check(NoteBlocks.runs("see [this](https://a.com/x) and [bad](javascript:x)").fil
 let noteHTML = NoteBlocks.html(NoteBlocks.blocks(from: "a <script> & **b**\n\n- x\n- y\n\np"))
 check(noteHTML.contains("a &lt;script&gt; &amp; <b>b</b>") && noteHTML.contains("<ul><li>x</li><li>y</li></ul><p>p</p>"), "html: \(noteHTML)")
 check(NoteBlocks.blocks(from: "```\nnever closed").count == 1 && NoteBlocks.blocks(from: "$$ x").count == 1 && NoteBlocks.blocks(from: "").isEmpty, "unclosed blocks end")
+check(NoteBlocks.runs("**பக்கம்** _சொல்_ வரிசை_எண்_பட்டியல்") == [.init(text: "பக்கம்", isBold: true), .init(text: " "), .init(text: "சொல்", isItalic: true), .init(text: " வரிசை_எண்_பட்டியல்")], "tamil words with marks in them")
+check(NoteBlocks.blocks(from: "$$a\nb$$ rest\nword") == [.formula("a\nb"), .paragraph([.init(text: "word")])] && NoteBlocks.blocks(from: "| a |\n|---|\n| b | c |\nx") == [.table([["a", ""], ["b", "c"]]), .paragraph([.init(text: "x")])], "formula over lines, table filled out")
+check(NoteBlocks.html(NoteBlocks.blocks(from: "###### h\n1. x\n> q\n|a|\n|*b*|\n[l](https://x.y/?a=1&b=2)")) == "<meta charset=\"utf-8\"><h4>h</h4><ol><li>x</li></ol><blockquote>q</blockquote><table><tr><th>a</th></tr><tr><td><i>b</i></td></tr></table><p><a href=\"https://x.y/?a=1&amp;b=2\">l</a></p>", "every block as html")
 
 // MARK: Online friends chat
 check(OnlineChat.normalizedCode("k7qm 2xpa") == "K7QM-2XPA" && OnlineChat.normalizedCode("K7QM2XPA") == "K7QM-2XPA", "codes normalised")

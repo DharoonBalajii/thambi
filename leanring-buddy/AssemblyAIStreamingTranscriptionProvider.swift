@@ -44,13 +44,14 @@ final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider
         }
         return nil
     }
-    /// Never cache token responses on disk.
-    private static let tokenSession: URLSession = {
+    /// Never cache token responses on disk. A pass carries no voice, and one is often fetched ahead
+    /// of time, so it does not count as use on the "What leaves this Mac" page. The stream does.
+    private static let tokenSession: NetworkSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.timeoutIntervalForRequest = 15
-        return URLSession(configuration: configuration)
+        return NetworkSession(for: .speech, configuration: configuration)
     }()
 
     let displayName = "AssemblyAI"
@@ -63,7 +64,7 @@ final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider
     /// Creating and invalidating a URLSession per session corrupts the OS
     /// connection pool and causes "Socket is not connected" errors after
     /// a few rapid reconnections to the same host.
-    private let sharedWebSocketURLSession = URLSession(configuration: .default)
+    private let sharedWebSocketSession = NetworkSession(for: .speech, configuration: .default)
 
     // MARK: - Token prefetch (LOCAL FIX)
 
@@ -170,7 +171,7 @@ final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider
         let session = AssemblyAIStreamingTranscriptionSession(
             apiKey: nil,
             temporaryToken: token.value,
-            urlSession: sharedWebSocketURLSession,
+            networkSession: sharedWebSocketSession,
             keyterms: keyterms,
             onTranscriptUpdate: onTranscriptUpdate,
             onFinalTranscriptReady: onFinalTranscriptReady,
@@ -211,7 +212,7 @@ final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider
         var request = URLRequest(url: URL(string: Self.tokenURL)!)
         request.httpMethod = "GET"
         request.setValue(assemblyAIKey, forHTTPHeaderField: "Authorization")
-        let (data, response) = try await Self.tokenSession.data(for: request)
+        let (data, response) = try await Self.tokenSession.data(for: request, counts: false)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard (200...299).contains(statusCode) else {
             throw AssemblyAIStreamingTranscriptionProviderError(message: "Couldn't get a speech token (HTTP \(statusCode)).")
@@ -233,7 +234,7 @@ final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider
         var body: [String: Any] = [:]
         if let refused = takeRefusedSlot() { body["failed_slot"] = refused }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await Self.tokenSession.data(for: request)
+        let (data, response) = try await Self.tokenSession.data(for: request, counts: false)
         let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
         guard (200...299).contains(statusCode) else {
             // The server's message is a fixed sentence written for the student ("...type your question instead").
@@ -294,7 +295,7 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
     private let stateQueue = DispatchQueue(label: "com.learningbuddy.assemblyai.state")
     private let sendQueue = DispatchQueue(label: "com.learningbuddy.assemblyai.send")
     private let audioPCM16Converter = BuddyPCM16AudioConverter(targetSampleRate: targetSampleRate)
-    private let urlSession: URLSession
+    private let networkSession: NetworkSession
 
     private var webSocketTask: URLSessionWebSocketTask?
     private var readyContinuation: CheckedContinuation<Void, Error>?
@@ -314,7 +315,7 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
     init(
         apiKey: String?,
         temporaryToken: String?,
-        urlSession: URLSession,
+        networkSession: NetworkSession,
         keyterms: [String],
         onTranscriptUpdate: @escaping (String) -> Void,
         onFinalTranscriptReady: @escaping (String) -> Void,
@@ -322,7 +323,7 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
     ) {
         self.apiKey = apiKey
         self.temporaryToken = temporaryToken
-        self.urlSession = urlSession
+        self.networkSession = networkSession
         self.keyterms = keyterms
         self.onTranscriptUpdate = onTranscriptUpdate
         self.onFinalTranscriptReady = onFinalTranscriptReady
@@ -340,7 +341,7 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
             websocketRequest.setValue(apiKey, forHTTPHeaderField: "Authorization")
         }
 
-        let webSocketTask = urlSession.webSocketTask(with: websocketRequest)
+        let webSocketTask = try networkSession.openWebSocket(with: websocketRequest)
         self.webSocketTask = webSocketTask
         webSocketTask.resume()
 

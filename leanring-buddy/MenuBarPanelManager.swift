@@ -12,6 +12,7 @@
 //
 
 import AppKit
+import Combine
 import SwiftUI
 
 extension Notification.Name {
@@ -34,6 +35,7 @@ final class MenuBarPanelManager: NSObject {
     private var dismissPanelObserver: NSObjectProtocol?
     private var showTypeQuestionObserver: NSObjectProtocol?
     private var contentHeightObserver: NSObjectProtocol?
+    private var screenEyeCancellable: AnyCancellable?
 
     private let companionManager: CompanionManager
     private let panelWidth: CGFloat = 320
@@ -90,10 +92,22 @@ final class MenuBarPanelManager: NSObject {
 
         guard let button = statusItem?.button else { return }
 
-        button.image = ThambiMascotArt.menuBarIcon()
-        button.image?.isTemplate = true
+        button.setAccessibilityLabel("Thambi")
         button.action = #selector(statusItemClicked)
         button.target = self
+
+        // Now, and each time the switch changes.
+        screenEyeCancellable = ScreenEyeControl.shared.$state
+            .map { $0 != .on }
+            .removeDuplicates()
+            .sink { [weak self] isClosed in self?.showEyes(closed: isClosed) }
+    }
+
+    /// Closed eyes in the menu bar, and why, while "Thambi can see my screen" is off.
+    private func showEyes(closed: Bool) {
+        guard let button = statusItem?.button else { return }
+        button.image = ThambiMascotArt.menuBarIcon(eyesClosed: closed)
+        button.toolTip = closed ? ScreenEye.closedStatus : nil
     }
 
     /// Opens the panel automatically on app launch so the user sees

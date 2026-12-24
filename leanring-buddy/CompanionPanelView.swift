@@ -20,16 +20,20 @@ extension Notification.Name {
 
 struct CompanionPanelView: View {
     @ObservedObject var companionManager: CompanionManager
+    @ObservedObject private var screenEye = ScreenEyeControl.shared
+    @ObservedObject private var privateMode = PrivateModeControl.shared
 
     @State private var typedQuestion = ""
     @FocusState private var isQuestionFieldFocused: Bool
     @AppStorage("panelSectionAnswersExpanded") private var isAnswersSectionExpanded = true
     @AppStorage("panelSectionVoiceExpanded") private var isVoiceSectionExpanded = false
+    @AppStorage("panelSectionHighlightingExpanded") private var isHighlightingSectionExpanded = false
     @AppStorage("panelSectionControlExpanded") private var isControlSectionExpanded = false
     @AppStorage("panelSectionPrivacyExpanded") private var isPrivacySectionExpanded = false
     @State private var neverCaptureApps = ScreenPrivacy.neverCapture
     @State private var leaveOutPrivateWindows = ScreenPrivacy.leaveOutPrivateWindows
-    @State private var sendCrashReports = ThambiCrashReports.isEnabled
+    /// What to say about this Mac's language beside "Hear questions on this Mac".
+    @State private var hearingNote: String?
     @State private var dictationLocaleIdentifiers: [String] = []
     @State private var appearance = ThambiSettings.appearance
     @State private var studyMode: StudyMode = ThambiSettings.studyMode
@@ -47,6 +51,8 @@ struct CompanionPanelView: View {
     @State private var isSigningUp = false
     @State private var cloudAllowance = ThambiCloud.allowanceToday()
     @State private var drawWhileTalking = ThambiSettings.drawWhileTalking
+    /// Changed in `HighlightingSettings.swift`.
+    @State var markOptions = ThambiSettings.markOptions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isReadyForEverydayUse: Bool {
@@ -65,6 +71,27 @@ struct CompanionPanelView: View {
                 askQuestionRow
                     .padding(.horizontal, 16)
                     .padding(.bottom, 14)
+            }
+
+            // Always within reach when there is something to switch, also while a permission is missing.
+            if companionManager.hasScreenRecordingPermission || screenEye.isClosed {
+                screenEyeRow
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
+
+            if isReadyForEverydayUse {
+                // Above the sections, because the switch that ended private mode can be in any of them.
+                if let notice = privateMode.notice {
+                    HStack(alignment: .top, spacing: 8) {
+                        noteText(notice)
+                        outlinedButton("OK", help: "Close this note") { privateMode.notice = nil }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+                }
+
+                MarksOnScreenRow(marks: companionManager.marks)
 
                 PanelSection(title: "Answers", summary: answersSummary, isExpanded: $isAnswersSectionExpanded) {
                     answersFromRow
@@ -77,6 +104,9 @@ struct CompanionPanelView: View {
                     bargeInRow
                     memoryRow
                 }
+                PanelSection(title: "Highlighting", summary: highlightingSummary, isExpanded: $isHighlightingSectionExpanded) {
+                    highlightingRows
+                }
                 PanelSection(title: "Voice", summary: companionManager.pushToTalkShortcut.menuTitle, isExpanded: $isVoiceSectionExpanded) {
                     shortcutPickerRow
                     questionSpeechRow
@@ -87,6 +117,8 @@ struct CompanionPanelView: View {
                     dictionaryRow
                 }
                 PanelSection(title: "Privacy", summary: privacySummary, isExpanded: $isPrivacySectionExpanded) {
+                    privateModeRow
+                    whatLeavesRow
                     privateWindowsRow
                     crashReportsRow
                     neverCaptureRows
@@ -122,6 +154,7 @@ struct CompanionPanelView: View {
                 .padding(.vertical, 10)
         }
         .frame(width: 320)
+        .followsScreenEye()
         .background(panelBackground)
         .background(
             GeometryReader { proxy in
@@ -135,6 +168,7 @@ struct CompanionPanelView: View {
             if dictationLocaleIdentifiers.isEmpty {
                 dictationLocaleIdentifiers = AppleSpeechTranscriptionProvider.selectableDictationLocaleIdentifiers()
             }
+            hearingNote = AppleSpeechTranscriptionProvider.hearingNote()
         }
         .onChange(of: companionManager.typeQuestionFocusRequestCount) { _, _ in
             focusQuestionField()
@@ -275,7 +309,7 @@ struct CompanionPanelView: View {
                 Text("Permissions needed")
                     .font(DS.font(13, .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
-                Text("Some permissions were revoked. Grant all four below to keep using Thambi.")
+                Text("Some permissions were revoked. Grant the missing ones below to keep using Thambi.")
                     .font(DS.font(12))
                     .foregroundColor(DS.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -367,9 +401,45 @@ struct CompanionPanelView: View {
         }
     }
 
+    // MARK: - The screen switch
+
+    /// "Thambi can see my screen". Switching it off works at once and stays until the student turns
+    /// it on; an hour is one more click. The only place on the Mac that changes the switch.
+    private var screenEyeRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            settingRow(ScreenEye.title, help: "Off: Thambi takes no pictures of your screen, doesn't read the PDF in front and doesn't point. It still answers from what you say. Only you can turn it back on.") {
+                smallToggle(Binding(
+                    get: { !screenEye.isClosed },
+                    set: { isOn in
+                        // Through private mode, which ends when the student opens something by hand.
+                        privateMode.set(.screenEye, open: isOn)
+                    }
+                ), label: ScreenEye.title)
+            }
+            if screenEye.isClosed {
+                segmentedChoice(
+                    [(ScreenEye.offForAnHourTitle, true), (ScreenEye.offUntilTurnedOnTitle, false)],
+                    selection: screenEyeEnd != nil,
+                    onSelect: { isForAnHour in
+                        // The chosen one is already in force: clicking it again changes nothing.
+                        if isForAnHour != (screenEyeEnd != nil) { screenEye.studentTurnedOff(forAnHour: isForAnHour) }
+                    }
+                )
+                .padding(.vertical, 5)
+                noteText("\(ScreenEye.statusText(until: screenEyeEnd)). You can still ask it questions.")
+            }
+        }
+    }
+
+    /// "4:35 pm" while it is off for an hour, written the way this Mac writes times.
+    private var screenEyeEnd: String? {
+        guard case .offUntil(let end) = screenEye.shownState else { return nil }
+        return Date(timeIntervalSince1970: TimeInterval(end)).formatted(date: .omitted, time: .shortened)
+    }
+
     // MARK: - Shared row pieces
 
-    private func settingRow<Control: View>(_ title: String, help: String? = nil, @ViewBuilder control: () -> Control) -> some View {
+    func settingRow<Control: View>(_ title: String, help: String? = nil, @ViewBuilder control: () -> Control) -> some View {
         HStack(spacing: 10) {
             Text(title)
                 .font(DS.font(13))
@@ -381,7 +451,7 @@ struct CompanionPanelView: View {
         .help(help ?? "")
     }
 
-    private func noteText(_ text: String) -> some View {
+    func noteText(_ text: String) -> some View {
         Text(text)
             .font(DS.font(11))
             .foregroundColor(DS.Colors.textTertiary)
@@ -390,7 +460,7 @@ struct CompanionPanelView: View {
             .padding(.bottom, 4)
     }
 
-    private func menuLabel(_ title: String) -> some View {
+    func menuLabel(_ title: String) -> some View {
         HStack(spacing: 5) {
             Text(title)
                 .font(DS.font(12, .medium))
@@ -402,7 +472,7 @@ struct CompanionPanelView: View {
         .foregroundColor(DS.Colors.textPrimary)
     }
 
-    private func smallToggle(_ isOn: Binding<Bool>, label: String) -> some View {
+    func smallToggle(_ isOn: Binding<Bool>, label: String) -> some View {
         Toggle(label, isOn: isOn)
             .labelsHidden()
             .toggleStyle(.switch)
@@ -427,7 +497,7 @@ struct CompanionPanelView: View {
 
     /// A row of choices where exactly one is current. Drawn like the system segmented control
     /// (a raised thumb on a grey track); the chosen label is amber because it is your choice.
-    private func segmentedChoice<Value: Equatable>(_ options: [(label: String, value: Value)], selection: Value, onSelect: @escaping (Value) -> Void) -> some View {
+    func segmentedChoice<Value: Equatable>(_ options: [(label: String, value: Value)], selection: Value, onSelect: @escaping (Value) -> Void) -> some View {
         HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
                 let isSelected = option.value == selection
@@ -676,7 +746,7 @@ struct CompanionPanelView: View {
     }
 
     private var drawWhileTalkingRow: some View {
-        settingRow("Draw while talking", help: "While you hold the talk keys, drag the mouse to circle or underline what you mean. Your marks go with the screenshot, and nothing is clicked underneath.") {
+        settingRow("Draw while talking", help: "While you hold the talk keys, drag the mouse to circle or underline what you mean. Hold Shift for a straight line, and press Escape to take the last one back. Your marks go with the screenshot, and nothing is clicked underneath.") {
             smallToggle(Binding(
                 get: { drawWhileTalking },
                 set: { drawWhileTalking = $0; ThambiSettings.drawWhileTalking = $0 }
@@ -705,7 +775,28 @@ struct CompanionPanelView: View {
     // MARK: - Privacy
 
     private var privacySummary: String {
-        neverCaptureApps.isEmpty ? "Password apps hidden" : "\(neverCaptureApps.count + 1) kinds hidden"
+        if privateMode.isOn { return "Private mode is on" }
+        return neverCaptureApps.isEmpty ? "Password apps hidden" : "\(neverCaptureApps.count + 1) kinds hidden"
+    }
+
+    private var privateModeRow: some View {
+        VStack(spacing: 0) {
+            settingRow(PrivateMode.title, help: PrivateMode.explanation) {
+                smallToggle(Binding(get: { privateMode.isOn }, set: { privateMode.setOn($0) }), label: PrivateMode.title)
+            }
+            if privateMode.isOn {
+                noteText(PrivateMode.explanation)
+            }
+        }
+    }
+
+    private var whatLeavesRow: some View {
+        settingRow("What leaves this Mac", help: "Everything Thambi sends, to whom, and when it last did") {
+            outlinedButton("Show", help: "Open the page in the study window") {
+                NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
+                NotificationCenter.default.post(name: .thambiShowWhatLeaves, object: nil)
+            }
+        }
     }
 
     private var privateWindowsRow: some View {
@@ -720,8 +811,8 @@ struct CompanionPanelView: View {
     private var crashReportsRow: some View {
         settingRow("Send crash reports", help: "When Thambi crashes, it sends Sentry the kind of error and where in Thambi's code it happened. Never your screen, questions, answers, files, name or address.") {
             smallToggle(Binding(
-                get: { sendCrashReports },
-                set: { sendCrashReports = $0; ThambiCrashReports.isEnabled = $0 }
+                get: { privateMode.isOpen(.crashReports) },
+                set: { privateMode.set(.crashReports, open: $0) }
             ), label: "Send crash reports")
         }
     }
@@ -807,12 +898,14 @@ struct CompanionPanelView: View {
     }
 
     private var questionSpeechRow: some View {
-        settingRow("Hear questions", help: "Cloud is more accurate and is billed by the minute. On this Mac is free and private, and a little less accurate with unusual words.") {
-            segmentedChoice(
-                [("Cloud", false), ("On this Mac", true)],
-                selection: companionManager.isQuestionSpeechOnDevice,
-                onSelect: { companionManager.setQuestionSpeechOnDevice($0) }
-            )
+        VStack(spacing: 0) {
+            settingRow(HearingOnDevice.title, help: "\(HearingOnDevice.explanation) Off: AssemblyAI turns it into text, billed by the minute.") {
+                smallToggle(Binding(
+                    get: { companionManager.isQuestionSpeechOnDevice },
+                    set: { privateMode.set(.cloudHearing, open: !$0) }
+                ), label: HearingOnDevice.title)
+            }
+            if companionManager.isQuestionSpeechOnDevice, let hearingNote { noteText(hearingNote) }
         }
     }
 
@@ -1010,7 +1103,7 @@ struct CompanionPanelView: View {
                 hairline
                 screenRecordingPermissionRow
 
-                if companionManager.hasScreenRecordingPermission {
+                if ThambiPermission.shown(in: companionManager).contains(.screenContent) {
                     hairline
                     screenContentPermissionRow
                 }

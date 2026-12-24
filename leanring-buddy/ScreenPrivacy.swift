@@ -111,6 +111,10 @@ enum ThambiErase {
             guard alert.runModal() == .alertSecondButtonReturn else { return }
             await OnlineChatStore.shared.leaveAndForget(evenIfOffline: true)
         }
+        // From here on nothing may write a setting or a Keychain item back while they are deleted:
+        // not "last used", and not the screen switch.
+        NetworkUseLog.close()
+        ScreenEyeControl.shared.forget()
         for key in ThambiKeychain.KeyName.allCases { ThambiKeychain.delete(key) }
 
         let fileManager = FileManager.default

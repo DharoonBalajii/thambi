@@ -54,27 +54,48 @@ enum DictationTextInserter {
         return chunks
     }
 
-    /// Types the text into the app in front. Returns false if it could not be typed.
-    @discardableResult
+    /// How typing went. When it stops part-way, what was already typed stays; the rest is dropped.
+    enum Outcome: Equatable, Sendable {
+        case typed
+        case couldNotType
+        /// A password field had the keyboard, at the start or part-way through.
+        case passwordField
+        /// The student moved to another app while the words were being typed.
+        case movedAway
+    }
+
+    /// Whether to go on typing. Looked up again before every few characters, because the keyboard
+    /// can move while a long sentence is typed: to a password field, or to another app the words
+    /// were not meant for. Nil means carry on.
+    nonisolated static func reasonToStop(startedInApp startPID: pid_t?, appNow pid: pid_t?, isSecureField: Bool) -> Outcome? {
+        if isSecureField { return .passwordField }
+        return startPID == pid ? nil : .movedAway
+    }
+
+    /// Types the text into the app in front, and says how it went.
     /// `oneCharacterPerKeyPress` sends each character as its own key press. Slower, but apps that
     /// treat every press as one key (Calculator, games, some web fields) only see the first
     /// character of a longer burst. Computer control uses it; dictation keeps the fast bursts.
-    static func type(_ text: String, oneCharacterPerKeyPress: Bool = false) async -> Bool {
-        guard AXIsProcessTrusted(), !text.isEmpty else { return false }
-        guard !isFocusedElementSecure else {
-            print("⌨️ Not typing: a password field has the keyboard")
-            return false
+    static func type(_ text: String, oneCharacterPerKeyPress: Bool = false) async -> Outcome {
+        guard AXIsProcessTrusted(), !text.isEmpty else { return .couldNotType }
+        let startPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        func reasonToStopNow() -> Outcome? {
+            let reason = reasonToStop(startedInApp: startPID, appNow: NSWorkspace.shared.frontmostApplication?.processIdentifier, isSecureField: isFocusedElementSecure)
+            if reason == .passwordField { print("⌨️ Not typing: a password field has the keyboard") }
+            if reason == .movedAway { print("⌨️ Stopped typing: another app came to the front") }
+            return reason
         }
-        guard let eventSource = CGEventSource(stateID: .combinedSessionState) else { return false }
+        guard let eventSource = CGEventSource(stateID: .combinedSessionState) else { return .couldNotType }
 
         // Line breaks go as real Return key presses; everything else as text.
         let lines = text.components(separatedBy: "\n")
         for (lineIndex, line) in lines.enumerated() {
             let pieces = oneCharacterPerKeyPress ? line.map(String.init) : chunks(of: line, unitsPerChunk: unitsPerEvent)
             for chunk in pieces {
+                if let reason = reasonToStopNow() { return reason }
                 let utf16Units = Array(chunk.utf16)
                 guard let keyDown = CGEvent(keyboardEventSource: eventSource, virtualKey: 0, keyDown: true),
-                      let keyUp = CGEvent(keyboardEventSource: eventSource, virtualKey: 0, keyDown: false) else { return false }
+                      let keyUp = CGEvent(keyboardEventSource: eventSource, virtualKey: 0, keyDown: false) else { return .couldNotType }
                 // No modifiers, even if a shortcut key is still physically down.
                 keyDown.flags = []
                 keyUp.flags = []
@@ -87,11 +108,13 @@ enum DictationTextInserter {
                 try? await Task.sleep(nanoseconds: oneCharacterPerKeyPress ? 14_000_000 : 6_000_000)
             }
             if lineIndex < lines.count - 1 {
+                // Return in a password field would submit it: look again before the line break too.
+                if let reason = reasonToStopNow() { return reason }
                 pressKey(virtualKey: 36, flags: [], eventSource: eventSource)
                 try? await Task.sleep(nanoseconds: 12_000_000)
             }
         }
-        return true
+        return .typed
     }
 
     /// Presses one key, with optional modifiers (for example Return, or Command + A).

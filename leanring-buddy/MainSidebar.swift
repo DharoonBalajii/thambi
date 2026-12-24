@@ -260,13 +260,17 @@ struct SidebarHover: ViewModifier {
     }
 }
 
-/// Usage, the data folder and the legal pages, kept out of the way in one menu.
+/// Usage, what leaves this Mac, the data folder and the legal pages, kept out of the way in one menu.
 struct SidebarFooterMenu: View {
     @Binding var page: MainWindowPage
+
+    /// The page that is open, when it is one of this menu's.
+    private var openPage: MainWindowPage? { page == .admin || page == .whatLeaves ? page : nil }
 
     var body: some View {
         Menu {
             Button("Usage on this Mac") { page = .admin }
+            Button(MainWindowPage.whatLeaves.title) { page = .whatLeaves }
             Button("Show data folder") { NSWorkspace.shared.activateFileViewerSelecting([StudyLibraryStore.baseDirectory]) }
             Divider()
             ForEach([ThambiPrivacy.Document.privacy, .terms]) { document in
@@ -275,8 +279,8 @@ struct SidebarFooterMenu: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "ellipsis.circle").font(DS.font(12)).foregroundColor(DS.Colors.textSecondary).frame(width: 18)
-                Text(page == .admin ? "Usage" : "More")
-                    .font(DS.font(13, page == .admin ? .medium : .regular))
+                Text(openPage?.title ?? "More")
+                    .font(DS.font(13, openPage == nil ? .regular : .medium))
                     .foregroundColor(DS.Colors.textPrimary)
                 Spacer()
             }
@@ -287,9 +291,9 @@ struct SidebarFooterMenu: View {
         .menuIndicator(.hidden)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8)
-        .modifier(SidebarHover(isSelected: page == .admin))
+        .modifier(SidebarHover(isSelected: openPage != nil))
         .pointerCursor()
-        .accessibilityLabel("More: usage, data folder, privacy and terms")
+        .accessibilityLabel("More: usage, what leaves this Mac, data folder, privacy and terms")
     }
 }
 

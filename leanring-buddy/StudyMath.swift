@@ -100,10 +100,15 @@ nonisolated enum StudyMath {
         return parser.row(until: nil)
     }
 
+    /// Commands inside commands go no deeper than this. A real formula has five or six levels; without
+    /// a limit a damaged one could use up the stack.
+    static let maximumNesting = 60
+
     private struct Parser {
         let latex: [Character]
         var position = 0
         var depth = 0
+        var nesting = 0
 
         init(latex: [Character]) { self.latex = latex }
 
@@ -116,6 +121,13 @@ nonisolated enum StudyMath {
             return position + wanted.count <= latex.count && Array(latex[position..<position + wanted.count]) == wanted
         }
 
+        /// The whole command: \right, but not \rightarrow.
+        private func startsCommand(_ name: String) -> Bool {
+            guard startsWith("\\" + name) else { return false }
+            let next = position + 1 + name.count
+            return next == latex.count || !(latex[next].isLetter && latex[next].isASCII)
+        }
+
         /// Reads until `stop` (which it consumes), the end, or something that belongs to whoever called.
         mutating func row(until stop: String?) -> MathNode {
             depth += 1
@@ -126,7 +138,7 @@ nonisolated enum StudyMath {
                 guard position < latex.count else { break }
                 if let stop, startsWith(stop) { position += stop.count; break }
                 if stop != "}", startsWith("}") { position += 1; continue }
-                if startsWith("\\right") || startsWith("\\end") || startsWith("&") || startsWith("\\\\") {
+                if startsCommand("right") || startsCommand("end") || startsWith("&") || startsWith("\\\\") {
                     if stop == nil && depth == 1 {
                         // Stray at the top level: an aligned formula without its wrapper.
                         if startsWith("&") { position += 1 } else if startsWith("\\\\") { position += 2; nodes.append(.space(1)) } else { _ = command(); _ = group() }
@@ -216,6 +228,14 @@ nonisolated enum StudyMath {
 
         private mutating func atom() -> MathNode? {
             guard let character = current else { return nil }
+            nesting += 1
+            defer { nesting -= 1 }
+            if nesting > StudyMath.maximumNesting {
+                // Too deep to be a formula: the name or the sign as it is, with nothing inside it.
+                if character == "\\" { return .text(command(), .upright) }
+                position += 1
+                return StudyMath.character(character)
+            }
             if character == "{" { return group() }
             if character != "\\" {
                 // A number stays together, so a superscript goes on all of it.
@@ -265,7 +285,7 @@ nonisolated enum StudyMath {
                 let opening = delimiter()
                 let body = row(until: nil)
                 var closing = ""
-                if startsWith("\\right") {
+                if startsCommand("right") {
                     position += 6
                     closing = delimiter()
                 }
@@ -287,8 +307,9 @@ nonisolated enum StudyMath {
             case "pmod":
                 return .row([.space(0.3), .text("(mod ", .upright), argument(), .text(")", .upright)])
             case "not":
-                let next = argument()
-                return .text(["=": "≠", "∈": "∉", "⊂": "⊄", "≡": "≢"][StudyMath.linear(next)] ?? "¬" + StudyMath.linear(next), .symbol)
+                // As one line "=" has a space on each side, so it is looked up without them.
+                let next = StudyMath.linear(argument()).trimmingCharacters(in: .whitespaces)
+                return .text(["=": "≠", "∈": "∉", "⊂": "⊄", "≡": "≢"][next] ?? "¬" + next, .symbol)
             default:
                 if let symbol = StudyMath.symbols[name] { return .text(symbol, StudyMath.greekLower.contains(name) ? .variable : .symbol) }
                 if StudyMath.functions.contains(name) { return .text(name, .upright) }
@@ -305,7 +326,7 @@ nonisolated enum StudyMath {
             while position < latex.count, guardCount < 600 {
                 guardCount += 1
                 skipSpaces()
-                if startsWith("\\end") { position += 4; _ = rawGroup(); break }
+                if startsCommand("end") { position += 4; _ = rawGroup(); break }
                 if startsWith("\\\\") { position += 2; rows.append([]); continue }
                 if startsWith("\\hline") { position += 6; continue }
                 if startsWith("&") {
@@ -316,7 +337,7 @@ nonisolated enum StudyMath {
                     if startsWith("&") || startsWith("\\\\") { rows[rows.count - 1].append(.row([])) }
                     continue
                 }
-                if startsWith("\\right") { position += 6; _ = delimiter(); continue }
+                if startsCommand("right") { position += 6; _ = delimiter(); continue }
                 let before = position
                 rows[rows.count - 1].append(row(until: nil))
                 if position == before { position += 1 }
@@ -376,7 +397,8 @@ nonisolated enum StudyMath {
         case .fraction(let top, let bottom): return "\(wrapped(top))/\(wrapped(bottom))"
         case .binomial(let top, let bottom): return "C(\(linear(top)), \(linear(bottom)))"
         case .root(let body, let index):
-            let sign = index.map { ["3": "∛", "4": "∜"][linear($0)] ?? raised(linear($0)) + "√" } ?? "√"
+            // Worked out once: an index can hold a root with an index of its own.
+            let sign = index.map(linear).map { ["3": "∛", "4": "∜"][$0] ?? raised($0) + "√" } ?? "√"
             return sign + wrapped(body)
         case .script(let base, let sub, let sup, _):
             return (isSimple(base) ? linear(base) : "(\(linear(base)))") + (sub.map { lowered(linear($0)) } ?? "") + (sup.map { raised(linear($0)) } ?? "")

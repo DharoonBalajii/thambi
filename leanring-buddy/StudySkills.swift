@@ -384,7 +384,8 @@ nonisolated struct StudyJob: Codable, Identifiable, Equatable, Sendable {
     /// Questions out of a pasted bank: one per line or numbered, with wrapped lines joined.
     static func questions(in text: String) -> [String] {
         var questions: [String] = []
-        for rawLine in text.components(separatedBy: .newlines) {
+        // Windows ends a line with two signs; read as two line breaks they would keep a wrapped line apart.
+        for rawLine in text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { questions.append(""); continue }
             let isNumbered = line.range(of: #"^(?:q(?:uestion)?\s*)?\(?\d{1,3}\s*[.):\]]|^[-•*]\s|^q\d{1,3}\b|^\(?[a-h]\)\s"#, options: [.regularExpression, .caseInsensitive]) != nil

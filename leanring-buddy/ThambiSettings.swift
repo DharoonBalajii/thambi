@@ -77,6 +77,49 @@ enum ThambiSettings {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: appearanceKey) }
     }
 
+    // MARK: - Highlighting
+
+    private static let highlightColorKey = "highlightColor"
+    private static let highlightStyleKey = "highlightStyle"
+    private static let highlightLineKey = "highlightLine"
+    private static let highlightBlinksKey = "highlightBlinks"
+    private static let highlightKeepKey = "highlightKeep"
+    private static let highlightPrefersMarksKey = "highlightPrefersMarks"
+    /// Posted on every change, so marks already on the screen can follow it.
+    static let markOptionsChangedNotification = Notification.Name("ThambiMarkOptionsChanged")
+
+    /// How Thambi marks the screen: colour, style, line, blinking, how long marks stay, and whether
+    /// to mark rather than point.
+    static var markOptions: MarkOptions {
+        get { markOptions(in: .standard) }
+        set {
+            save(newValue, in: .standard)
+            NotificationCenter.default.post(name: markOptionsChangedNotification, object: nil)
+        }
+    }
+
+    /// A choice that was never made, or that this version does not know, is the usual one.
+    static func markOptions(in saved: UserDefaults) -> MarkOptions {
+        let usual = MarkOptions()
+        return MarkOptions(
+            color: saved.string(forKey: highlightColorKey).flatMap(MarkColor.init(rawValue:)) ?? usual.color,
+            style: saved.string(forKey: highlightStyleKey).flatMap(MarkStyle.init(rawValue:)) ?? usual.style,
+            line: saved.string(forKey: highlightLineKey).flatMap(MarkLine.init(rawValue:)) ?? usual.line,
+            blinks: saved.object(forKey: highlightBlinksKey) == nil ? usual.blinks : saved.bool(forKey: highlightBlinksKey),
+            keep: saved.string(forKey: highlightKeepKey).flatMap(MarkKeep.init(rawValue:)) ?? usual.keep,
+            prefersMarks: saved.bool(forKey: highlightPrefersMarksKey)
+        )
+    }
+
+    static func save(_ options: MarkOptions, in saved: UserDefaults) {
+        saved.set(options.color.rawValue, forKey: highlightColorKey)
+        saved.set(options.style.rawValue, forKey: highlightStyleKey)
+        saved.set(options.line.rawValue, forKey: highlightLineKey)
+        saved.set(options.blinks, forKey: highlightBlinksKey)
+        saved.set(options.keep.rawValue, forKey: highlightKeepKey)
+        saved.set(options.prefersMarks, forKey: highlightPrefersMarksKey)
+    }
+
     // MARK: - Draw while talking
 
     private static let drawWhileTalkingKey = "drawWhileTalkingEnabled"
@@ -180,11 +223,11 @@ enum ThambiSettings {
         return String(answer.prefix(maximumHistoryAnswerCharacters)) + " ... (shortened)"
     }
 
-    private static let questionSpeechOnDeviceKey = "questionSpeechOnDevice"
+    private nonisolated static let questionSpeechOnDeviceKey = "questionSpeechOnDevice"
 
     /// Turn spoken questions into text on this Mac (free) instead of the cloud service (billed by
-    /// the minute, more accurate). Off by default.
-    static var questionSpeechOnDevice: Bool {
+    /// the minute, more accurate). Off by default. The network door reads it on any thread.
+    nonisolated static var questionSpeechOnDevice: Bool {
         get { UserDefaults.standard.bool(forKey: questionSpeechOnDeviceKey) }
         set { UserDefaults.standard.set(newValue, forKey: questionSpeechOnDeviceKey) }
     }

@@ -83,8 +83,11 @@ nonisolated enum OpenDocumentReader {
     // MARK: - Reading the PDF in front
 
     /// The PDF file open in the front window of the app in front, if there is one.
+    /// Knowing what is open is a way of seeing the screen, so not while the student has switched
+    /// "Thambi can see my screen" off.
     @MainActor
     static func frontmostPDFFileURL() -> URL? {
+        guard ScreenEyeControl.shared.isOpenNow() else { return nil }
         guard AXIsProcessTrusted(), let frontApplication = NSWorkspace.shared.frontmostApplication,
               frontApplication.bundleIdentifier != Bundle.main.bundleIdentifier else { return nil }
         let applicationElement = AXUIElementCreateApplication(frontApplication.processIdentifier)

@@ -6,6 +6,11 @@
 //  Decoupled from the legacy ScreenshotManager so the companion mode
 //  can capture screenshots independently without session state.
 //
+//  This is the only file that asks macOS for a picture of the screen, or for the list of its
+//  windows. While the student has switched off "Thambi can see my screen" it refuses here, before
+//  anything is asked, so no caller can get round the switch. The rule tests fail if another file
+//  uses the screen capture APIs.
+//
 
 import AppKit
 import ScreenCaptureKit
@@ -29,7 +34,10 @@ enum CompanionScreenCaptureUtility {
     /// full context across multiple monitors.
     /// `maxDimension` is the longer side in pixels. The AI bills an image by its area, so a
     /// smaller picture is cheaper; see ThambiSettings for the sizes used and why.
+    /// Throws `ScreenEye.Closed` while the student has switched the screen off, also when they do so
+    /// halfway: a picture taken a moment earlier is dropped, not returned.
     static func captureAllScreensAsJPEG(maxDimension: Int = ThambiSettings.questionScreenshotMaxDimension) async throws -> [CompanionScreenCapture] {
+        try ScreenEyeControl.shared.requireOpen()
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
 
         guard !content.displays.isEmpty else {
@@ -107,6 +115,7 @@ enum CompanionScreenCaptureUtility {
                 configuration.width = Int(CGFloat(maxDimension) * aspectRatio)
             }
 
+            try ScreenEyeControl.shared.requireOpen()
             let cgImage = try await SCScreenshotManager.captureImage(
                 contentFilter: filter,
                 configuration: configuration
@@ -143,6 +152,24 @@ enum CompanionScreenCaptureUtility {
                           userInfo: [NSLocalizedDescriptionKey: "Failed to capture any screen"])
         }
 
+        try ScreenEyeControl.shared.requireOpen()
         return capturedScreens
+    }
+
+    /// Takes one tiny picture to bring up the macOS question about screen content, and says whether
+    /// a real picture came back (an empty one means the student said no). Nothing is kept.
+    static func checkScreenContentPermission() async throws -> Bool {
+        try ScreenEyeControl.shared.requireOpen()
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        guard let display = content.displays.first else { return false }
+        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let config = SCStreamConfiguration()
+        config.width = 320
+        config.height = 240
+        try ScreenEyeControl.shared.requireOpen()
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        let didCapture = image.width > 0 && image.height > 0
+        print("🔑 Screen content capture result — width: \(image.width), height: \(image.height), didCapture: \(didCapture)")
+        return didCapture
     }
 }

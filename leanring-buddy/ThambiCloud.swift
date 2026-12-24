@@ -37,13 +37,29 @@ nonisolated enum ThambiCloud {
 
     static var serverAddress: String {
         get {
-            let saved = UserDefaults.standard.string(forKey: serverKey)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return saved.isEmpty ? builtInServer : saved
+            resolvedServer(saved: UserDefaults.standard.string(forKey: serverKey), builtIn: builtInServer, allowsOverride: allowsServerOverride)
         }
         set {
             UserDefaults.standard.set(newValue, forKey: serverKey)
             NotificationCenter.default.post(name: changedNotification, object: nil)
         }
+    }
+
+    /// Only a build made for testing can be pointed at another server. A shipped build ignores a
+    /// saved address, so another app on this Mac can't send the access token and the screenshots
+    /// somewhere else by changing Thambi's settings.
+    #if DEBUG
+    static let allowsServerOverride = true
+    #else
+    static let allowsServerOverride = false
+    #endif
+
+    /// The server to talk to. Without a built-in address (a privately run server) the saved one is
+    /// the only one there is, so it counts in every build.
+    static func resolvedServer(saved: String?, builtIn: String, allowsOverride: Bool) -> String {
+        let saved = saved?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !saved.isEmpty, allowsOverride || builtIn.isEmpty else { return builtIn }
+        return saved
     }
 
     // MARK: - Rules

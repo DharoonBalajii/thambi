@@ -177,7 +177,7 @@ final class ConnectPhoneModel: ObservableObject {
             request.httpBody = Data("{}".utf8)
         }
         // Ephemeral and uncached, like every request that carries the token.
-        let session = URLSession(configuration: .ephemeral)
+        let session = NetworkSession(for: .phone, use: .pairing, configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         do {
             let (data, response) = try await session.data(for: request)

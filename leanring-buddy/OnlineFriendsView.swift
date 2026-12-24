@@ -205,6 +205,9 @@ struct OnlineFriendsView: View {
                     WindowButton(title: copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(code, forType: .string)
+                        // Asks clipboard managers not to keep it (nspasteboard.org). Only for keys
+                        // and codes: a copied note is meant to be found again.
+                        NSPasteboard.general.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
                         copied = true
                         Task { try? await Task.sleep(for: .seconds(2)); copied = false }
                     }

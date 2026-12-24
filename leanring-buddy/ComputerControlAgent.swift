@@ -187,6 +187,7 @@ final class ComputerControlAgent: ObservableObject {
 
     private func run(task: String, approvalMode: ControlApprovalMode, decide: DecisionProvider) async -> Outcome {
         guard AXIsProcessTrusted() else { return .couldNot(say: "i need the accessibility permission before i can do that.") }
+        guard ScreenEyeControl.shared.isOpenNow() else { return .couldNot(say: ScreenEye.cannotOperateLine) }
 
         // A typed task leaves Thambi's own panel in front: hand the keyboard back to the user's app.
         if NSApp.isActive {
@@ -718,9 +719,9 @@ final class ComputerControlAgent: ObservableObject {
         case .type(let text):
             // A text box takes text in bursts (per-key typing there sets off autocorrect and inline
             // suggestions, which garble it). Anything else, like Calculator, wants one key at a time.
-            let didType = await DictationTextInserter.type(text, oneCharacterPerKeyPress: !Self.isKeyboardFocusInTextBox)
+            let outcome = await DictationTextInserter.type(text, oneCharacterPerKeyPress: !Self.isKeyboardFocusInTextBox)
             await pause(0.2)
-            return didType ? "typed" : "could not type (no text field accepted it)"
+            return outcome == .typed ? "typed" : "could not type (no text field accepted it)"
 
         case .key(let combo):
             guard let keyCombo = ControlKeyCombo.parse(combo) else { return "unknown key" }

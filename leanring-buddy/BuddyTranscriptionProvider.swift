@@ -48,7 +48,8 @@ enum BuddyTranscriptionProviderFactory {
             .stringValue(forKey: "VoiceTranscriptionProvider")
             .flatMap { PreferredProvider(rawValue: $0.lowercased()) }
 
-        if preferredProvider == .appleSpeech || ThambiSettings.questionSpeechOnDevice || AssemblyAIStreamingTranscriptionProvider.currentTokenSource() == nil {
+        // The door says no when the student chose to be heard on this Mac, or private mode is on.
+        if preferredProvider == .appleSpeech || !NetworkGate.app.isOpen(.speech) || AssemblyAIStreamingTranscriptionProvider.currentTokenSource() == nil {
             return AppleSpeechTranscriptionProvider()
         }
         return AssemblyAIStreamingTranscriptionProvider()

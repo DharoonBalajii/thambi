@@ -30,6 +30,7 @@ extension CompanionManager {
     }
 
     func setQuestionSpeechOnDevice(_ isOnDevice: Bool) {
+        if !isOnDevice { PrivateModeControl.shared.opened(.cloudHearing) }
         ThambiSettings.questionSpeechOnDevice = isOnDevice
         isQuestionSpeechOnDevice = isOnDevice
         buddyDictationManager.reloadTranscriptionProvider()
@@ -82,6 +83,12 @@ extension CompanionManager {
         isAnswerInProgress = true
         isControlTaskRunning = true
         voiceState = .processing
+
+        // Every step starts with a look at the screen, so nothing starts while it is switched off.
+        guard ScreenEyeControl.shared.isOpenNow() else {
+            computerControlDidFinish(.couldNot(say: ScreenEye.cannotOperateLine), transcript: transcript)
+            return true
+        }
 
         // "do it" leans on what was just said, so the last exchange rides along as background.
         var task = transcript

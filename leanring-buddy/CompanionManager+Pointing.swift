@@ -155,7 +155,7 @@ extension CompanionManager {
                 let evenlySpreadIndex = targetOffset * sentences.count / block.targets.count
                 let chosenIndex = max(evenlySpreadIndex, nextFreeSentenceIndex)
                 guard chosenIndex < sentences.count else {
-                    print("⚠️ Pointing: more targets than sentences; dropping \"\(target.label ?? "element")\"")
+                    print("⚠️ Pointing: more targets than sentences; one dropped")
                     continue
                 }
                 targetBySentenceIndex[chosenIndex] = target
@@ -200,12 +200,13 @@ extension CompanionManager {
 
     /// Called by the voice the moment it starts saying the sentence that mentions this target.
     func pointAtTargetAsVoiceReachesIt(_ target: ResolvedPointTarget) {
+        // Switched off while the answer is being spoken: it is no longer looking at the screen.
+        guard ScreenEyeControl.shared.isOpenNow() else { return }
         pendingSpeechSyncedPointTargetCount = max(0, pendingSpeechSyncedPointTargetCount - 1)
         detectedElementBubbleText = target.label
         detectedElementLayoutMap = target.layoutMap
         detectedElementScreenLocation = target.globalLocation
         detectedElementDisplayFrame = target.displayFrame
-        print("🎯 Pointing at \"\(target.label ?? "element")\" as the voice reaches it")
     }
 
     /// Converts a point target (screenshot pixel space, top-left origin) into global AppKit screen

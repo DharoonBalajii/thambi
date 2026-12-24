@@ -27,6 +27,8 @@ nonisolated final class ScreenBusynessMap: @unchecked Sendable {
     private let dilatedDensity: [Float]
     /// Summed-area table of `density`, for fast rectangle averages.
     private let summedAreaTable: [Float]
+    /// How light each part is, from the same decoded picture. Nil for a map made without one.
+    let brightness: ScreenBrightness?
 
     // MARK: - Building
 
@@ -80,12 +82,14 @@ nonisolated final class ScreenBusynessMap: @unchecked Sendable {
         }
         let pixelsPerCell = Float(cellSizeInPixels * cellSizeInPixels)
         let densityGrid = edgeCounts.map { min(1, $0 / pixelsPerCell * 2) }   // x2: text rarely fills >50% of a cell
-        self.init(density: densityGrid, columnCount: columns, rowCount: rows, screenSizeInPoints: screenSizeInPoints)
+        let brightness = ScreenBrightness(grayscalePixels: grayscalePixels, width: width, height: height, cellSize: cellSizeInPixels, screenSize: screenSizeInPoints)
+        self.init(density: densityGrid, columnCount: columns, rowCount: rows, screenSizeInPoints: screenSizeInPoints, brightness: brightness)
     }
 
     /// Direct construction from a density grid (also used by tests).
-    init(density: [Float], columnCount: Int, rowCount: Int, screenSizeInPoints: CGSize) {
+    init(density: [Float], columnCount: Int, rowCount: Int, screenSizeInPoints: CGSize, brightness: ScreenBrightness? = nil) {
         precondition(density.count == columnCount * rowCount)
+        self.brightness = brightness
         self.screenSizeInPoints = screenSizeInPoints
         self.columnCount = columnCount
         self.rowCount = rowCount

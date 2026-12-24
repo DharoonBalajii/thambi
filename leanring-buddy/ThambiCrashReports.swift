@@ -19,13 +19,11 @@ import Sentry
 #endif
 
 nonisolated enum ThambiCrashReports {
-    private static let enabledKey = "crashReportsEnabled"
-
-    /// The panel's switch. On until the student turns it off.
+    /// The switch in the panel and on "What leaves this Mac". On until the student turns it off.
     static var isEnabled: Bool {
-        get { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+        get { NetworkSettings.crashReportsEnabled }
         set {
-            UserDefaults.standard.set(newValue, forKey: enabledKey)
+            UserDefaults.standard.set(newValue, forKey: NetworkSettings.crashReportsKey)
             if newValue { start() } else { stop() }
         }
     }
@@ -48,9 +46,11 @@ nonisolated enum ThambiCrashReports {
 
     static func start() {
         #if canImport(Sentry)
+        // Sentry makes its own connections, not the network door, so ask the door here.
+        let isOpen = NetworkGate.app.isOpen(.crashReports)
         // Nothing is sent before the policy that describes crash reports (version 9) is agreed to.
-        guard isEnabled, ThambiPrivacy.hasAcceptedCurrentVersion, let dsn else {
-            if !isEnabled { forgetSavedReports() }
+        guard isOpen, ThambiPrivacy.hasAcceptedCurrentVersion, let dsn else {
+            if !isOpen { forgetSavedReports() }
             return
         }
         guard !SentrySDK.isEnabled else { return }
@@ -83,7 +83,11 @@ nonisolated enum ThambiCrashReports {
             options.enableFileManagerSwizzling = false
             options.enableLogs = false
             options.beforeBreadcrumb = { _ in nil }
-            options.beforeSend = { event in scrubbed(event) }
+            options.beforeSend = { event in
+                // "Last used" is when a report goes, not when Sentry started waiting for one.
+                NetworkUseLog.mark(.crashReports)
+                return scrubbed(event)
+            }
         }
         #endif
     }

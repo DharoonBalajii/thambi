@@ -6,7 +6,8 @@
 //  underline something without clicking or selecting in the app underneath. One clear panel per
 //  screen, above Thambi's overlay. The panels never take focus or activate Thambi, and they are
 //  closed the moment the keys are let go. Finished strokes are handed to CompanionManager, which
-//  shows them on the overlay and draws them into the screenshot.
+//  shows them on the overlay and draws them into the screenshot. With Shift held a stroke is a
+//  straight line; Escape takes the last one back (`CompanionManager.undoStudentSketch`).
 //
 
 import AppKit
@@ -19,13 +20,20 @@ final class StudentSketchController {
     var isActive: Bool { !panels.isEmpty }
 
     /// Opens a drawing surface on every screen. `onStroke` gets each finished stroke.
+    /// Nothing opens while "Thambi can see my screen" is off: there is no picture to draw into.
     func begin(onStroke: @escaping (StudentSketch) -> Void) {
         end()
+        guard ScreenEyeControl.shared.isOpenNow() else { return }
         for screen in NSScreen.screens {
             let panel = StudentSketchPanel(screen: screen, onStroke: onStroke)
             panels.append(panel)
             panel.orderFrontRegardless()
         }
+    }
+
+    /// Drops the stroke being drawn just now. False when there is none.
+    func cancelStroke() -> Bool {
+        panels.reduce(false) { $1.cancelStroke() || $0 }
     }
 
     /// Closes the surfaces. A stroke still being drawn when the keys are let go is kept.
@@ -66,25 +74,30 @@ final class StudentSketchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 
     func finishStroke() { captureView.finishStroke() }
+    func cancelStroke() -> Bool { captureView.cancelStroke() }
 }
 
-/// Collects one stroke per drag and draws it as it goes. Works with Control held (the usual talk
-/// keys), where a normal view would open a context menu.
+/// Collects one stroke per drag and draws it as it goes; the overlay shows it once it is finished.
+/// Works with Control held (the usual talk keys), where a normal view would open a context menu.
 final class StudentSketchCaptureView: NSView {
     private let displayFrame: CGRect
     private let onStroke: (StudentSketch) -> Void
     private var globalPoints: [CGPoint] = []
     private let edgeLayer = CAShapeLayer()
     private let strokeLayer = CAShapeLayer()
-    private let localPath = CGMutablePath()
+    private var localPath = CGMutablePath()
+    /// Shift is held: the stroke is the straight line between its ends.
+    private var isStraight = false
+    /// Escape took the stroke back while the button was down: the rest of the drag draws nothing.
+    private var isCancelled = false
 
     init(displayFrame: CGRect, onStroke: @escaping (StudentSketch) -> Void) {
         self.displayFrame = displayFrame
         self.onStroke = onStroke
         super.init(frame: .zero)
         wantsLayer = true
-        for (shapeLayer, color, width) in [(edgeLayer, NSColor(white: 0.07, alpha: 0.6), CGFloat(8)),
-                                           (strokeLayer, NSColor(DS.Colors.accent), CGFloat(3.5))] {
+        for (shapeLayer, color, width) in [(edgeLayer, NSColor(DS.Colors.penEdge), CGFloat(7)),
+                                           (strokeLayer, NSColor(DS.Colors.penOrange), CGFloat(3.5))] {
             shapeLayer.fillColor = nil
             shapeLayer.strokeColor = color.cgColor
             shapeLayer.lineWidth = width
@@ -102,6 +115,7 @@ final class StudentSketchCaptureView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         finishStroke()
+        isCancelled = false
         add(event)
     }
 
@@ -113,43 +127,85 @@ final class StudentSketchCaptureView: NSView {
     }
 
     private func add(_ event: NSEvent) {
-        guard let window else { return }
-        let local = convert(event.locationInWindow, from: nil)
+        guard let window, !isCancelled else { return }
+        let wasStraight = isStraight
+        isStraight = event.modifierFlags.contains(.shift)
         let global = window.convertPoint(toScreen: event.locationInWindow)
-        if let last = globalPoints.last, hypot(global.x - last.x, global.y - last.y) < 1.5 { return }
+        if let last = globalPoints.last, hypot(global.x - last.x, global.y - last.y) < 1.5, isStraight == wasStraight { return }
+        let local = inView(global)
         if globalPoints.isEmpty { localPath.move(to: local) } else { localPath.addLine(to: local) }
         globalPoints.append(global)
+        guard isStraight else { return show(localPath) }
+        let line = CGMutablePath()
+        line.addLines(between: SketchShapes.straightened(globalPoints).map(inView))
+        show(line)
+    }
+
+    /// The panel covers its screen exactly, and both count from the bottom left.
+    private func inView(_ global: CGPoint) -> CGPoint { CGPoint(x: global.x - displayFrame.minX, y: global.y - displayFrame.minY) }
+
+    private func show(_ path: CGPath?) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        edgeLayer.path = localPath
-        strokeLayer.path = localPath
+        edgeLayer.path = path
+        strokeLayer.path = path
         CATransaction.commit()
     }
 
     func finishStroke() {
-        // Earlier strokes stay drawn while the keys are held; the next drag starts a new piece.
-        defer { globalPoints = [] }
-        guard ScreenSketchRules.isMark(globalPoints) else { return }
-        onStroke(StudentSketch(points: ScreenSketchRules.simplified(globalPoints), displayFrame: displayFrame))
+        let points = globalPoints
+        startOver()
+        guard let kept = ScreenSketchRules.finished(points, isStraight: isStraight) else { return }
+        onStroke(StudentSketch(points: kept, displayFrame: displayFrame))
+    }
+
+    func cancelStroke() -> Bool {
+        guard !globalPoints.isEmpty else { return false }
+        startOver()
+        isCancelled = true
+        return true
+    }
+
+    private func startOver() {
+        globalPoints = []
+        localPath = CGMutablePath()
+        show(nil)
     }
 }
 
-/// Finished strokes on Thambi's overlay, in the student's amber, until the answer has been spoken.
+/// Finished strokes on Thambi's overlay, in the student's orange pen, until the answer has been spoken.
+/// Two or more carry the numbers they have in the question.
 struct StudentSketchLayer: View {
-    /// Each stroke's points in this view's own coordinates (top-left origin).
-    let strokes: [(id: UUID, points: [CGPoint])]
+    let sketches: [StudentSketch]
+    let displayFrame: CGRect
 
     var body: some View {
+        // From the screens' coordinates to this view's own (top-left origin).
+        let strokes = sketches.map { sketch in
+            (id: sketch.id, number: sketch.number, points: sketch.points.map { CGPoint(x: $0.x - displayFrame.minX, y: displayFrame.maxY - $0.y) })
+        }
         ZStack {
             ForEach(strokes, id: \.id) { stroke in
                 let path = Path { path in path.addLines(stroke.points) }
-                path.stroke(Color(white: 0.07, opacity: 0.6), style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-                path.stroke(DS.Colors.accent, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                path.stroke(DS.Colors.penEdge, style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+                path.stroke(DS.Colors.penOrange, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(strokes, id: \.id) { stroke in
+                if let number = stroke.number {
+                    let badge = ScreenSketchRules.badgeCircle(for: ScreenSketchRules.boundingRect(of: stroke.points), pixelSize: displayFrame.size)
+                    Text("\(number)")
+                        .font(DS.font(badge.height * 0.62, .bold))
+                        .foregroundColor(DS.Colors.highlightEdge)
+                        .frame(width: badge.width, height: badge.height)
+                        .background(Circle().fill(DS.Colors.penOrange))
+                        .overlay(Circle().inset(by: -2).strokeBorder(DS.Colors.penEdge, lineWidth: 2))
+                        .position(x: badge.midX, y: badge.midY)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .allowsHitTesting(false)
         .accessibilityElement()
-        .accessibilityLabel(strokes.count == 1 ? "Your mark" : "Your \(strokes.count) marks")
+        .accessibilityLabel(sketches.count == 1 ? "Your mark" : "Your \(sketches.count) marks")
     }
 }

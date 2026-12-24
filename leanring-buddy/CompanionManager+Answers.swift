@@ -120,7 +120,7 @@ extension CompanionManager {
     /// Claude's response may include a [POINT:x,y:label] tag which triggers
     /// the buddy to fly to that element on screen.
     func sendTranscriptToClaudeWithScreenshot(transcript: String, allowsControlHandoff: Bool = true) {
-        clearScreenMarks()
+        marks.answerInterrupted()
         currentResponseTask?.cancel()
         systemSpeechTTSClient.stopPlayback()
         stopErrorSpeech()
@@ -132,8 +132,9 @@ extension CompanionManager {
             voiceState = .processing
 
             do {
-                // Capture all connected screens so the AI has full context
-                let screenCaptures = try await CompanionScreenCaptureUtility.captureAllScreensAsJPEG()
+                // Capture all connected screens so the AI has full context. None while the student has
+                // switched "Thambi can see my screen" off: the question then goes on its own.
+                let screenCaptures = try await screenCapturesForQuestion()
 
                 // LOCAL: while Claude is thinking, work out where the busy (text-heavy) parts of each
                 // screen are, so the pointing arrow and label can sit where they hide the least.
@@ -148,11 +149,19 @@ extension CompanionManager {
 
                 guard !Task.isCancelled else { return }
 
+                // Marks of earlier answers: they go, or stay, or turn out to belong to another page. The
+                // question says which are left, since they are not in the picture. The picture is only
+                // looked at (which takes a moment) when there are any.
+                let pageInFront = FrontPage.now()
+                let mapsUnderMarks = marks.isShowing ? await busynessMapsTask.value : []
+                guard !Task.isCancelled else { return }
+                let keptMarksNote = marks.questionAsked(screenCaptures, layoutMaps: mapsUnderMarks, page: pageInFront)
+
                 // Build image labels with the actual screenshot pixel dimensions
                 // so Claude's coordinate space matches the image it sees. We
                 // scale from screenshot pixels to display points ourselves.
                 // Draw while talking: the student's strokes are drawn into their screen's picture.
-                let sketches = studentSketches
+                let sketches = ScreenSketchRules.numbered(studentSketches)
                 let labeledImages = screenCaptures.map { capture in
                     let dimensionInfo = " (image dimensions: \(capture.screenshotWidthInPixels)x\(capture.screenshotHeightInPixels) pixels)"
                     let marks = ScreenSketchRules.sketches(sketches, on: capture.displayFrame)
@@ -165,11 +174,6 @@ extension CompanionManager {
                     screens: screenCaptures.map { (displayFrame: $0.displayFrame, pixelSize: CGSize(width: $0.screenshotWidthInPixels, height: $0.screenshotHeightInPixels)) }
                 )
                 if sketchNote != nil { print("✏️ Your marks go with the screenshot") }
-                // Today's pictures (Thambi Cloud): send as many screens as are left, the one with the
-                // pointer first. With none left the question goes on its own and the answer says so.
-                let picturesAllowed = ThambiCloud.picturesToSend(available: labeledImages.count, uploadsLeft: ThambiCloud.allowanceToday()?.uploadsLeft)
-                var imagesToSend = Array(labeledImages.prefix(picturesAllowed))
-                var wentWithoutScreen = imagesToSend.isEmpty && !labeledImages.isEmpty
 
                 // Pass conversation history so Claude remembers prior exchanges
                 let historyForAPI = conversationHistory.map { entry in
@@ -185,7 +189,8 @@ extension CompanionManager {
                 let memoryFileContents = ThambiMemory.load()
                 // Drawing: only the user's own words can ask for one. Its instructions ride along
                 // only then, so ordinary questions cost nothing extra.
-                let userAskedForDrawing = ThambiDrawing.userAskedToDraw(transcript)
+                // "Draw a circle around the mistake" is about the screen, so that is a mark instead.
+                let userAskedForDrawing = ThambiDrawing.userAskedToDraw(transcript) && !SpeechTimedTags.userAskedToDrawOnScreen(transcript)
                 // Study mode: only Write lets Thambi operate the Mac.
                 let studyMode = ThambiSettings.studyMode
                 let canHandOverToControl = allowsControlHandoff && isComputerControlEnabled && studyMode.mayOperate && hasAccessibilityPermission && !userAskedForDrawing
@@ -203,25 +208,39 @@ extension CompanionManager {
                 // plainly answer the question (searching is free, on this Mac). Restricted mode
                 // always sends them, and the answer must come from them alone.
                 let libraryContext = await Self.libraryContextForSpokenQuestion(transcript, mode: studyMode)
-                var referenceSections: [String] = openDocument.map { [OpenDocumentReader.promptSection(for: $0)] } ?? []
+
+                // Today's pictures (Thambi Cloud): send as many screens as are left, the one with the
+                // pointer first. With none left the question goes on its own and the answer says so.
+                // Decided here, right before sending: pictures and a PDF read before the student
+                // switched the screen off a moment ago stay on this Mac.
+                let isEyeOpen = !screenCaptures.isEmpty && ScreenEyeControl.shared.isOpenNow()
+                let picturePlan = MissingPicture.plan(isEyeOpen: isEyeOpen, picturesTaken: labeledImages.count, uploadsLeft: ThambiCloud.allowanceToday()?.uploadsLeft)
+                let imagesToSend = Array(labeledImages.prefix(picturePlan.picturesToSend))
+                var missingPicture = picturePlan.missing
+
+                var referenceSections: [String] = []
+                if isEyeOpen, let openDocument { referenceSections.append(OpenDocumentReader.promptSection(for: openDocument)) }
                 if let librarySection = libraryContext.section { referenceSections.append(librarySection) }
                 let subjectMemoryText = libraryContext.subjectMemory
                 guard !Task.isCancelled else { return }
 
-                // Instructions only this kind of question needs, in their own cached block.
-                var extraInstructions: [String] = []
-                if userAskedForDrawing { extraInstructions.append(ThambiDrawing.promptSection) }
-                if SpeechTimedTags.userAskedToMark(transcript) && !userAskedForDrawing { extraInstructions.append(SpeechTimedTags.markRequestSection) }
+                // What goes with the picture: the student's strokes, marks that are still on the screen, and
+                // "Prefer marks to the pointer" (never in the cached instructions).
+                let withPictureNote = (sketchNote ?? "") + (keptMarksNote ?? "") + (ThambiSettings.markOptions.prefersMarks ? SpeechTimedTags.preferMarksNote : "")
 
-                func askModel(images: [(data: Data, label: String)], withoutScreen: Bool) async throws -> String {
-                    try await claudeAPI.analyzeImageStreaming(
+                func askModel(images: [(data: Data, label: String)], missing: MissingPicture?) async throws -> String {
+                    // Instructions only this kind of question needs, in their own cached block.
+                    var extraInstructions: [String] = []
+                    if userAskedForDrawing { extraInstructions.append(ThambiDrawing.promptSection) }
+                    if missing == nil && SpeechTimedTags.userAskedToMark(transcript) && !userAskedForDrawing { extraInstructions.append(SpeechTimedTags.markRequestSection) }
+                    return try await claudeAPI.analyzeImageStreaming(
                         images: images,
                         systemPrompt: systemPrompt,
                         subjectMemoryText: subjectMemoryText,
                         documentText: referenceSections.isEmpty ? nil : referenceSections.joined(separator: "\n\n"),
                         extraInstructions: extraInstructions.isEmpty ? nil : extraInstructions.joined(separator: "\n\n"),
                         conversationHistory: historyForAPI,
-                        userPrompt: transcript + (withoutScreen ? ThambiCloud.withoutScreenPromptNote : (sketchNote ?? "")),
+                        userPrompt: transcript + MissingPicture.note(forWords: transcript, missing: missing, sketchNote: withPictureNote),
                         onTextChunk: { _ in
                             // No streaming text display — spinner stays until TTS plays
                         }
@@ -229,14 +248,13 @@ extension CompanionManager {
                 }
                 let modelResponseText: String
                 do {
-                    modelResponseText = try await askModel(images: imagesToSend, withoutScreen: wentWithoutScreen)
+                    modelResponseText = try await askModel(images: imagesToSend, missing: missingPicture)
                 } catch let error where ThambiCloud.isUploadAllowanceError(error) && !imagesToSend.isEmpty {
                     // The server refused only the pictures: ask again with the words alone.
                     print("🖼️ Today's pictures are used up: asking again without the screen")
-                    imagesToSend = []
-                    wentWithoutScreen = true
+                    missingPicture = .usedUp
                     guard !Task.isCancelled else { return }
-                    modelResponseText = try await askModel(images: [], withoutScreen: true)
+                    modelResponseText = try await askModel(images: [], missing: .usedUp)
                 }
 
                 guard !Task.isCancelled else { return }
@@ -246,6 +264,7 @@ extension CompanionManager {
                 if modelResponseText.contains(Self.controlHandoffTag) {
                     if canHandOverToControl, startComputerControlIfAsked(transcript: transcript, isHandedOver: true) {
                         print("🖱️ Control: handed over by the answering model")
+                        marks.answerEnded()
                         return
                     }
                 }
@@ -326,25 +345,35 @@ extension CompanionManager {
 
                 let parseResult = Self.parsePointingCoordinates(from: notesExtraction.spokenText)
                 let spokenText = SpeechTimedTags.stripped(parseResult.spokenText)
+                // Without a picture the model was told not to point or draw on the screen: a place it
+                // gave anyway is a guess.
+                let mayDrawOnScreen = missingPicture == nil
+                let busynessMaps = await busynessMapsTask.value
                 let resolvedMarks: [Int: ScreenMark] = Dictionary(uniqueKeysWithValues: timedTags.events.enumerated().compactMap { index, event in
-                    guard case .mark(let tag) = event, let mark = Self.resolveScreenMark(tag, screenCaptures: screenCaptures) else { return nil }
+                    guard mayDrawOnScreen, case .mark(let tag) = event,
+                          let mark = Self.resolveScreenMark(tag, screenCaptures: screenCaptures, layoutMaps: busynessMaps) else { return nil }
                     return (index, mark)
                 })
-                let fireTimedEvent: @MainActor (Int) -> Void = { [weak self] index in
+                marks.expects(resolvedMarks.count)
+                if !resolvedMarks.isEmpty { print("🖍️ Marks: \(resolvedMarks.count) synced to the voice") }
+                // Reads where the lines of text are while the voice gets ready, so marks can fit them.
+                let textLines = MarkTextLineReader(for: Array(resolvedMarks.values), in: screenCaptures)
+                let fireTimedEvent: @MainActor (Int, Bool) -> Void = { [weak self] index, buddyIsFree in
                     guard let self, index < timedTags.events.count else { return }
                     switch timedTags.events[index] {
                     case .revealStep: self.drawingPanelController.revealNextStep()
-                    case .mark: if let mark = resolvedMarks[index] { self.screenMarks.append(mark) }
+                    case .mark:
+                        guard let mark = resolvedMarks[index], ScreenEyeControl.shared.isOpenNow() else { return }
+                        let screenIndex = screenCaptures.firstIndex { $0.displayFrame == mark.displayFrame }
+                        self.marks.show(textLines.snapped(mark), layoutMap: screenIndex.flatMap { busynessMaps[$0] }, withBuddy: buddyIsFree)
                     }
                 }
 
                 // LOCAL: pointing is now synced to the voice. Targets are resolved here, but the cursor
                 // only moves when the voice reaches the sentence that mentions each one (so the arrow
                 // lands as you hear "...and the graph is here", not 2 seconds before you hear anything).
-                let busynessMaps = await busynessMapsTask.value
                 var builtSegments: [SpokenSegment] = parseResult.speechSegments.flatMap { speechSegment -> [SpokenSegment] in
-                    // Without the screen the model was told not to point; any target it gave anyway is a guess.
-                    let resolvedTarget = wentWithoutScreen ? nil : speechSegment.target.flatMap {
+                    let resolvedTarget = !mayDrawOnScreen ? nil : speechSegment.target.flatMap {
                         Self.resolvePointTarget($0, screenCaptures: screenCaptures, busynessMaps: busynessMaps)
                     }
                     // Cut the piece again wherever a [STEP] or [MARK] tag stood, so each takes effect
@@ -358,7 +387,8 @@ extension CompanionManager {
                         }
                         return SpokenSegment(text: piece.text, onSegmentStartedSpeaking: { [weak self] in
                             if let targetForThisPiece { self?.pointAtTargetAsVoiceReachesIt(targetForThisPiece) }
-                            for eventIndex in piece.eventIndexes { fireTimedEvent(eventIndex) }
+                            // One buddy: when he points at something here, the marks draw themselves.
+                            for eventIndex in piece.eventIndexes { fireTimedEvent(eventIndex, targetForThisPiece == nil) }
                         })
                     }
                 }
@@ -381,18 +411,25 @@ extension CompanionManager {
                         })
                     }
                 }
-                // Said first when the answer went without the screen, so the student knows why.
-                let speechSegmentsToSpeak = (wentWithoutScreen && !builtSegments.isEmpty
-                    ? [SpokenSegment(text: ThambiCloud.withoutScreenSpokenNote, onSegmentStartedSpeaking: nil)] : []) + builtSegments
+                // Said first when the answer went without the screen, so the student knows why. The
+                // closed eye is said once each time it is closed, counted from when the voice says it.
+                var speechSegmentsToSpeak = builtSegments
+                if !builtSegments.isEmpty, let missingPicture,
+                   let spokenNote = missingPicture.spokenNote(isClosedLineSaid: ScreenEyeControl.shared.isClosedLineSaid) {
+                    let onNoteStarted: @MainActor () -> Void = {
+                        if missingPicture == .eyeClosed { ScreenEyeControl.shared.closedLineWasSaid() }
+                    }
+                    speechSegmentsToSpeak.insert(SpokenSegment(text: spokenNote, onSegmentStartedSpeaking: onNoteStarted), at: 0)
+                }
                 // Whatever the voice has not shown by the time it ends is shown then.
                 let finishTimedEvents: @MainActor () -> Void = { [weak self] in
                     self?.drawingPanelController.revealAll()
-                    self?.clearScreenMarksSoon()
+                    self?.marks.answerEnded()
                     self?.clearStudentSketchesSoon()
                 }
-                let syncedTargetLabels = parseResult.speechSegments.compactMap { $0.target.map { "\"\($0.label ?? "element")\"" } }
-                pendingSpeechSyncedPointTargetCount = syncedTargetLabels.count
-                print("🎯 Element pointing: \(syncedTargetLabels.count) target(s) synced to the voice \(syncedTargetLabels.joined(separator: " → "))")
+                // Names of things on the screen are the student's business: only the count is logged.
+                pendingSpeechSyncedPointTargetCount = mayDrawOnScreen ? parseResult.speechSegments.filter { $0.target != nil }.count : 0
+                print("🎯 Element pointing: \(pendingSpeechSyncedPointTargetCount) target(s) synced to the voice")
 
                 // Save this exchange to conversation history (with the point tag
                 // stripped so it doesn't confuse future context)
@@ -414,8 +451,8 @@ extension CompanionManager {
                 // until the audio actually starts playing, then switch to responding.
                 if spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     // Nothing to say (tag-only answer): point right away instead of waiting for a voice.
-                    speechSegmentsToSpeak.first(where: { $0.onSegmentStartedSpeaking != nil })?.onSegmentStartedSpeaking?()
-                    for eventIndex in timedTags.events.indices { fireTimedEvent(eventIndex) }
+                    builtSegments.first(where: { $0.onSegmentStartedSpeaking != nil })?.onSegmentStartedSpeaking?()
+                    for eventIndex in timedTags.events.indices { fireTimedEvent(eventIndex, true) }
                     finishTimedEvents()
                     showNotesNow()
                     isAnswerInProgress = false
@@ -454,6 +491,7 @@ extension CompanionManager {
                 print("⚠️ Companion response error: \(error)")
                 if !Task.isCancelled {
                     speakErrorFallback(for: error)
+                    marks.answerEnded()
                     clearStudentSketches()
                     isAnswerInProgress = false
                 }
@@ -496,6 +534,11 @@ extension CompanionManager {
 
     /// Decides which PDF text (if any) goes with this question.
     func refreshedOpenDocumentContext(forTranscript transcript: String) async -> OpenDocumentText? {
+        // The PDF in front is part of what is on the screen.
+        guard ScreenEyeControl.shared.isOpenNow() else {
+            openDocumentContext = nil
+            return nil
+        }
         // While Thambi's own panel is in front (a typed question), keep whatever was being discussed.
         if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Bundle.main.bundleIdentifier {
             return openDocumentContext
@@ -512,6 +555,8 @@ extension CompanionManager {
             return nil
         }
         let document = await OpenDocumentReader.readPDF(at: pdfFileURL)
+        // Switched off while it was being read: it is not kept.
+        guard ScreenEyeControl.shared.isOpenNow() else { return nil }
         openDocumentContext = document
         if let document {
             print("📄 Reading \(document.pagesRead) of \(document.pageCount) page(s) of the open PDF (\(document.text.count) characters)")
@@ -538,7 +583,7 @@ extension CompanionManager {
 
             // Wait for pointing animation to finish (location is cleared
             // when the buddy flies back to the cursor)
-            while detectedElementScreenLocation != nil {
+            while detectedElementScreenLocation != nil || marks.drawing != nil {
                 try? await Task.sleep(nanoseconds: 200_000_000)
                 guard !Task.isCancelled else { return }
             }
@@ -546,9 +591,19 @@ extension CompanionManager {
             // Pause 1s after everything finishes, then fade out
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled else { return }
-            overlayWindowManager.fadeOutAndHideOverlay()
-            isOverlayVisible = false
+            // Marks that stay keep the overlay, without the buddy, until the last one has gone.
+            if marks.isShowing {
+                isOverlayOnlyForMarks = true
+            } else {
+                hideTransientOverlay()
+            }
         }
+    }
+
+    func hideTransientOverlay() {
+        isOverlayOnlyForMarks = false
+        overlayWindowManager.fadeOutAndHideOverlay()
+        isOverlayVisible = false
     }
 
     /// Speaks a short, neutral apology with the built-in macOS voice when getting or speaking an
@@ -556,8 +611,10 @@ extension CompanionManager {
     /// Says why there is no answer: a Thambi Cloud limit in its own words (for example today's
     /// questions are used up), otherwise a short apology.
     func speakErrorFallback(for error: Error? = nil) {
-        let utterance = error.map(ThambiCloud.spokenErrorText(for:)) ?? "Sorry, I couldn't get an answer just now. Please try again."
-        errorSpeechSynthesizer.startSpeaking(utterance)
+        sayWithTheMacsVoice(error.map(ThambiCloud.spokenErrorText(for:)) ?? "Sorry, I couldn't get an answer just now. Please try again.")
         voiceState = .responding
     }
+
+    /// For a problem: the Mac's own voice is there even when Thambi's voice or the connection is not.
+    func sayWithTheMacsVoice(_ words: String) { errorSpeechSynthesizer.startSpeaking(words) }
 }

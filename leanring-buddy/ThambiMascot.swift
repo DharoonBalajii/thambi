@@ -48,19 +48,56 @@ nonisolated enum ThambiMascotArt {
         return CGRect(x: rect.minX + rect.width * centerXRatio - width / 2, y: centerY - height / 2, width: width, height: height)
     }
 
+    /// A line for an eye (closed or smiling): its box and its weight, as shares of the head's side.
+    static let eyeArcWidthRatio: CGFloat = 0.15
+    static let eyeArcHeightRatio: CGFloat = 0.07
+    static let eyeArcWeightRatio: CGFloat = 0.075
+
+    /// A closed eye: a gentle arc that hangs down, like the smiling eye turned over but flatter. It
+    /// means Thambi is not looking, because the student switched "Thambi can see my screen" off.
+    /// `rect` is the arc's box; `isFlipped` is true when y grows downward.
+    static func closedEyePath(in rect: CGRect, isFlipped: Bool) -> CGPath {
+        let ends = isFlipped ? rect.minY : rect.maxY
+        let depth = rect.height * 1.3 * (isFlipped ? 1 : -1)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: rect.minX, y: ends))
+        path.addQuadCurve(to: CGPoint(x: rect.maxX, y: ends), control: CGPoint(x: rect.midX, y: ends + depth))
+        return path
+    }
+
+    /// Both closed eyes as filled outlines, for the still icons. `minimumWeight` keeps the line
+    /// readable where the whole face is a few points wide.
+    static func closedEyesOutline(in rect: CGRect, isFlipped: Bool, minimumWeight: CGFloat = 0) -> CGPath {
+        let size = CGSize(width: rect.width * eyeArcWidthRatio, height: rect.height * eyeArcHeightRatio)
+        let centerY = isFlipped ? rect.minY + rect.height * eyeCenterY : rect.maxY - rect.height * eyeCenterY
+        let outline = CGMutablePath()
+        for centerX in [leftEyeCenterX, rightEyeCenterX] {
+            let box = CGRect(x: rect.minX + rect.width * centerX - size.width / 2, y: centerY - size.height / 2, width: size.width, height: size.height)
+            outline.addPath(closedEyePath(in: box, isFlipped: isFlipped)
+                .copy(strokingWithWidth: max(minimumWeight, rect.width * eyeArcWeightRatio), lineCap: .round, lineJoin: .round, miterLimit: 1))
+        }
+        return outline
+    }
+
     /// The menu bar icon: the head in one colour with the eyes cut out. A template image, so
-    /// macOS tints it for light and dark menu bars.
+    /// macOS tints it for light and dark menu bars. With `eyesClosed` the cut-outs are two arcs.
     @MainActor
-    static func menuBarIcon(pointSize: CGFloat = 18) -> NSImage {
+    static func menuBarIcon(pointSize: CGFloat = 18, eyesClosed: Bool = false) -> NSImage {
         let image = NSImage(size: NSSize(width: pointSize, height: pointSize), flipped: false) { bounds in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             let headRect = bounds.insetBy(dx: pointSize * 0.11, dy: pointSize * 0.11)
+            context.setFillColor(NSColor.black.cgColor)
+            if eyesClosed {
+                let eyes = closedEyesOutline(in: headRect, isFlipped: false, minimumWeight: 1.2)
+                context.addPath(headPath(in: headRect, isFlipped: false).subtracting(eyes))
+                context.fillPath()
+                return true
+            }
             context.addPath(headPath(in: headRect, isFlipped: false))
             for centerX in [leftEyeCenterX, rightEyeCenterX] {
                 let eye = eyeRect(in: headRect, centerXRatio: centerX, isFlipped: false)
                 context.addPath(CGPath(roundedRect: eye, cornerWidth: eye.width / 2, cornerHeight: eye.width / 2, transform: nil))
             }
-            context.setFillColor(NSColor.black.cgColor)
             context.fillPath(using: .evenOdd)
             return true
         }
@@ -85,7 +122,26 @@ private struct ThambiHappyEyeShape: Shape {
     }
 }
 
+/// A closed eye: an arc that hangs down.
+private struct ThambiClosedEyeShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(ThambiMascotArt.closedEyePath(in: rect, isFlipped: true))
+    }
+}
+
 // MARK: - The animated mascot
+
+nonisolated private struct ThambiEyesClosedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Set once around a window's content (`followsScreenEye()`), so every face in it agrees.
+    var thambiEyesClosed: Bool {
+        get { self[ThambiEyesClosedKey.self] }
+        set { self[ThambiEyesClosedKey.self] = newValue }
+    }
+}
 
 struct ThambiMascot: View {
 
@@ -114,6 +170,9 @@ struct ThambiMascot: View {
     var audioLevel: CGFloat = 0
     /// False while the mascot is hidden, so nothing ticks in the background.
     var isActive = true
+    /// The student has switched off "Thambi can see my screen". Whatever it is doing, it does with
+    /// its eyes closed.
+    @Environment(\.thambiEyesClosed) private var eyesClosed
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isBlinking = false
@@ -142,8 +201,10 @@ struct ThambiMascot: View {
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: mood)
-        .task(id: isActive && !reduceMotion) {
-            guard isActive, !reduceMotion else { return }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: eyesClosed)
+        // Closed eyes have nothing to blink.
+        .task(id: isActive && !reduceMotion && !eyesClosed) {
+            guard isActive, !reduceMotion, !eyesClosed else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 4_200_000_000)
                 guard !Task.isCancelled else { return }
@@ -155,7 +216,7 @@ struct ThambiMascot: View {
         .frame(width: size, height: size)
         .accessibilityElement()
         .accessibilityLabel("Thambi")
-        .accessibilityValue(accessibilityDescription)
+        .accessibilityValue(eyesClosed ? "\(accessibilityDescription), can't see your screen" : accessibilityDescription)
     }
 
     private var accessibilityDescription: String {
@@ -183,10 +244,14 @@ struct ThambiMascot: View {
 
             ForEach([ThambiMascotArt.leftEyeCenterX, ThambiMascotArt.rightEyeCenterX], id: \.self) { centerX in
                 Group {
-                    if pose.hasHappyEyes {
+                    if eyesClosed {
+                        ThambiClosedEyeShape()
+                            .stroke(DS.Colors.well, style: StrokeStyle(lineWidth: max(1.2, size * ThambiMascotArt.eyeArcWeightRatio), lineCap: .round))
+                            .frame(width: size * ThambiMascotArt.eyeArcWidthRatio, height: size * ThambiMascotArt.eyeArcHeightRatio)
+                    } else if pose.hasHappyEyes {
                         ThambiHappyEyeShape()
-                            .stroke(DS.Colors.well, style: StrokeStyle(lineWidth: max(1.2, size * 0.075), lineCap: .round))
-                            .frame(width: size * 0.15, height: size * 0.07)
+                            .stroke(DS.Colors.well, style: StrokeStyle(lineWidth: max(1.2, size * ThambiMascotArt.eyeArcWeightRatio), lineCap: .round))
+                            .frame(width: size * ThambiMascotArt.eyeArcWidthRatio, height: size * ThambiMascotArt.eyeArcHeightRatio)
                     } else {
                         Capsule()
                             .fill(DS.Colors.well)

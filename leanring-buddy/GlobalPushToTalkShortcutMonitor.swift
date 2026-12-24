@@ -18,6 +18,12 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
     let escapeKeyPublisher = PassthroughSubject<Void, Never>()
     /// Control + Option + T was pressed (opens the box for typing a question).
     let typeQuestionShortcutPublisher = PassthroughSubject<Void, Never>()
+    /// Control + Option + X was pressed (takes Thambi's marks off the screen).
+    let clearMarksShortcutPublisher = PassthroughSubject<Void, Never>()
+    /// An arrow, space or page key was pressed, which turns the page of a slideshow. Only told while
+    /// `isPageFollowed` says that marks belong to the page in front.
+    let pageTurnKeyPublisher = PassthroughSubject<Void, Never>()
+    var isPageFollowed: () -> Bool = { false }
 
     /// Type anywhere by voice: pressed and released like push-to-talk. `.none` is sent when another
     /// key is pressed while the keys are held, meaning it was an ordinary shortcut (Command + Option + V)
@@ -153,6 +159,10 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
             } else if BuddyPushToTalkShortcut.isTypeQuestionShortcut(keyCode: eventKeyCode, modifierFlagsRawValue: event.flags.rawValue) {
                 typeQuestionShortcutPublisher.send()
                 return Unmanaged.passUnretained(event)
+            } else if BuddyPushToTalkShortcut.isClearMarksShortcut(keyCode: eventKeyCode, modifierFlagsRawValue: event.flags.rawValue) {
+                clearMarksShortcutPublisher.send()
+            } else if BuddyPushToTalkShortcut.isPageTurnKey(keyCode: eventKeyCode, modifierFlagsRawValue: event.flags.rawValue), isPageFollowed() {
+                pageTurnKeyPublisher.send()
             }
         }
         let shortcutTransition = BuddyPushToTalkShortcut.shortcutTransition(

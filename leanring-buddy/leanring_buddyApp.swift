@@ -53,6 +53,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         if ThambiTestRun.isActive { return }
         #endif
+        // Before anything that could send: private mode may have to close something again.
+        PrivateModeControl.shared.start(companionManager: companionManager)
         ThambiCrashReports.start()
         print("🎯 Thambi: Starting...")
         // "Sign in" in the menu bar panel opens setup at the account step.
@@ -71,6 +73,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         print("🎯 Thambi: Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")")
 
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 0])
+        // Asking another app what is focused waits up to 6 seconds when that app hangs, long enough
+        // for macOS to switch Thambi's keyboard listener off. Set on the system-wide element, this
+        // limit holds for every accessibility question Thambi asks.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.5)
         #if DEBUG
         // Pictures of every surface for design work: nothing else starts.
         if DesignGalleryDebug.runIfAsked(companionManager: companionManager) { return }
@@ -102,6 +108,9 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         StudyLibraryStore.shared.loadIfNeeded()
         NotificationCenter.default.addObserver(forName: .thambiShowMainWindow, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.showMainWindow() }
+        }
+        NotificationCenter.default.addObserver(forName: .thambiShowWhatLeaves, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.mainWindowController.show(.whatLeaves) }
         }
         // A drawing or 3D model a friend shared is drawn by the same panel Thambi's own drawings use.
         NotificationCenter.default.addObserver(forName: StudySocialStore.showDrawingNotification, object: nil, queue: .main) { [weak self] note in
@@ -176,4 +185,6 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 extension Notification.Name {
     static let thambiShowMainWindow = Notification.Name("ThambiShowMainWindow")
     static let thambiShowLegalDocument = Notification.Name("ThambiShowLegalDocument")
+    /// Opens the study window at "What leaves this Mac".
+    static let thambiShowWhatLeaves = Notification.Name("ThambiShowWhatLeaves")
 }

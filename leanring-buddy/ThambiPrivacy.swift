@@ -13,7 +13,7 @@ import SwiftUI
 
 enum ThambiPrivacy {
     /// Raise this whenever Legal/PRIVACY.md or Legal/TERMS.md changes in a way people must see.
-    nonisolated static let currentVersion = 9
+    nonisolated static let currentVersion = 10
     nonisolated private static let acceptedVersionKey = "acceptedLegalVersion"
 
     nonisolated static var hasAcceptedCurrentVersion: Bool {
@@ -60,10 +60,11 @@ struct ConsentSheet: View {
     @State private var openDocument: ThambiPrivacy.Document?
 
     private let points: [(icon: String, text: String)] = [
-        ("internaldrive", "Your materials, notes, flashcards and messages stay on this Mac. Thambi has no analytics and no advertising."),
+        ("internaldrive", "Your materials, notes, flashcards and messages stay on this Mac, unless you turn on \"Send to my phone\". Thambi has no analytics and no advertising."),
         ("text.bubble", "When you ask something, your question and the few passages it needs go through Thambi Cloud to the AI service. The server keeps only counts and cost."),
-        ("mic", "A spoken question sends its audio to the speech service and one picture of your screen to the AI service. You can switch speech to on-device."),
-        ("person.2", "Friends is off until you turn it on, and then works directly between Macs on the same network."),
+        ("mic", "A question you speak sends its audio to the speech service (AssemblyAI) and a picture of each display to the AI service. You can switch speech to this Mac, and turn pictures off in the menu bar."),
+        ("person.2", "Friends is off until you turn it on. On the same Wi-Fi it works directly between Macs; online it goes through the Thambi server, sealed so that only your friend can read it."),
+        ("ladybug", "If Thambi crashes, a report without your questions, files or name goes to Sentry. You can turn that off under Privacy in the panel."),
         ("exclamationmark.triangle", "Answers come from an AI model and can be wrong. Check what matters, and follow your college's rules on your own work."),
     ]
 

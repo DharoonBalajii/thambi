@@ -2,7 +2,9 @@
 //  AppleSpeechTranscriptionProvider.swift
 //  leanring-buddy
 //
-//  Local fallback transcription provider backed by Apple's Speech framework.
+//  Speech turned into text by Apple's speech recognition, on this Mac and nowhere else. Apple's
+//  recogniser can also work on Apple's servers. Thambi never lets it: a language this Mac can't
+//  hear by itself is refused with a sentence that says what to do.
 //
 
 import AVFoundation
@@ -23,14 +25,10 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
     let isConfigured = true
     let unavailableExplanation: String? = nil
 
-    /// When true the audio must be recognised on this Mac; it is never sent to Apple's servers.
-    /// Used for typing by voice, where anything you say in any app could be dictated.
-    private let requiresOnDeviceRecognition: Bool
     /// A fixed language (for example "en-IN"); nil follows the Mac's language.
     private let localeIdentifier: String?
 
-    init(requiresOnDeviceRecognition: Bool = false, localeIdentifier: String? = nil) {
-        self.requiresOnDeviceRecognition = requiresOnDeviceRecognition
+    init(localeIdentifier: String? = nil) {
         self.localeIdentifier = localeIdentifier
     }
 
@@ -40,13 +38,10 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
         onFinalTranscriptReady: @escaping (String) -> Void,
         onError: @escaping (Error) -> Void
     ) async throws -> any BuddyStreamingTranscriptionSession {
-        guard let speechRecognizer = Self.makeBestAvailableSpeechRecognizer(
-            localeIdentifier: localeIdentifier,
-            requiresOnDeviceRecognition: requiresOnDeviceRecognition
-        ) else {
-            throw AppleSpeechTranscriptionProviderError(message: requiresOnDeviceRecognition
-                ? "on-device dictation isn't set up for this language. turn on Dictation in System Settings > Keyboard, or pick another language."
-                : "dictation is not available on this mac.")
+        guard let speechRecognizer = Self.makeBestAvailableSpeechRecognizer(localeIdentifier: localeIdentifier) else {
+            throw AppleSpeechTranscriptionProviderError(message: localeIdentifier == nil
+                ? HearingOnDevice.notSetUp
+                : "on-device dictation isn't set up for this language. turn on Dictation in System Settings > Keyboard, or pick another language.")
         }
 
         return try AppleSpeechTranscriptionSession(
@@ -74,19 +69,26 @@ final class AppleSpeechTranscriptionProvider: BuddyTranscriptionProvider {
         Locale.current.localizedString(forIdentifier: localeIdentifier) ?? localeIdentifier
     }
 
-    private static func makeBestAvailableSpeechRecognizer(
-        localeIdentifier: String?,
-        requiresOnDeviceRecognition: Bool
-    ) -> SFSpeechRecognizer? {
+    private static let englishFallbacks = ["en-IN", "en-US"]
+
+    private static func makeBestAvailableSpeechRecognizer(localeIdentifier: String?) -> SFSpeechRecognizer? {
         var preferredLocales: [Locale] = []
         if let localeIdentifier { preferredLocales.append(Locale(identifier: localeIdentifier)) }
-        preferredLocales += [Locale.autoupdatingCurrent, Locale(identifier: "en-IN"), Locale(identifier: "en-US")]
+        preferredLocales.append(Locale.autoupdatingCurrent)
+        preferredLocales += englishFallbacks.map { Locale(identifier: $0) }
+        return preferredLocales.lazy.compactMap { SFSpeechRecognizer(locale: $0) }.first { $0.supportsOnDeviceRecognition }
+    }
 
-        let availableRecognizers = preferredLocales.compactMap { SFSpeechRecognizer(locale: $0) }
-        if requiresOnDeviceRecognition {
-            return availableRecognizers.first(where: { $0.supportsOnDeviceRecognition })
-        }
-        return availableRecognizers.first ?? SFSpeechRecognizer()
+    /// What to say beside "Hear questions on this Mac" about this Mac's language. Nil when it works.
+    static func hearingNote() -> String? {
+        func works(_ locale: Locale) -> Bool { SFSpeechRecognizer(locale: locale)?.supportsOnDeviceRecognition ?? false }
+        let language = Locale.autoupdatingCurrent.language.languageCode?.identifier ?? ""
+        let macLanguageWorks = works(Locale.autoupdatingCurrent)
+        return HearingOnDevice.note(
+            macLanguageWorks: macLanguageWorks,
+            englishWorks: macLanguageWorks || englishFallbacks.contains { works(Locale(identifier: $0)) },
+            languageName: Locale.current.localizedString(forLanguageCode: language)
+        )
     }
 }
 
@@ -123,9 +125,8 @@ private final class AppleSpeechTranscriptionSession: NSObject, BuddyStreamingTra
         // Dictionary words and names: "expect to hear these".
         recognitionRequest.contextualStrings = Array(keyterms.prefix(100))
 
-        if speechRecognizer.supportsOnDeviceRecognition {
-            recognitionRequest.requiresOnDeviceRecognition = true
-        }
+        // Always, whatever the recogniser could do: without this the sound may go to Apple.
+        recognitionRequest.requiresOnDeviceRecognition = true
 
         recognitionTask = speechRecognizer.recognitionTask(with: recognitionRequest) { [weak self] result, error in
             self?.handleRecognitionEvent(result: result, error: error)

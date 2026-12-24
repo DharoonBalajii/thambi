@@ -553,24 +553,32 @@ final class StudyLibraryStore: ObservableObject {
         materials.removeAll { $0.id == material.id }
         passagesByMaterial[material.id] = nil
         try? FileManager.default.removeItem(at: Self.passagesFile(for: material.id))
-        // Only Thambi's own note files are ever deleted, and only from its Notes folder.
-        let notePath = URL(fileURLWithPath: material.sourcePath).resolvingSymlinksInPath().standardizedFileURL.path
-        if material.kind == .note, StudyFileCheck.isPath(notePath, inside: Self.notesDirectory.resolvingSymlinksInPath().standardizedFileURL.path) {
-            try? FileManager.default.removeItem(atPath: notePath)
-        }
+        // Only Thambi's own files are ever deleted, and only from its Notes folder.
+        if let ownFile = Self.ownFile(of: material) { try? FileManager.default.removeItem(atPath: ownFile) }
         saveMaterialsList()
         Task { await rebuildIndex() }
     }
 
-    /// Removes every added material at once (the originals stay where they are; notes are kept).
+    /// The path of a file Thambi made for the student, a note or a saved marked screen in its Notes
+    /// folder. Nil for everything the student added: those are never touched.
+    private static func ownFile(of material: StudyMaterial) -> String? {
+        guard material.kind == .note || material.kind == .image else { return nil }
+        let path = URL(fileURLWithPath: material.sourcePath).resolvingSymlinksInPath().standardizedFileURL.path
+        return StudyFileCheck.isPath(path, inside: notesDirectory.resolvingSymlinksInPath().standardizedFileURL.path) ? path : nil
+    }
+
+    func isSavedByThambi(_ material: StudyMaterial) -> Bool { material.kind == .note || Self.ownFile(of: material) != nil }
+
+    /// Removes every added material at once (the originals stay where they are; notes and saved
+    /// marked screens are kept).
     func removeAllMaterials() {
-        let removed = materials.filter { $0.kind != .note }
+        let removed = materials.filter { !isSavedByThambi($0) }
         guard !removed.isEmpty else { return }
         for material in removed {
             passagesByMaterial[material.id] = nil
             try? FileManager.default.removeItem(at: Self.passagesFile(for: material.id))
         }
-        materials.removeAll { $0.kind != .note }
+        materials.removeAll { material in removed.contains { $0.id == material.id } }
         saveMaterialsList()
         Task { await rebuildIndex() }
     }
@@ -636,15 +644,7 @@ final class StudyLibraryStore: ObservableObject {
         let safeTitle = String(title.replacingOccurrences(of: #"[/:\\?%*|"<>]"#, with: "-", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces).prefix(60))
         let baseName = safeTitle.isEmpty || safeTitle.hasPrefix(".") ? "Note" : safeTitle
-        func freeFileURL() -> URL {
-            var candidate = Self.notesDirectory.appendingPathComponent("\(baseName).md")
-            var counter = 2
-            while fileManager.fileExists(atPath: candidate.path) {
-                candidate = Self.notesDirectory.appendingPathComponent("\(baseName) \(counter).md")
-                counter += 1
-            }
-            return candidate
-        }
+        func freeFileURL() -> URL { Self.freeNotesFile(named: baseName, extension: "md") }
         let fileURL: URL
         if let existingPath {
             let existingURL = URL(fileURLWithPath: existingPath)
@@ -670,6 +670,30 @@ final class StudyLibraryStore: ObservableObject {
             return nil
         }
         addFile(fileURL, subject: Self.notesSubject, kind: .note)
+        return fileURL
+    }
+
+    /// A name in the Notes folder that is not taken: "Heaps.md", then "Heaps 2.md".
+    private static func freeNotesFile(named baseName: String, extension fileExtension: String) -> URL {
+        var candidate = notesDirectory.appendingPathComponent("\(baseName).\(fileExtension)")
+        var counter = 2
+        while FileManager.default.fileExists(atPath: candidate.path) {
+            candidate = notesDirectory.appendingPathComponent("\(baseName) \(counter).\(fileExtension)")
+            counter += 1
+        }
+        return candidate
+    }
+
+    /// Keeps a marked screen ("Save as picture") beside the notes. A note is plain text and can't
+    /// hold a picture, so it is added to the library as a picture of its own, read on this Mac like
+    /// any other. `title` must be fit for a file name.
+    @discardableResult
+    func savePicture(_ png: Data, title: String) -> URL? {
+        try? FileManager.default.createDirectory(at: Self.notesDirectory, withIntermediateDirectories: true)
+        let fileURL = Self.freeNotesFile(named: title, extension: "png")
+        do { try png.write(to: fileURL, options: .atomic) } catch { return nil }
+        loadIfNeeded()
+        addFile(fileURL, subject: Self.notesSubject, kind: .image)
         return fileURL
     }
 

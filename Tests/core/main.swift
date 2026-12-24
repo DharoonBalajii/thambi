@@ -85,6 +85,28 @@ check(notes.notes?.contains("- one") == true && !notes.spokenText.contains("one"
 let table = NotesMarkdown.lines(from: "| a | b |\n|---|---|\n| 1 | 2 |")
 if case .table(let hasHeader)? = table.first?.kind { check(hasHeader && table.first?.tableRows.count == 2, "table parsed") } else { check(false, "table parsed") }
 check(NotesMarkdown.plainText(from: "- **bold** item").contains("• bold item"), "plain text bullets")
+let shownNote = NotesMarkdown.lines(from: "\n# Paging\r\n\n\n- one\n  - two\n\t\t\t\t\t- deep\n12) twelve\n***\nplain | text\n\n")
+check(shownNote.map(\.kind) == [.heading, .spacer, .bullet(level: 0), .bullet(level: 1), .bullet(level: 3), .numbered(number: "12", level: 0), .paragraph], "note lines, got \(shownNote.map(\.kind))")
+let wideTable = NotesMarkdown.lines(from: "|a|b|c|d|e|f|g|\n|:-:|---|---|---|---|---|---|\n| 1 |\n|||\nend")
+check(wideTable.count == 2 && wideTable[0].tableRows.map(\.count) == [6, 6] && wideTable[0].kind == .table(hasHeader: true), "a table has six columns, short rows are filled up, empty ones go")
+check(NotesMarkdown.lines(from: "| only |\n|---|").first?.kind == .table(hasHeader: false) && NotesMarkdown.lines(from: "|---|").isEmpty && NotesMarkdown.lines(from: "").isEmpty, "a header alone is an ordinary row")
+check(NotesMarkdown.plainText(from: "## Terms\n| a | **b** |\n|---|---|\n| 1 | 2 |\n  1. x") == "TERMS\na\tb\n1\t2\n  1. x", "copied as plain text")
+// Windows has no Markdown reader of its own: InlineMarkdown.cs is tested with the same lines.
+struct InlineExample: Decodable { struct Run: Decodable, Equatable { var text: String; var style: String?; var link: String? }; var line: String; var runs: [Run] }
+if let data = FileManager.default.contents(atPath: "Tests/fixtures/notes/inline.json"), let examples = try? JSONDecoder().decode([InlineExample].self, from: data) {
+    check(examples.count >= 160, "inline examples are all there")
+    for example in examples {
+        var runs: [InlineExample.Run] = []
+        let text = NotesMarkdown.lines(from: example.line).first?.text ?? ""
+        for run in text.runs {
+            let intent = run.inlinePresentationIntent ?? []
+            let style = (intent.contains(.stronglyEmphasized) ? "b" : "") + (intent.contains(.emphasized) ? "i" : "") + (intent.contains(.code) ? "c" : "") + (intent.contains(.strikethrough) ? "s" : "")
+            let next = InlineExample.Run(text: String(text[run.range].characters), style: style.isEmpty ? nil : style, link: run.link?.absoluteString)
+            if let last = runs.last, last.style == next.style, last.link == next.link { runs[runs.count - 1].text += next.text } else { runs.append(next) }
+        }
+        check(runs == example.runs, "\(example.line), got \(runs.map(\.text))")
+    }
+} else { check(false, "inline examples read") }
 
 // MARK: Speech helpers
 check(SpeechAcronymSpeller.spelledOut("ESP and IKE use TCP") .contains("E S P"), "acronym spelled")
@@ -97,6 +119,16 @@ check(ThambiSettings.clampedVoiceSpeed(9) == ThambiSettings.maximumVoiceSpeed &&
 check(ThambiSettings.voiceSpeedLabel(1.04) == "1.0x", "speed label")
 check(ThambiSettings.shortenedForHistory(String(repeating: "a", count: 900)).count < 650, "history shortened")
 check(ThambiSettings.preparedTypedQuestion("  ") == nil && ThambiSettings.preparedTypedQuestion(String(repeating: "q", count: 5000))?.count == 2000, "typed question capped")
+// Highlighting choices, in a store of their own that is emptied again.
+let markDefaults = UserDefaults(suiteName: "thambi-tests-marks")!
+markDefaults.removePersistentDomain(forName: "thambi-tests-marks")
+check(ThambiSettings.markOptions(in: markDefaults) == MarkOptions() && MarkOptions() == MarkOptions(color: .yellow, style: .clean, line: .normal, blinks: true, keep: .sevenSeconds, prefersMarks: false), "marks are yellow, clean, blink, and stay seven seconds until something else is chosen")
+let chosenMarks = MarkOptions(color: .pink, style: .handDrawn, line: .thick, blinks: false, keep: .untilCleared, prefersMarks: true)
+ThambiSettings.save(chosenMarks, in: markDefaults)
+check(ThambiSettings.markOptions(in: markDefaults) == chosenMarks, "every highlighting choice is kept")
+for key in ["highlightColor", "highlightStyle", "highlightLine", "highlightKeep"] { markDefaults.set("from a newer version", forKey: key) }
+check(ThambiSettings.markOptions(in: markDefaults) == MarkOptions(blinks: false, prefersMarks: true), "a choice this version does not know is the usual one")
+markDefaults.removePersistentDomain(forName: "thambi-tests-marks")
 check(ThambiModelRouter.chooseModel(forTranscript: "what is this", selectedMode: ThambiModelRouter.autoModeIdentifier).modelID == ThambiModelRouter.haikuModelID, "simple question uses Haiku")
 check(ThambiModelRouter.chooseModel(forTranscript: "anything", selectedMode: ThambiModelRouter.sonnetModelID).modelID == ThambiModelRouter.sonnetModelID, "fixed Sonnet respected")
 
@@ -138,6 +170,8 @@ check(TU.errorLabel(domain: "ClaudeAPI", code: 401) == "Key refused" && TU.error
 check(TU.errorLabel(domain: NSURLErrorDomain, code: NSURLErrorCancelled) == nil && TU.errorLabel(domain: "Swift.CancellationError", code: 1) == nil, "a cancel is not an error")
 check(TU.errorLabel(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet) == "Offline" && TU.errorLabel(domain: "Some.Domain", code: 7) == "Other error", "network and other labels")
 check(TU.compactCount(980) == "980" && TU.compactCount(1_500) == "1.5k" && TU.compactCount(34_000) == "34k" && TU.compactCount(2_000_000) == "2M", "compact counts")
+check(TU.compactCount(1_250) == "1.2k" && TU.compactCount(999_999) == "999k" && TU.compactCount(1_250_000) == "1.2M", "compact counts halfway")
+check(TU.line(for: TU.Event(at: Date(timeIntervalSince1970: 1_799_999_940.25), kind: .spoken, input: 1000, cached: 3000, output: 200, rupees: 0.5, seconds: 2.5)) == #"{"at":1799999940.25,"cacheWrite":0,"cached":3000,"input":1000,"kind":"spoken","output":200,"rupees":0.5,"seconds":2.5}"#, "a usage line, as Windows writes it too")
 
 // Web pages
 check(ComputerControl.host(of: "https://www.Example.com/a?b") == "example.com" && ComputerControl.host(of: "vit.ac.in/x") == "vit.ac.in", "host of an address")
@@ -188,7 +222,7 @@ check(ThambiCloud.messagesURL(server: "https://api.example.com/?x=1") == nil, "q
 check(ThambiCloud.messagesURL(server: "ftp://api.example.com") == nil && ThambiCloud.messagesURL(server: "") == nil, "other schemes and empty refused")
 check(ThambiCloud.addressProblem("http://api.example.com")?.contains("https") == true && ThambiCloud.addressProblem("api.example.com") == nil, "address problem words")
 check(ThambiCloud.isPlausibleToken("thb_" + String(repeating: "aB3-_", count: 8) + "xyz"), "token shape accepted")
-check(!ThambiCloud.isPlausibleToken("sk-or-v1-abcdefabcdefabcdefabcdefabcdef"), "an OpenRouter key is not a cloud token")
+check(!ThambiCloud.isPlausibleToken("sk-or-v1-" + String(repeating: "abcdef", count: 5)), "an OpenRouter key is not a cloud token")
 check(!ThambiCloud.isPlausibleToken("thb_short") && !ThambiCloud.isPlausibleToken("thb_" + String(repeating: "a", count: 30) + " x"), "short or spaced tokens refused")
 check(ThambiCloud.serverModel(for: "anthropic/claude-sonnet-5.5") == ThambiCloud.haikuModelID && ThambiCloud.serverModel(for: ThambiCloud.deepSeekModelID) == ThambiCloud.haikuModelID, "the app never picks the model: always the same placeholder")
 check(ThambiCloud.builtInServer == "https://api.dhelix.site" && ThambiCloud.messagesURL(server: ThambiCloud.builtInServer)?.absoluteString == "https://api.dhelix.site/v1/messages", "built-in server needs no setup")
@@ -243,7 +277,11 @@ check(topLeft == .zero && middle == CGPoint(x: 576, y: 360), "screen points map 
 let secondScreen = CGRect(x: 1440, y: 0, width: 1920, height: 1080)
 let circled = StudentSketch(points: ring.map { CGPoint(x: $0.x + 1440, y: $0.y) }, displayFrame: secondScreen)
 let note = ScreenSketchRules.promptNote(sketches: [circled], screens: [(laptop, CGSize(width: 1152, height: 720)), (secondScreen, CGSize(width: 1152, height: 648))]) ?? ""
-check(note.contains("screen 2: a loop around the area") && note.contains("amber") && !note.contains("screen 1:"), "the note names the right screen and shape")
+check(note.contains("- screen 2: a loop around the area") && note.contains("the user drew one mark") && note.contains("shown as the orange line") && !note.contains("screen 1:"), "the note names the right screen and shape")
+let numbered = ScreenSketchRules.numbered([StudentSketch(points: ring, displayFrame: laptop, drawnAt: Date(timeIntervalSinceNow: -600)), circled, StudentSketch(points: straightLine, displayFrame: laptop)])
+check(numbered.map(\.number) == [1, 2] && ScreenSketchRules.numbered([circled]).map(\.number) == [nil], "two marks of this question are numbered in the order they were drawn, one is not")
+let numberedNote = ScreenSketchRules.promptNote(sketches: numbered, screens: [(laptop, CGSize(width: 1152, height: 720)), (secondScreen, CGSize(width: 1152, height: 648))]) ?? ""
+check(numberedNote.contains("the user drew 2 marks") && numberedNote.contains("- mark 2, screen 1: a line over the area from (0,680) to (80,680)") && numberedNote.contains("- mark 1, screen 2: a loop") && numberedNote.contains("the numbered orange lines are theirs"), "the note says how many marks there are and where each is")
 check(ScreenSketchRules.promptNote(sketches: [StudentSketch(points: ring, displayFrame: laptop, drawnAt: Date(timeIntervalSinceNow: -600))], screens: [(laptop, CGSize(width: 1152, height: 720))]) == nil, "old marks are not sent")
 check(!note.contains("—"), "no em dashes in the sketch note")
 // Draw a line into a plain white JPEG and look at the pixel under it.
@@ -259,14 +297,25 @@ if let markedData = ScreenSketchRules.drawing([underline], ontoJPEG: whiteJPEG a
     let probe = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
     // Screen y 70 from the bottom is pixel row 30 from the top; Core Graphics draws from the bottom.
     probe.draw(markedImage, in: CGRect(x: -100, y: -70, width: 200, height: 100))
-    check(pixel[0] > 200 && pixel[1] > 120 && pixel[1] < 210 && pixel[2] < 90, "the stroke is drawn in amber where it was made")
+    check(pixel[0] > 225 && pixel[1] > 85 && pixel[1] < 130 && pixel[2] < 60, "the stroke is drawn in the orange pen where it was made")
     check(markedImage.width == 200 && markedImage.height == 100, "the picture keeps its size")
 } else { check(false, "a marked JPEG is made") }
 
 // Shipped builds: Thambi Cloud is the only route, "Do it for me" is not shipped.
 check(ThambiCloud.isEnabled, "Thambi Cloud always on")
 check(ThambiCloud.serverAddress == ThambiCloud.builtInServer || !ThambiCloud.serverAddress.isEmpty, "server falls back to the built-in one")
+check(!ThambiCloud.allowsServerOverride, "these tests are built like a shipped app")
+check(ThambiCloud.resolvedServer(saved: "https://elsewhere.example", builtIn: "https://api.example.com", allowsOverride: false) == "https://api.example.com", "a saved address can't redirect a shipped build")
+check(ThambiCloud.resolvedServer(saved: " http://127.0.0.1:8790 ", builtIn: "https://api.example.com", allowsOverride: true) == "http://127.0.0.1:8790", "a test build can use a local server")
+check(ThambiCloud.resolvedServer(saved: "https://mine.example", builtIn: "", allowsOverride: false) == "https://mine.example" && ThambiCloud.resolvedServer(saved: "  ", builtIn: "https://api.example.com", allowsOverride: true) == "https://api.example.com" && ThambiCloud.resolvedServer(saved: nil, builtIn: "https://api.example.com", allowsOverride: true) == "https://api.example.com", "a private server's own address counts, an empty one never does")
 check(!ThambiFeatures.computerControl && !ThambiSettings.computerControlEnabled, "Do it for me not shipped, even if an old setting said on")
+
+// Type by voice: looked at again before every few characters
+check(DictationTextInserter.reasonToStop(startedInApp: 10, appNow: 10, isSecureField: false) == nil, "typing goes on in the same app")
+check(DictationTextInserter.reasonToStop(startedInApp: 10, appNow: 10, isSecureField: true) == .passwordField, "typing stops when a password field takes the keyboard")
+check(DictationTextInserter.reasonToStop(startedInApp: 10, appNow: 11, isSecureField: false) == .movedAway && DictationTextInserter.reasonToStop(startedInApp: 10, appNow: nil, isSecureField: false) == .movedAway, "typing stops when another app comes to the front")
+check(DictationTextInserter.reasonToStop(startedInApp: 10, appNow: 11, isSecureField: true) == .passwordField, "a password field is the reason given first")
+check(DictationTextInserter.chunks(of: String(repeating: "a", count: 40)).allSatisfy { $0.utf16.count <= 16 }, "never more than 16 units between two looks")
 
 // Invite sign-up
 check(ThambiCloud.signupURL(server: "https://thambi.example")?.absoluteString == "https://thambi.example/v1/signup", "sign-up address")
@@ -355,6 +404,299 @@ check(ThambiPhone.lastSeenText(pairNow.addingTimeInterval(-30), now: pairNow) ==
 check(ThambiPhone.lastSeenText(pairNow.addingTimeInterval(-5 * 60), now: pairNow) == "Active 5 min ago", "seen minutes ago")
 check(ThambiPhone.lastSeenText(pairNow.addingTimeInterval(-3 * 3600), now: pairNow) == "Active 3 h ago", "seen hours ago")
 check(ThambiPhone.lastSeenText(pairNow.addingTimeInterval(-3 * 86400), now: pairNow) == "Active 3 days ago", "seen days ago")
+
+// MARK: The switch "Thambi can see my screen"
+
+// What the saved text means. The same table is in windows/tests/Thambi.Core.Tests/ScreenEyeTests.cs:
+// change both together.
+let eyeNow = 1_800_000_000
+let eyeOn = ScreenEye.Reading(state: .on, write: nil), eyeOff = ScreenEye.Reading(state: .off, write: nil)
+let eyeOverdue = ScreenEye.Reading(state: .on, write: "on"), eyeDamaged = ScreenEye.Reading(state: .off, write: "off")
+let eyeTable: [(stored: ScreenEye.Stored, isIntroduced: Bool, expected: ScreenEye.Reading)] = [
+    // As saved.
+    (.text("on"), true, eyeOn),
+    (.text("off"), true, eyeOff),
+    (.text("off-until:1800003600"), true, .init(state: .offUntil(1_800_003_600), write: nil)),
+    (.text("off-until:1800000001"), true, .init(state: .offUntil(1_800_000_001), write: nil)),
+    // The hour is over: on again, and saved as on.
+    (.text("off-until:1800000000"), true, eyeOverdue),
+    (.text("off-until:1799999999"), true, eyeOverdue),
+    (.text("off-until:0"), true, eyeOverdue),
+    // A day ahead is the most that can be true. Further ahead, nobody knows when the hour ends.
+    (.text("off-until:1800086400"), true, .init(state: .offUntil(1_800_086_400), write: nil)),
+    (.text("off-until:1800086401"), true, eyeDamaged),
+    (.text("off-until:999999999999"), true, eyeDamaged),
+    // Damaged: always off, and saved as off.
+    (.text("off-until:99999999999999999999999999"), true, eyeDamaged),
+    (.text("off-until:-5"), true, eyeDamaged),
+    (.text("off-until:+1800003600"), true, eyeDamaged),
+    (.text("off-until:01800003600"), true, eyeDamaged),
+    (.text("off-until:1800003600.5"), true, eyeDamaged),
+    (.text("off-until: 1800003600"), true, eyeDamaged),
+    (.text("off-until:1800003600 "), true, eyeDamaged),
+    (.text("off-until:\u{0967}\u{096E}\u{0966}\u{0966}\u{0966}\u{0966}\u{0969}\u{096C}\u{0966}\u{0966}"), true, eyeDamaged),
+    (.text("off-until:soon"), true, eyeDamaged),
+    (.text("off-until:"), true, eyeDamaged),
+    (.text("off-until"), true, eyeDamaged),
+    (.text("Off-Until:1800000000"), true, eyeDamaged),
+    (.text(""), true, eyeDamaged),
+    (.text("On"), true, eyeDamaged),
+    (.text("ON"), true, eyeDamaged),
+    (.text(" on"), true, eyeDamaged),
+    (.text("on\n"), true, eyeDamaged),
+    (.text("on please"), true, eyeDamaged),
+    (.text("OFF"), true, eyeDamaged),
+    (.text("true"), true, eyeDamaged),
+    (.text("1"), true, eyeDamaged),
+    (.text(String(repeating: "on", count: 50_000)), true, eyeDamaged),
+    // First start with the switch: on. Something that is saved already still counts.
+    (.missing, false, .init(state: .on, write: "on", introduces: true)),
+    (.text("on"), false, .init(state: .on, write: nil, introduces: true)),
+    (.text("off"), false, .init(state: .off, write: nil, introduces: true)),
+    (.text("gibberish"), false, .init(state: .off, write: "off", introduces: true)),
+    // Known here before, and gone: something removed it.
+    (.missing, true, eyeDamaged),
+    // Could not be asked: off for now, and nothing is written over what is there.
+    (.unavailable, true, .init(state: .off, write: nil, isForNow: true)),
+    (.unavailable, false, .init(state: .off, write: nil, isForNow: true)),
+]
+for row in eyeTable {
+    let name: String
+    if case .text(let text) = row.stored { name = "\"\(text.prefix(40))\"" } else { name = "\(row.stored)" }
+    check(ScreenEye.read(row.stored, now: eyeNow, isIntroduced: row.isIntroduced) == row.expected, "screen switch: \(name)\(row.isIntroduced ? "" : ", first start")")
+}
+for state in [ScreenEye.State.on, .off, .offUntil(1_800_003_600)] {
+    check(ScreenEye.read(.text(ScreenEye.text(for: state)), now: eyeNow, isIntroduced: true) == .init(state: state, write: nil), "saved and read back: \(state)")
+}
+check(ScreenEye.text(for: ScreenEye.offForAnHour(now: eyeNow)) == "off-until:1800003600", "an hour from now")
+check(ScreenEye.seconds(Date(timeIntervalSince1970: 1_800_000_000.9)) == eyeNow, "whole seconds, rounded down")
+
+// The clock while Thambi runs, with an hour that ends at 1,800,003,600.
+let eyeHour = ScreenEye.State.offUntil(1_800_003_600)
+check(ScreenEye.refreshed(eyeHour, now: 1_800_003_599) == nil, "still off a second before the end")
+check(ScreenEye.refreshed(eyeHour, now: 1_800_003_600) == eyeOverdue, "on at the end of the hour")
+check(ScreenEye.refreshed(eyeHour, now: 1_800_090_000) == eyeOverdue, "on when the end was missed, asleep for a day")
+check(ScreenEye.refreshed(eyeHour, now: 1_799_998_200) == nil, "clock back half an hour: still off")
+check(ScreenEye.refreshed(eyeHour, now: 1_799_917_200) == nil, "clock back to a day before the end: still off")
+check(ScreenEye.refreshed(eyeHour, now: 1_799_917_199) == eyeDamaged, "clock back further: off until turned on")
+check(ScreenEye.refreshed(.on, now: 0) == nil && ScreenEye.refreshed(.off, now: 4_000_000_000) == nil, "on and off don't depend on the clock")
+
+check(ScreenEye.statusText(until: nil) == "Thambi can't see your screen" && ScreenEye.statusText(until: "") == "Thambi can't see your screen", "status")
+check(ScreenEye.statusText(until: "4:35 pm") == "Thambi can't see your screen until 4:35 pm", "status with the time")
+
+// Answering without a picture. The same cases are in ScreenEyeTests.cs.
+let plans: [(isOpen: Bool, taken: Int, left: Int?, send: Int, missing: MissingPicture?)] = [
+    (true, 2, nil, 2, nil), (true, 2, 25, 2, nil), (true, 2, 1, 1, nil), (true, 2, 0, 0, .usedUp), (true, 2, -3, 0, .usedUp), (true, 1, nil, 1, nil),
+    (false, 0, nil, 0, .eyeClosed), (false, 2, 25, 0, .eyeClosed), (false, 2, 0, 0, .eyeClosed),
+]
+for row in plans {
+    check(MissingPicture.plan(isEyeOpen: row.isOpen, picturesTaken: row.taken, uploadsLeft: row.left) == .init(picturesToSend: row.send, missing: row.missing),
+          "pictures to send: open \(row.isOpen), taken \(row.taken), left \(row.left.map(String.init) ?? "?")")
+}
+let closedNote = MissingPicture.eyeClosed.promptNote
+check(closedNote == "\n\n(no screenshot this time: i switched off \"Thambi can see my screen\", so you can't see my screen at all. answer from my words alone. don't guess what is on the screen, and don't use [POINT] or [MARK] tags. if my question needs the screen, say so in one short sentence and tell me the switch \"Thambi can see my screen\" is in the menu bar. only i can turn it on.)", "what the AI is told while the eye is closed")
+check(MissingPicture.usedUp.promptNote == ThambiCloud.withoutScreenPromptNote, "what the AI is told when today's pictures are used up")
+check(MissingPicture.eyeClosed.spokenNote(isClosedLineSaid: false) == "I can't see your screen right now, so I'll answer from what you said. ", "said the first time")
+check(MissingPicture.eyeClosed.spokenNote(isClosedLineSaid: true) == nil, "not said again")
+check(MissingPicture.usedUp.spokenNote(isClosedLineSaid: true) == ThambiCloud.withoutScreenSpokenNote, "used-up pictures are said each time")
+check(MissingPicture.note(forWords: "what is TCP", missing: nil, sketchNote: nil) == "", "an ordinary question gets no note")
+check(MissingPicture.note(forWords: "what is this", missing: nil, sketchNote: "\n\n(marks)") == "\n\n(marks)", "the student's marks go with the picture")
+check(MissingPicture.note(forWords: "what is this", missing: .usedUp, sketchNote: "\n\n(marks)") == ThambiCloud.withoutScreenPromptNote, "no picture, no marks")
+check(MissingPicture.note(forWords: "what is this", missing: .eyeClosed, sketchNote: "\n\n(marks)") == closedNote, "closed eye, no marks")
+check(MissingPicture.note(forWords: "turn off the screen eye", missing: nil, sketchNote: nil) == ScreenEye.switchPromptNote, "asked to switch off: only told where the switch is")
+check(MissingPicture.note(forWords: "turn on the screen eye", missing: .eyeClosed, sketchNote: nil) == closedNote, "asked to switch on: the closed note says it already")
+for words in ["turn off the screen eye", "Turn the screen eye off.", "switch off your eyes", "switch my screen sharing off", "turn off screen access", "please stop looking at my screen",
+              "don't look at my screen", "don\u{2019}t read my screen", "do not watch the screen", "never capture my screen", "close your eyes", "Open your eyes"] {
+    check(ScreenEye.asksAboutTheSwitch(words), "about the switch: \(words)")
+}
+for words in ["", "look at my screen", "what is on my screen", "can you see this", "turn off the stove", "how do i turn on dark mode", "turn screenshots into notes", "explain eye anatomy",
+              "stop explaining", "what does the screen reader do", "read my screen to me"] {
+    check(!ScreenEye.asksAboutTheSwitch(words), "not about the switch: \(words)")
+}
+for text in [ScreenEye.title, ScreenEye.closedStatus, ScreenEye.offForAnHourTitle, ScreenEye.offUntilTurnedOnTitle, ScreenEye.cannotOperateLine, ScreenEye.switchPromptNote, closedNote] {
+    check(!text.contains("\u{2014}") && !text.contains("!"), "plain words: \(text.prefix(40))")
+}
+
+// The switch while Thambi runs. Kept in variables here, never in the real Keychain or settings.
+@MainActor final class FakeEyeStorage: ScreenEyeStorage {
+    var saved: ScreenEye.Stored = .missing
+    var canSave = true
+    var writes: [String] = []
+    var isIntroduced = false
+    var unsavedOff: String?
+    var isClosedLineSaid = false
+    func readText() -> ScreenEye.Stored { saved }
+    func writeText(_ text: String) -> Bool {
+        guard canSave else { return false }
+        writes.append(text)
+        saved = .text(text)
+        return true
+    }
+}
+/// OpenDocumentReader asks the app's own switch; here it is one that is closed.
+extension ScreenEyeControl {
+    static let shared: ScreenEyeControl = {
+        let storage = FakeEyeStorage()
+        storage.saved = .text("off")
+        storage.isIntroduced = true
+        return ScreenEyeControl(storage: storage)
+    }()
+}
+MainActor.assumeIsolated {
+    final class Clock { var seconds = 1_800_000_000 }
+    @MainActor func start(_ storage: FakeEyeStorage, _ clock: Clock) -> ScreenEyeControl {
+        ScreenEyeControl(storage: storage, now: { Date(timeIntervalSince1970: TimeInterval(clock.seconds)) })
+    }
+    @MainActor func isRefused(_ eye: ScreenEyeControl) -> Bool { do { try eye.requireOpen(); return false } catch { return error is ScreenEye.Closed } }
+
+    let clock = Clock(), storage = FakeEyeStorage()
+    var eye = start(storage, clock)
+    check(eye.state == .on && eye.isOpenNow() && !isRefused(eye) && storage.writes == ["on"] && storage.isIntroduced, "first start: on, saved, known from now on")
+    eye.studentTurnedOff(forAnHour: false)
+    check(eye.state == .off && eye.isClosed && isRefused(eye) && storage.writes.last == "off", "switched off: refused at once and saved")
+    clock.seconds += 10 * 86_400
+    eye = start(storage, clock)
+    check(eye.state == .off && isRefused(eye), "still off after a restart days later")
+    eye.studentTurnedOn()
+    check(eye.isOpenNow() && storage.writes.last == "on", "the student turned it on")
+
+    eye.studentTurnedOff(forAnHour: true)
+    let end = clock.seconds + 3_600
+    check(eye.state == .offUntil(end) && storage.writes.last == "off-until:\(end)", "off for an hour")
+    clock.seconds = end - 1
+    eye = start(storage, clock)
+    check(eye.state == .offUntil(end) && isRefused(eye), "the hour goes on after a restart")
+    clock.seconds = end
+    check(eye.isOpenNow() && eye.state == .on && storage.writes.last == "on", "on by itself when asked after the hour")
+    clock.seconds = end - 1_800
+    check(start(storage, clock).isOpenNow(), "setting the clock back doesn't close it again")
+    eye.studentTurnedOff(forAnHour: true)
+    clock.seconds += 3_600
+    eye.timerTicked()
+    check(eye.state == .on, "the eyes open by themselves, without a question")
+    eye.studentTurnedOff(forAnHour: true)
+    clock.seconds -= 3 * 86_400
+    eye.timerTicked()
+    check(eye.state == .off && storage.writes.last == "off", "clock set back by days: off until turned on")
+
+    // Said once each time it is switched off.
+    eye.studentTurnedOn()
+    eye.closedLineWasSaid()
+    check(!eye.isClosedLineSaid, "nothing to say while it is on")
+    eye.studentTurnedOff(forAnHour: true)
+    check(!eye.isClosedLineSaid, "said with the next answer")
+    eye.closedLineWasSaid()
+    check(eye.isClosedLineSaid && start(storage, clock).isClosedLineSaid, "not said again, also after a restart")
+    eye.studentTurnedOff(forAnHour: false)
+    check(eye.isClosedLineSaid, "another kind of off is not a new switch-off")
+    eye.studentTurnedOn()
+    eye.studentTurnedOff(forAnHour: false)
+    check(!eye.isClosedLineSaid, "said again after on and off")
+
+    // Removed or damaged behind the student's back.
+    storage.saved = .missing
+    eye = start(storage, clock)
+    check(eye.state == .off && storage.saved == .text("off"), "removed: off, and saved as off")
+    storage.saved = .text("ON")
+    check(start(storage, clock).state == .off && storage.saved == .text("off"), "damaged: off, and saved as off")
+
+    // A Keychain that can't be asked.
+    storage.saved = .unavailable
+    storage.writes = []
+    eye = start(storage, clock)
+    check(eye.state == .off && isRefused(eye) && storage.writes.isEmpty, "locked: off for now, nothing written")
+    storage.saved = .text("on")
+    check(isRefused(eye), "asking for a picture doesn't ask the Keychain")
+    eye.timerTicked()
+    check(eye.isOpenNow() && storage.writes.isEmpty, "open again once the Keychain answers")
+    storage.saved = .unavailable
+    eye = start(storage, clock)
+    for _ in 0..<50 { eye.timerTicked() }
+    storage.saved = .text("on")
+    eye.timerTicked()
+    check(eye.state == .off, "a Keychain that keeps saying no is not asked for ever")
+    eye.studentTurnedOn()
+    check(eye.isOpenNow(), "and the student can still turn it on")
+
+    // A choice that can't be saved.
+    storage.saved = .text("on")
+    storage.canSave = false
+    eye = start(storage, clock)
+    eye.studentTurnedOff(forAnHour: false)
+    check(eye.state == .off && storage.saved == .text("on") && storage.unsavedOff == "off", "an off that can't be saved is remembered")
+    eye = start(storage, clock)
+    check(eye.state == .off && isRefused(eye), "and still counts after a restart")
+    storage.canSave = true
+    eye.timerTicked()
+    check(storage.saved == .text("off") && storage.unsavedOff == nil, "and is saved as soon as that works")
+    for text in ["on", "off-until:\(clock.seconds - 1)"] {
+        storage.saved = .text("off")
+        storage.unsavedOff = text
+        check(start(storage, clock).state == .off, "a setting can't open the eye: \(text)")
+        check(storage.unsavedOff == nil, "and is dropped: \(text)")
+    }
+    storage.saved = .text("on")
+    storage.unsavedOff = "nonsense"
+    check(start(storage, clock).state == .off, "a strange setting closes it")
+    storage.canSave = false
+    storage.saved = .text("off")
+    storage.unsavedOff = "off"
+    eye = start(storage, clock)
+    eye.studentTurnedOn()
+    check(eye.isOpenNow() && storage.unsavedOff == nil, "turned on, but not saved")
+    check(start(storage, clock).state == .off, "then the next start is off: the safe side")
+    storage.canSave = true
+
+    let fresh = FakeEyeStorage()
+    fresh.canSave = false
+    check(start(fresh, clock).state == .on && !fresh.isIntroduced, "first start that can't save: on, and still a first start next time")
+
+    // Erase everything.
+    storage.saved = .text("on")
+    storage.unsavedOff = nil
+    eye = start(storage, clock)
+    eye.studentTurnedOff(forAnHour: true)
+    eye.forget()
+    storage.writes = []
+    clock.seconds += 7_200
+    eye.timerTicked()
+    eye.studentTurnedOn()
+    eye.closedLineWasSaid()
+    check(!eye.isOpenNow() && storage.writes.isEmpty, "after Erase nothing is written any more")
+
+    // The PDF in front is part of the screen.
+    check(OpenDocumentReader.frontmostPDFFileURL() == nil, "no reading the PDF in front while it is off")
+}
+
+// A key file never brings the switch.
+let keyFile = ThambiKeychain.keysInFile("ASSEMBLYAI_API_KEY=a\nTHAMBI_SCREEN_EYE=on\n THAMBI_SCREEN_EYE = on\nTHAMBI_CLOUD_TOKEN = t=1\nOPENROUTER_API_KEY=x\nnonsense\nASSEMBLYAI_API_KEY=")
+check(keyFile.map(\.name) == [.assemblyAI, .thambiCloud] && keyFile.map(\.value) == ["a", "t=1"], "a key file brings keys, never the screen switch")
+check(ThambiKeychain.KeyName.allCases.contains(.savedScreenEye), "Erase removes the switch with the keys")
+
+// The source itself. Only one file may look at the screen, and only the panel may change the switch.
+let sourceFolder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("leanring-buddy")
+let sources: [(file: String, code: String)] = ((try? FileManager.default.contentsOfDirectory(at: sourceFolder, includingPropertiesForKeys: nil)) ?? [])
+    .filter { $0.pathExtension == "swift" }
+    .map { url in
+        let lines = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: false)
+        // Without comments, which may well name these things.
+        return (url.lastPathComponent, lines.map { $0.replacingOccurrences(of: #"(^|\s)//.*$"#, with: "", options: .regularExpression) }.joined(separator: "\n"))
+    }
+func files(using pattern: String) -> Set<String> {
+    Set(sources.filter { $0.code.range(of: pattern, options: .regularExpression) != nil }.map(\.file))
+}
+check(sources.count > 80, "the source is there to read")
+check(files(using: #"SCScreenshotManager|SCShareableContent|SCStream\(|SCContentSharingPicker|SCRecordingOutput|CGWindowListCreateImage|CGDisplayCreateImage|CGDisplayStream|AVCaptureScreenInput|screencapture\b"#)
+      == ["CompanionScreenCaptureUtility.swift"], "only one file looks at the screen")
+check(files(using: #"studentTurned(On|Off)"#) == ["ScreenEyeControl.swift", "CompanionPanelView.swift", "PrivateModeParts.swift"], "only the panel and private mode's own switch change it")
+check(files(using: #"\.savedScreenEye\b"#) == ["ScreenEyeStorage.swift", "ThambiKeychain.swift"], "only its own storage touches the saved switch")
+check(files(using: "kAXDocumentAttribute") == ["OpenDocumentReader.swift", "ComputerControlAgent.swift"], "only the PDF reader and computer control ask what is open in front")
+let lookingFunctions = (sources.first { $0.file == "CompanionScreenCaptureUtility.swift" }?.code ?? "").components(separatedBy: "static func ").filter { $0.contains("SCShareableContent") }
+check(lookingFunctions.count == 2, "taking the pictures, and checking the permission")
+for function in lookingFunctions {
+    let refusal = function.range(of: "try ScreenEyeControl.shared.requireOpen()"), look = function.range(of: "SCShareableContent")
+    check(refusal != nil && look != nil && refusal!.lowerBound < look!.lowerBound, "\(function.prefix(while: { $0 != "(" })) asks the switch before it looks")
+}
 
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

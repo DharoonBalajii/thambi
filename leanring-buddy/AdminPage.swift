@@ -43,7 +43,7 @@ struct AdminPage: View {
     private var totals: ThambiUsage.Totals { ThambiUsage.totals(events, since: rangeStart) }
     private var days: [ThambiUsage.Day] { ThambiUsage.days(events, count: range.rawValue, now: Date()) }
     private var errors: [ThambiUsage.ErrorCount] { ThambiUsage.errorCounts(events, since: rangeStart) }
-    private var addedMaterials: [StudyMaterial] { library.materials.filter { $0.kind != .note } }
+    private var addedMaterials: [StudyMaterial] { library.materials.filter { !library.isSavedByThambi($0) } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -289,7 +289,7 @@ struct AdminPage: View {
             Divider().overlay(DS.Colors.borderSubtle)
             clearRow(title: "Ask conversation", detail: "The questions and answers on the Ask page.", button: "Clear conversation", isEnabled: !chat.messages.isEmpty) { pendingClear = .conversation }
             Divider().overlay(DS.Colors.borderSubtle)
-            clearRow(title: "Library materials", detail: "The text Thambi kept from your files. Your original files and your notes stay.", button: "Remove all materials", isEnabled: !addedMaterials.isEmpty) { pendingClear = .materials }
+            clearRow(title: "Library materials", detail: "The text Thambi kept from your files. Your original files, your notes and saved pictures stay.", button: "Remove all materials", isEnabled: !addedMaterials.isEmpty) { pendingClear = .materials }
         }
     }
 
@@ -326,7 +326,7 @@ struct AdminPage: View {
         switch pendingClear {
         case .usage: return "The counts on this page are deleted. This can't be undone."
         case .conversation: return "The questions and answers on the Ask page are deleted."
-        case .materials: return "Their text is deleted from Thambi. The original files stay where they are, and your notes are kept. Add the files again to bring them back."
+        case .materials: return "Their text is deleted from Thambi. The original files stay where they are, and your notes and saved pictures are kept. Add the files again to bring them back."
         case nil: return ""
         }
     }

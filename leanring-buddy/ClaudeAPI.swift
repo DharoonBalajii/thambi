@@ -11,7 +11,7 @@ class ClaudeAPI {
     var model: String
     /// What this helper answers, for the on-device usage counts on the Admin page.
     let purpose: ThambiUsage.Kind
-    private let session: URLSession
+    private let session: NetworkSession
     /// Token counts of the most recent answer (for the log and for cost checks). Counts only, no content.
     private(set) var lastTokenUsage = TokenUsage()
 
@@ -48,7 +48,7 @@ class ClaudeAPI {
         config.waitsForConnectivity = false
         config.urlCache = nil
         config.httpCookieStorage = nil
-        self.session = URLSession(configuration: config)
+        self.session = NetworkSession(for: .answers, configuration: config)
     }
 
     /// Where an answer goes and with which credential: Thambi Cloud with the student's access

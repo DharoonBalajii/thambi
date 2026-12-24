@@ -7,7 +7,8 @@
 //  Graphite: neutral grey chrome around a white (or near-black) sheet, so the content and the
 //  two meaningful colours carry the page. The one primary button is ink, not a colour. Amber
 //  means the person: a focused field, a count that wants them, the step waiting for approval.
-//  Cool blue means Thambi: the mascot and what it is doing.
+//  Cool blue means Thambi: the mascot, his pointer arrow and what he is doing.
+//  Over the screen, yellow is what Thambi marks and orange is the person's own pen.
 //  Green and red are for status only. Words use SF Pro, measured values use SF Mono.
 //  Every colour has an Increase Contrast value; every animation has a Reduce Motion fallback.
 //
@@ -78,6 +79,30 @@ enum DS {
         /// The captions bar: graphite in both modes, since it sits over any page.
         static let captionBar = Color(light: "#1C1C1E", dark: "#1C1C1E")
         static let overlayCursorBlue = Color(hex: "#2F7CF6")
+
+        // Yellow: what Thambi marks on the screen, or the colour the student chose for that. A mark
+        // lands on any page, so each colour is brighter for dark places and deeper for light ones,
+        // whatever the app's own appearance is. The values, and which one to use, are in `MarkPalette`.
+
+        static let highlightYellow = Color(hex: MarkPalette.yellow.onDark)
+        static let highlightYellowDeep = Color(hex: MarkPalette.yellow.onLight)
+        static let highlightBlue = Color(hex: MarkPalette.blue.onDark)
+        static let highlightBlueDeep = Color(hex: MarkPalette.blue.onLight)
+        static let highlightPink = Color(hex: MarkPalette.pink.onDark)
+        static let highlightPinkDeep = Color(hex: MarkPalette.pink.onLight)
+        static let highlightGreen = Color(hex: MarkPalette.green.onDark)
+        static let highlightGreenDeep = Color(hex: MarkPalette.green.onLight)
+        /// Right and wrong on the student's own work.
+        static let highlightTick = Color(hex: MarkPalette.tick.onDark)
+        static let highlightTickDeep = Color(hex: MarkPalette.tick.onLight)
+        static let highlightCross = Color(hex: MarkPalette.cross.onDark)
+        static let highlightCrossDeep = Color(hex: MarkPalette.cross.onLight)
+        /// Under every line of a mark, at 0.65, and the words on one.
+        static let highlightEdge = Color(hex: MarkPalette.edge)
+
+        /// The person's own pen over the screen, with its edge.
+        static let penOrange = Color(hex: MarkPalette.pen)
+        static let penEdge = Color(hex: MarkPalette.penEdge)
 
         /// Three extra hues used only inside drawings, where shapes need telling apart.
         static let drawingTeal = Color(hex: "#4FC4B8")
@@ -202,6 +227,17 @@ enum DS {
         static let slide: CGFloat = 28
         /// A pressed button sinks this much.
         static let pressedScale: CGFloat = 0.97
+
+        // One set of timings, in seconds, and two curves, the same on Windows (`MarkMotion` has the
+        // numbers). The marks and the overlay use them; new animations should too.
+
+        static let quick = MarkMotion.quick
+        static let normal = MarkMotion.normal
+        static let slow = MarkMotion.slow
+        /// For arriving: quick at first, gentle at the end. The curve of `MarkMotion.out`.
+        static func out(_ duration: Double = normal) -> SwiftUI.Animation { .timingCurve(0.33, 1, 0.68, 1, duration: duration) }
+        /// For moving: gentle at both ends. The curve of `MarkMotion.inOut`.
+        static func inOut(_ duration: Double = normal) -> SwiftUI.Animation { .timingCurve(0.45, 0, 0.55, 1, duration: duration) }
 
         static func choose(_ animation: SwiftUI.Animation, reduceMotion: Bool) -> SwiftUI.Animation {
             reduceMotion ? fade : animation

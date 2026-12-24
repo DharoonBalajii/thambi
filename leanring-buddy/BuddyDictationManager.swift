@@ -196,6 +196,23 @@ enum BuddyPushToTalkShortcut {
             && !modifierFlags.contains(.command)
     }
 
+    static let clearMarksKeyCode: UInt16 = 7 // X
+    static let clearMarksShortcutDisplayText = "Control + Option + X"
+
+    /// Control + Option + X takes Thambi's marks off the screen.
+    static func isClearMarksShortcut(keyCode: UInt16, modifierFlagsRawValue: UInt64) -> Bool {
+        let modifierFlags = NSEvent.ModifierFlags(rawValue: UInt(modifierFlagsRawValue)).intersection(.deviceIndependentFlagsMask)
+        return keyCode == clearMarksKeyCode
+            && modifierFlags.isSuperset(of: [.control, .option])
+            && !modifierFlags.contains(.command)
+    }
+
+    /// A key that would turn the page of a slideshow: pressed alone, not as part of a shortcut.
+    static func isPageTurnKey(keyCode: UInt16, modifierFlagsRawValue: UInt64) -> Bool {
+        MarkPersistence.turnsThePage(keyCode: keyCode)
+            && NSEvent.ModifierFlags(rawValue: UInt(modifierFlagsRawValue)).isDisjoint(with: [.command, .control, .option])
+    }
+
     static func shortcutTransition(
         for event: NSEvent,
         wasShortcutPreviouslyPressed: Bool
@@ -821,7 +838,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             openedTranscriptionSession = try await open(transcriptionProvider)
         } catch {
             // No speech pass from Thambi Cloud (its keys not set up, paused, or the server unreachable):
-            // hear this question with Apple's speech recognition instead, when it is allowed, rather than fail.
+            // hear this question on this Mac instead, when it is allowed and can, rather than fail.
             if transcriptionProvider is AssemblyAIStreamingTranscriptionProvider,
                SFSpeechRecognizer.authorizationStatus() == .authorized,
                let fallbackSession = try? await open(AppleSpeechTranscriptionProvider()) {

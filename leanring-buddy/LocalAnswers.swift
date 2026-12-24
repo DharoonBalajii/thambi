@@ -64,17 +64,12 @@ final class LocalAnswers: ObservableObject {
 
     private nonisolated static let ollama = URL(string: "http://127.0.0.1:11434")!
     /// Never follows a redirect off this Mac, never keeps anything on disk.
-    private nonisolated static let session: URLSession = {
+    private nonisolated static let session: NetworkSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 120
         configuration.connectionProxyDictionary = [:]
-        return URLSession(configuration: configuration, delegate: StayOnThisMac(), delegateQueue: nil)
+        return NetworkSession(for: .localModel, configuration: configuration)
     }()
-
-    private nonisolated final class StayOnThisMac: NSObject, URLSessionTaskDelegate, Sendable {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-                        completionHandler: @escaping @Sendable (URLRequest?) -> Void) { completionHandler(nil) }
-    }
 
     /// Looks for a model. Called when the Ask page or settings open, and before an offline answer.
     @discardableResult
@@ -85,7 +80,7 @@ final class LocalAnswers: ObservableObject {
         } else {
             var request = URLRequest(url: Self.ollama.appendingPathComponent("api/tags"))
             request.timeoutInterval = 1.5
-            let data = (try? await Self.session.data(for: request))?.0 ?? Data()
+            let data = (try? await Self.session.data(for: request, counts: false))?.0 ?? Data()
             let installed = LocalAnswerRules.models(fromTags: data)
             ollamaModels = installed.map(\.name).filter(LocalAnswerRules.canAnswer)
             let name = LocalAnswerRules.bestModel(installed, chosen: UserDefaults.standard.string(forKey: "ollamaModel"),

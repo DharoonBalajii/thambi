@@ -55,15 +55,20 @@ final class StudySocialStore: ObservableObject {
     private static let maximumMessagesPerMinute = 40
     private var observers: [NSObjectProtocol] = []
 
-    private static let enabledKey = "studyFriendsEnabled"
+    private static let enabledKey = NetworkSettings.wifiFriendsKey
+
+    /// The student has chosen the name others see, so switching it on again needs nothing more.
+    private(set) var isSetUp: Bool
 
     init(transport: StudySocialTransport? = nil) {
         self.transport = transport ?? NearbyTransport()
         isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
         if let saved = ThambiFiles.load(StudyProfile.self, from: Self.file("profile.json")) {
             profile = saved
+            isSetUp = true
         } else {
             profile = StudyProfile(name: StudySocial.cleanedName(NSFullUserName().components(separatedBy: " ").first ?? ""))
+            isSetUp = false
         }
         if let saved = ThambiFiles.load([StudyFriend].self, from: Self.file("friends.json")) { friends = saved }
         if let saved = ThambiFiles.load([StudyMessage].self, from: Self.file("messages.json")) { messages = saved }
@@ -95,6 +100,7 @@ final class StudySocialStore: ObservableObject {
 
     func setEnabled(_ enabled: Bool) {
         guard enabled != isEnabled else { return }
+        if enabled { PrivateModeControl.shared.opened(.wifiFriends) }
         isEnabled = enabled
         UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
         if enabled { startTransport() } else { stopTransport() }
@@ -109,13 +115,19 @@ final class StudySocialStore: ObservableObject {
     }
 
     private func startTransport() {
+        // macOS makes these connections, not the network door, so ask the door here.
+        guard NetworkGate.app.isOpen(.localNetwork) else { return }
         save(profile, to: "profile.json")
+        isSetUp = true
+        NetworkUseLog.mark(.localNetwork)
         connected.removeAll()
         verified.removeAll()
         nearby.removeAll()
         transport.start(profile: profile)
         statusTimer?.invalidate()
         statusTimer = Timer.scheduledTimer(withTimeInterval: 45, repeats: true) { [weak self] _ in
+            // This Mac shows its name for as long as this is on, whether anyone is near or not.
+            NetworkUseLog.mark(.localNetwork)
             MainActor.assumeIsolated { self?.broadcastStatus() }
         }
     }

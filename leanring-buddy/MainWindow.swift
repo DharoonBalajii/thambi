@@ -27,14 +27,20 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     private let library = StudyLibraryStore.shared
     private let chat = StudyChatModel()
 
-    func show() {
+    /// Asks an open window to turn to the page in `userInfo["page"]`.
+    static let turnPageNotification = Notification.Name("ThambiTurnPage")
+
+    /// Without a page the window opens where the student left it.
+    func show(_ page: MainWindowPage? = nil) {
         library.loadIfNeeded()
-        if window == nil { window = makeWindow() }
+        let isNew = window == nil
+        if isNew { window = makeWindow(page: page ?? Self.initialPage) }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        if !isNew, let page { NotificationCenter.default.post(name: Self.turnPageNotification, object: nil, userInfo: ["page": page]) }
     }
 
-    private func makeWindow() -> NSWindow {
+    private func makeWindow(page: MainWindowPage) -> NSWindow {
         let newWindow = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1080, height: 720),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -46,7 +52,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         newWindow.isReleasedWhenClosed = false
         newWindow.minSize = NSSize(width: 820, height: 560)
         newWindow.backgroundColor = NSColor(DS.Colors.chrome)
-        newWindow.contentView = NSHostingView(rootView: MainWindowView(library: library, chat: chat, page: Self.initialPage))
+        newWindow.contentView = NSHostingView(rootView: MainWindowView(library: library, chat: chat, page: page))
         newWindow.setFrameAutosaveName("ThambiMainWindow")
         if newWindow.frame.origin == .zero { newWindow.center() }
         newWindow.delegate = self
@@ -64,6 +70,7 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         case "plan": return .plan
         case "skills": return .skills
         case "ask": return .ask
+        case "leaves": return .whatLeaves
         default: return .today
         }
         #else
@@ -87,8 +94,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
 // MARK: - Root
 
 enum MainWindowPage: Hashable {
-    case today, ask, library, notes, practice, plan, skills, friends, admin
+    case today, ask, library, notes, practice, plan, skills, friends, admin, whatLeaves
 
+    /// The pages with a number key, at most nine. "What leaves this Mac" is opened from the More
+    /// menu, the search (⌘K) and the menu bar panel.
     static let ordered: [MainWindowPage] = [.today, .ask, .library, .notes, .practice, .plan, .skills, .friends, .admin]
 
     var title: String {
@@ -102,6 +111,7 @@ enum MainWindowPage: Hashable {
         case .skills: return "Skills"
         case .friends: return "Friends"
         case .admin: return "Usage"
+        case .whatLeaves: return "What leaves this Mac"
         }
     }
 
@@ -116,6 +126,7 @@ enum MainWindowPage: Hashable {
         case .skills: return "slash.circle"
         case .friends: return "person.2"
         case .admin: return "chart.bar"
+        case .whatLeaves: return "hand.raised"
         }
     }
 }
@@ -130,6 +141,7 @@ struct MainWindowView: View {
     @ObservedObject private var social = StudySocialStore.shared
     @ObservedObject private var progress = StudyProgressStore.shared
     @ObservedObject private var focusTimer = StudyFocusTimer.shared
+    @ObservedObject private var privateMode = PrivateModeControl.shared
 
     @State var page: MainWindowPage = .today
     @State private var pendingAdd: [URL]?
@@ -159,6 +171,7 @@ struct MainWindowView: View {
             .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
             .padding([.top, .trailing, .bottom], DS.Layout.sheetInset)
         }
+        .followsScreenEye()
         .background(DSMaterial(material: .sidebar))
         .background(DS.Colors.chrome)
         .background(pageShortcuts)
@@ -171,7 +184,21 @@ struct MainWindowView: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) {
+            // Private mode can end anywhere (Friends, the panel), so it is said on whatever page is open.
+            if let notice = privateMode.notice, page != .whatLeaves {
+                PrivateModeNoticeBar(text: notice) { page = .whatLeaves } onClose: { privateMode.notice = nil }
+                    .padding(.leading, DS.Layout.sidebarWidth)
+                    .padding(24)
+            }
+        }
+        .onChange(of: privateMode.notice, initial: true) { _, notice in
+            if let notice { AccessibilityNotification.Announcement(notice).post() }
+        }
         .ignoresSafeArea(.container, edges: .top)
+        .onReceive(NotificationCenter.default.publisher(for: MainWindowController.turnPageNotification)) { note in
+            if let target = note.userInfo?["page"] as? MainWindowPage { page = target }
+        }
         .sheet(item: $paletteSource) { source in SourcePageSheet(source: source, library: library) { paletteSource = nil } }
         .onAppear { practice.loadIfNeeded(); skills.loadIfNeeded() }
         .sheet(isPresented: $needsConsent) { ConsentSheet { needsConsent = false } }
@@ -215,6 +242,7 @@ struct MainWindowView: View {
         case .skills: SkillsPage(store: skills, library: library, chat: chat, page: $page)
         case .friends: FriendsPage(social: social, library: library, practice: practice)
         case .admin: AdminPage(library: library, chat: chat)
+        case .whatLeaves: WhatLeavesPage(social: social, page: $page)
         }
     }
 
@@ -248,6 +276,7 @@ struct MainWindowView: View {
             items.append(PaletteItem(id: id ?? "\(group.rawValue)-\(title)-\(items.count)", group: group, icon: icon, title: title, detail: detail, keywords: keywords, run: run))
         }
         for (index, entry) in MainWindowPage.ordered.enumerated() { add(.actions, entry.icon, entry.title, "⌘\(index + 1)", id: "page-\(index)") { page = entry } }
+        add(.actions, MainWindowPage.whatLeaves.icon, MainWindowPage.whatLeaves.title, keywords: "privacy private mode network sent") { page = .whatLeaves }
         add(.actions, "plus", "Add materials", keywords: "import upload file pdf") { chooseFilesToAdd() }
         add(.actions, "square.and.pencil", "New conversation", keywords: "chat clear ask") { chat.clear(); page = .ask }
         add(.actions, "rectangle.on.rectangle.angled", "Review cards", keywords: "flashcards due") { practice.wantsReview = true; page = .practice }

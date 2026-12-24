@@ -80,7 +80,8 @@ actor PocketVoiceDownloader {
             let configuration = URLSessionConfiguration.ephemeral
             configuration.urlCache = nil
             configuration.timeoutIntervalForResource = 30 * 60
-            let session = URLSession(configuration: configuration)
+            let session = NetworkSession(for: .voiceModel, configuration: configuration)
+            defer { session.finishTasksAndInvalidate() }
             let (downloaded, response) = try await session.download(from: PocketVoiceModel.source)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.url?.scheme == "https" else {
                 throw CocoaError(.fileReadUnknown)

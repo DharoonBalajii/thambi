@@ -58,14 +58,15 @@ final class CompanionManager: ObservableObject {
     /// The box that shows a drawing Thambi described ("draw...", "plot...", "show me in 3D").
     let drawingPanelController = DrawingPanelController()
 
-    /// Boxes, underlines and circles drawn over the screen for the answer being spoken.
-    @Published var screenMarks: [ScreenMark] = []
-    var screenMarksClearTask: Task<Void, Never>?
+    /// What Thambi draws over the screen while he explains: circles, arrows, numbers and the rest.
+    let marks = MarkController()
+    /// "Show Thambi" is off and marks are staying: the overlay stays for them, without the buddy.
+    @Published var isOverlayOnlyForMarks = false
 
+    /// Takes every mark off the screen, and forgets the picture they were drawn on.
     func clearScreenMarks() {
-        screenMarksClearTask?.cancel()
-        screenMarksClearTask = nil
-        if !screenMarks.isEmpty { screenMarks = [] }
+        marks.clear()
+        marks.forgetPictures()
     }
 
     /// Circles and lines the student drew while holding the talk keys (Draw while talking).
@@ -79,7 +80,13 @@ final class CompanionManager: ObservableObject {
         if !studentSketches.isEmpty { studentSketches = [] }
     }
 
-    /// The student's marks stay a few seconds after the answer, like Thambi's own.
+    /// Escape while drawing: the stroke being drawn goes, or else the last finished one.
+    func undoStudentSketch() {
+        guard !studentSketchController.cancelStroke(), !studentSketches.isEmpty else { return }
+        studentSketches.removeLast()
+    }
+
+    /// The student's marks stay a few seconds after the answer.
     func clearStudentSketchesSoon() {
         guard !studentSketches.isEmpty else { return }
         studentSketchesClearTask?.cancel()
@@ -90,54 +97,24 @@ final class CompanionManager: ObservableObject {
         }
     }
 
-    /// Marks stay a little while after the voice stops, long enough to look once more.
-    func clearScreenMarksSoon() {
-        guard !screenMarks.isEmpty else { return }
-        screenMarksClearTask?.cancel()
-        screenMarksClearTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 7_000_000_000)
-            guard !Task.isCancelled else { return }
-            self?.screenMarks = []
+    /// A mark from screenshot pixels to the real screen, exactly as pointing converts a point.
+    /// `layoutMaps` are the busyness maps of the same pictures, in the same order.
+    static func resolveScreenMark(_ tag: SpeechTimedTags.MarkTag, screenCaptures: [CompanionScreenCapture], layoutMaps: [ScreenBusynessMap?] = []) -> ScreenMark? {
+        MarkPlacing.place(tag, on: markScreens(screenCaptures, layoutMaps: layoutMaps))
+    }
+
+    /// The screens as the rules for marks see them (`MarkPlacing`, `MarkBoard`).
+    static func markScreens(_ screenCaptures: [CompanionScreenCapture], layoutMaps: [ScreenBusynessMap?] = []) -> [MarkScreen] {
+        screenCaptures.enumerated().map { index, capture in
+            MarkScreen(
+                displayFrame: capture.displayFrame,
+                pixelSize: CGSize(width: capture.screenshotWidthInPixels, height: capture.screenshotHeightInPixels),
+                isCursorScreen: capture.isCursorScreen,
+                layoutMap: index < layoutMaps.count ? layoutMaps[index] : nil
+            )
         }
     }
 
-    /// A mark from screenshot pixels to the real screen, exactly as pointing converts a point.
-    static func resolveScreenMark(_ tag: SpeechTimedTags.MarkTag, screenCaptures: [CompanionScreenCapture]) -> ScreenMark? {
-        let capture: CompanionScreenCapture?
-        if let screenNumber = tag.screenNumber, screenNumber >= 1, screenNumber <= screenCaptures.count {
-            capture = screenCaptures[screenNumber - 1]
-        } else {
-            capture = screenCaptures.first(where: \.isCursorScreen) ?? screenCaptures.first
-        }
-        guard let capture, capture.screenshotWidthInPixels > 0, capture.screenshotHeightInPixels > 0 else { return nil }
-        let scaleX = CGFloat(capture.displayWidthInPoints) / CGFloat(capture.screenshotWidthInPixels)
-        let scaleY = CGFloat(capture.displayHeightInPoints) / CGFloat(capture.screenshotHeightInPixels)
-        func globalPoint(_ x: Double, _ y: Double) -> CGPoint {
-            let clampedX = max(0, min(CGFloat(x), CGFloat(capture.screenshotWidthInPixels)))
-            let clampedY = max(0, min(CGFloat(y), CGFloat(capture.screenshotHeightInPixels)))
-            return CGPoint(
-                x: capture.displayFrame.minX + clampedX * scaleX,
-                y: capture.displayFrame.minY + CGFloat(capture.displayHeightInPoints) - clampedY * scaleY
-            )
-        }
-        let rect: CGRect
-        switch tag.kind {
-        case .box, .underline:
-            let first = globalPoint(tag.numbers[0], tag.numbers[1]), second = globalPoint(tag.numbers[2], tag.numbers[3])
-            if tag.kind == .underline {
-                // A line: no height, at the lower of the two ends.
-                rect = CGRect(x: min(first.x, second.x), y: min(first.y, second.y), width: abs(second.x - first.x), height: 0)
-            } else {
-                rect = CGRect(x: min(first.x, second.x), y: min(first.y, second.y), width: abs(second.x - first.x), height: abs(second.y - first.y))
-            }
-            guard rect.width >= 4 else { return nil }
-        case .circle:
-            let center = globalPoint(tag.numbers[0], tag.numbers[1])
-            let radius = max(8, min(CGFloat(tag.numbers[2]) * scaleX, 400))
-            rect = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
-        }
-        return ScreenMark(kind: tag.kind, globalRect: rect, displayFrame: capture.displayFrame, label: tag.label)
-    }
     // Response text is now displayed inline on the cursor overlay via
     // streamingResponseText, so no separate response overlay manager is needed.
 
@@ -237,6 +214,7 @@ final class CompanionManager: ObservableObject {
     @Published private(set) var dictationCleanup: DictationCleanupMode = ThambiSettings.dictationCleanup
 
     func setDictationCleanup(_ mode: DictationCleanupMode) {
+        if mode == .ai { PrivateModeControl.shared.opened(.cloudTidying) }
         ThambiSettings.dictationCleanup = mode
         dictationCleanup = mode
     }
@@ -327,12 +305,14 @@ final class CompanionManager: ObservableObject {
     var shortcutTransitionCancellable: AnyCancellable?
     var controlPhaseCancellable: AnyCancellable?
     var escapeKeyCancellable: AnyCancellable?
+    var markKeysCancellables: Set<AnyCancellable> = []
     var typeQuestionShortcutCancellable: AnyCancellable?
     var dictationShortcutCancellable: AnyCancellable?
     var pendingTypeAnywhereStartTask: Task<Void, Never>?
     var voiceStateCancellable: AnyCancellable?
     var audioPowerCancellable: AnyCancellable?
     var accessibilityCheckTimer: Timer?
+    var screenEyeCancellable: AnyCancellable?
     var pendingKeyboardShortcutStartTask: Task<Void, Never>?
     /// Scheduled hide for transient cursor mode — cancelled if the user
     /// speaks again before the delay elapses.
@@ -341,7 +321,10 @@ final class CompanionManager: ObservableObject {
     /// True when all three required permissions (accessibility, screen recording,
     /// microphone) are granted. Used by the panel to show a single "all good" state.
     var allPermissionsGranted: Bool {
-        hasAccessibilityPermission && hasScreenRecordingPermission && hasMicrophonePermission && hasScreenContentPermission
+        // The last one is found out by taking a small picture. While the student has switched the
+        // screen off that is not done, so it can't be called missing either.
+        hasAccessibilityPermission && hasScreenRecordingPermission && hasMicrophonePermission
+            && (hasScreenContentPermission || ScreenEyeControl.shared.isClosed)
     }
 
     /// Whether the blue cursor overlay is currently visible on screen.
@@ -386,6 +369,11 @@ final class CompanionManager: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
         bindAudioPowerLevel()
         bindShortcutTransitions()
+        marks.onAllGone = { [weak self] in
+            guard let self, self.isOverlayOnlyForMarks else { return }
+            self.hideTransientOverlay()
+        }
+        bindScreenEye()
         refreshMemoryEntryCount()
         refreshDictionaryEntryCount()
         // Eagerly touch the Claude API so its TLS warmup handshake completes
@@ -439,6 +427,9 @@ final class CompanionManager: ObservableObject {
         currentResponseTask = nil
         shortcutTransitionCancellable?.cancel()
         escapeKeyCancellable?.cancel()
+        markKeysCancellables = []
+        marks.answerStopped()
+        clearScreenMarks()
         typeQuestionShortcutCancellable?.cancel()
         dictationShortcutCancellable?.cancel()
         pendingTypeAnywhereStartTask?.cancel()
@@ -448,6 +439,7 @@ final class CompanionManager: ObservableObject {
         isAnswerInProgress = false
         voiceStateCancellable?.cancel()
         audioPowerCancellable?.cancel()
+        screenEyeCancellable?.cancel()
         accessibilityCheckTimer?.invalidate()
         accessibilityCheckTimer = nil
     }
@@ -487,7 +479,7 @@ final class CompanionManager: ObservableObject {
         if !previouslyHadMicrophone && hasMicrophonePermission {
         }
         // Screen content permission is persisted — once the user has approved the
-        // SCShareableContent picker, we don't need to re-check it.
+        // macOS picker, we don't need to re-check it.
         if !hasScreenContentPermission {
             hasScreenContentPermission = UserDefaults.standard.bool(forKey: "hasScreenContentPermission")
         }
@@ -499,39 +491,22 @@ final class CompanionManager: ObservableObject {
     /// Triggers the macOS screen content picker by performing a dummy
     /// screenshot capture. Once the user approves, we persist the grant
     /// so they're never asked again during onboarding.
+    /// While "Thambi can see my screen" is off nothing is captured, and `allPermissionsGranted`
+    /// does not wait for it.
     @Published private(set) var isRequestingScreenContent = false
 
     func requestScreenContentPermission() {
-        guard !isRequestingScreenContent else { return }
+        guard !isRequestingScreenContent, !ScreenEyeControl.shared.isClosed else { return }
         isRequestingScreenContent = true
         Task {
             do {
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                guard let display = content.displays.first else {
-                    await MainActor.run { isRequestingScreenContent = false }
-                    return
-                }
-                let filter = SCContentFilter(display: display, excludingWindows: [])
-                let config = SCStreamConfiguration()
-                config.width = 320
-                config.height = 240
-                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-                // Verify the capture actually returned real content — a 0x0 or
-                // fully-empty image means the user denied the prompt.
-                let didCapture = image.width > 0 && image.height > 0
-                print("🔑 Screen content capture result — width: \(image.width), height: \(image.height), didCapture: \(didCapture)")
+                let didCapture = try await CompanionScreenCaptureUtility.checkScreenContentPermission()
                 await MainActor.run {
                     isRequestingScreenContent = false
                     guard didCapture else { return }
                     hasScreenContentPermission = true
                     UserDefaults.standard.set(true, forKey: "hasScreenContentPermission")
-
-                    // If onboarding was already completed, show the cursor overlay now
-                    if hasCompletedOnboarding && allPermissionsGranted && !isOverlayVisible && isThambiCursorEnabled {
-                        overlayWindowManager.hasShownOverlayBefore = true
-                        overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
-                        isOverlayVisible = true
-                    }
+                    showOverlayIfReady()
                 }
             } catch {
                 print("⚠️ Screen content permission request failed: \(error)")
@@ -614,14 +589,23 @@ final class CompanionManager: ObservableObject {
                 self?.handleShortcutTransition(transition)
             }
 
-        // Escape stops the answer. Thambi only listens for the key; the app in front still gets it.
+        // Escape takes back the last stroke while the student draws, stops the answer while there is
+        // one, and otherwise clears the marks. Thambi only listens for the key; the app in front
+        // still gets it.
         escapeKeyCancellable = globalPushToTalkShortcutMonitor
             .escapeKeyPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in
-                guard let self, self.isAnswerInProgress else { return }
-                self.stopAnswer()
+                guard let self else { return }
+                if self.studentSketchController.isActive {
+                    self.undoStudentSketch()
+                } else if self.isAnswerInProgress {
+                    self.stopAnswer()
+                } else if self.marks.isShowing {
+                    self.marks.clear()
+                }
             }
+        bindMarkKeys()
 
         typeQuestionShortcutCancellable = globalPushToTalkShortcutMonitor
             .typeQuestionShortcutPublisher
@@ -636,6 +620,25 @@ final class CompanionManager: ObservableObject {
             .sink { [weak self] transition in
                 self?.handleDictationShortcutTransition(transition)
             }
+    }
+
+    /// Control + Option + X, and the keys that turn a slideshow's page. Both only act while there are
+    /// marks for them.
+    private func bindMarkKeys() {
+        markKeysCancellables = []
+        globalPushToTalkShortcutMonitor.isPageFollowed = { [weak self] in self?.marks.isFollowingPage == true }
+        globalPushToTalkShortcutMonitor.pageTurnKeyPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.marks.pageTurnKeyPressed() }
+            .store(in: &markKeysCancellables)
+        globalPushToTalkShortcutMonitor.clearMarksShortcutPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in
+                guard let self, self.marks.isShowing else { return }
+                self.dropHalfStartedRecording()
+                self.marks.clear()
+            }
+            .store(in: &markKeysCancellables)
     }
 
     // MARK: - Stop, and typed questions
@@ -653,7 +656,7 @@ final class CompanionManager: ObservableObject {
         bargeInMonitor.stop()
         stopErrorSpeech()
         clearDetectedElementLocation()
-        clearScreenMarks()
+        marks.answerStopped()
         clearStudentSketches()
         drawingPanelController.revealAll()
         pendingSpeechSyncedPointTargetCount = 0
@@ -665,13 +668,20 @@ final class CompanionManager: ObservableObject {
         print("⏹️ Answer stopped")
     }
 
-    /// Control + Option + T: opens the panel with the typing box ready.
-    func openTypeQuestionBox() {
-        // If push-to-talk shares keys with this shortcut, holding them began a recording: drop it.
+    /// For a shortcut that shares its keys with push-to-talk: holding them began a recording and
+    /// opened the drawing surfaces. Both go, because letting go of the keys is not told any more.
+    private func dropHalfStartedRecording() {
         pendingKeyboardShortcutStartTask?.cancel()
         pendingKeyboardShortcutStartTask = nil
+        studentSketchController.end()
+        clearStudentSketches()
         buddyDictationManager.cancelCurrentDictation(preserveDraftText: false)
         globalPushToTalkShortcutMonitor.resetPressedState()
+    }
+
+    /// Control + Option + T: opens the panel with the typing box ready.
+    func openTypeQuestionBox() {
+        dropHalfStartedRecording()
 
         NotificationCenter.default.post(name: .thambiShowTypeQuestion, object: nil)
         typeQuestionFocusRequestCount += 1
@@ -685,6 +695,7 @@ final class CompanionManager: ObservableObject {
 
         transientHideTask?.cancel()
         transientHideTask = nil
+        isOverlayOnlyForMarks = false
         if !isThambiCursorEnabled && !isOverlayVisible {
             overlayWindowManager.hasShownOverlayBefore = true
             overlayWindowManager.showOverlay(onScreens: NSScreen.screens, companionManager: self)
@@ -721,6 +732,7 @@ final class CompanionManager: ObservableObject {
             // Cancel any pending transient hide so the overlay stays visible
             transientHideTask?.cancel()
             transientHideTask = nil
+            isOverlayOnlyForMarks = false
 
             // If the cursor is hidden, bring it back transiently for this interaction
             if !isThambiCursorEnabled && !isOverlayVisible {
@@ -745,6 +757,7 @@ final class CompanionManager: ObservableObject {
             currentResponseTask?.cancel()
             systemSpeechTTSClient.stopPlayback()
             clearDetectedElementLocation()
+            marks.answerInterrupted()
             isAnswerInProgress = false
             // If the voice model was unloaded while idle, start loading it now, while the user talks.
             SystemSpeechTTSClient.warmUpNeuralVoice()
@@ -773,13 +786,20 @@ final class CompanionManager: ObservableObject {
                         // The learned dictionary fixes names and course terms the recogniser got wrong.
                         let finalTranscript = ThambiDictionary.applying(ThambiDictionary.load(), to: heardTranscript)
                         self?.lastTranscript = finalTranscript
-                        print("🗣️ Companion received transcript: \(finalTranscript)")
+                        // The words themselves are never logged.
+                        print("🗣️ Question heard (\(finalTranscript.count) chars)")
                         guard let self else { return }
                         if !self.startComputerControlIfAsked(transcript: finalTranscript) {
                             self.sendTranscriptToClaudeWithScreenshot(transcript: finalTranscript)
                         }
                     }
                 )
+                // Questions are heard on this Mac, and this Mac can't yet (its language, or the
+                // permission): say why, or holding the keys would just do nothing.
+                if !NetworkGate.app.isOpen(.speech), !Task.isCancelled, !buddyDictationManager.isDictationInProgress,
+                   let problem = buddyDictationManager.lastErrorMessage {
+                    sayWithTheMacsVoice(problem)
+                }
             }
         case .released:
             // Cancel the pending start task in case the user released the shortcut

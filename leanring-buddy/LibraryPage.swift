@@ -97,7 +97,9 @@ struct LibraryPage: View {
             }
             Button("Cancel", role: .cancel) { materialPendingRemoval = nil }
         } message: {
-            Text("Its passages are deleted from Thambi. The original file stays where it is.")
+            Text(materialPendingRemoval.map(library.isSavedByThambi) == true
+                 ? "The picture Thambi saved is deleted with it."
+                 : "Its passages are deleted from Thambi. The original file stays where it is.")
         }
         .confirmationDialog(
             "Read \(aiReading?.material.title ?? "this") with AI?",

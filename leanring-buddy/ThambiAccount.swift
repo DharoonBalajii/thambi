@@ -53,6 +53,8 @@ enum ThambiAccount {
             )
             isStarted = true
         }
+        // Clerk makes its own connections, not the network door.
+        NetworkUseLog.mark(.signIn)
         return Clerk.shared
     }
 
@@ -108,7 +110,7 @@ enum ThambiAccount {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(sessionToken)", forHTTPHeaderField: "Authorization")
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        let session = URLSession(configuration: .ephemeral)
+        let session = NetworkSession(for: .signIn, configuration: .ephemeral, gate: .settingUp(server))
         defer { session.finishTasksAndInvalidate() }
         let data: Data, status: Int
         do {
@@ -139,9 +141,10 @@ enum ThambiAccount {
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let session = URLSession(configuration: .ephemeral)
+        // Asked beside the answers it is about, and nothing of the student's is in it.
+        let session = NetworkSession(for: .answers, configuration: .ephemeral, gate: .settingUp(server))
         defer { session.finishTasksAndInvalidate() }
-        guard let (data, response) = try? await session.data(for: request),
+        guard let (data, response) = try? await session.data(for: request, counts: false),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let limits = ThambiCloud.dailyLimits(fromMe: data) else { return nil }
         ThambiCloud.recordAllowance(questionsLeft: limits.questionsLeft, uploadsLeft: limits.picturesLeft)
