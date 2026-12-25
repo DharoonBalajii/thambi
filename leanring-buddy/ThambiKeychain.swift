@@ -17,7 +17,7 @@
 import Foundation
 import Security
 
-enum ThambiKeychain {
+nonisolated enum ThambiKeychain {
     enum KeyName: String, CaseIterable {
         /// Older versions read an OpenRouter key; nothing does now. Kept so Erase removes one left behind.
         case openRouter = "OPENROUTER_API_KEY"
@@ -31,6 +31,8 @@ enum ThambiKeychain {
         /// The switch "Thambi can see my screen" (ScreenEyeStorage.swift). Not a key: it is kept here
         /// because an ordinary settings file is easier for something else to change.
         case savedScreenEye = "THAMBI_SCREEN_EYE"
+        /// Opens the saved conversations and friends' messages on this Mac (ConversationKey.swift).
+        case conversationKey = "conversation-key"
     }
 
     private static let serviceName = "com.dharoon.thambi.api-keys"
@@ -90,7 +92,7 @@ enum ThambiKeychain {
         return value
     }
 
-    /// Stores (or replaces) a key. Items are this-device-only and never synced to iCloud.
+    /// Stores (or replaces) a key. These items are this-device-only and never synced to iCloud.
     @discardableResult
     static func save(_ value: String, for keyName: KeyName) -> Bool {
         guard !isOffLimits else { return false }
@@ -115,6 +117,22 @@ enum ThambiKeychain {
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 
+    /// Adds the key of the saved conversations, and never replaces one: what the old key sealed could
+    /// not be opened again. Unlike the keys above it may move to a new Mac with the Keychain.
+    @discardableResult
+    static func addConversationKey(_ value: String) -> Bool {
+        guard !isOffLimits else { return false }
+        return SecItemAdd([
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: serviceName,
+            kSecAttrAccount as String: KeyName.conversationKey.rawValue,
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            kSecAttrSynchronizable as String: false,
+            kSecAttrLabel as String: "Thambi conversation key"
+        ] as [String: Any] as CFDictionary, nil) == errSecSuccess
+    }
+
     static func delete(_ keyName: KeyName) {
         guard !isOffLimits else { return }
         SecItemDelete([kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: serviceName, kSecAttrAccount as String: keyName.rawValue] as CFDictionary)
@@ -136,14 +154,14 @@ enum ThambiKeychain {
         return importedCount
     }
 
-    /// The keys a key file may bring. Two are no longer used, and the screen switch is not a key:
-    /// only the student changes that, by clicking.
+    /// The keys a key file may bring. Two are no longer used, the screen switch is not a key (only the
+    /// student changes that, by clicking), and the conversation key is only ever made by Thambi.
     static func keysInFile(_ fileContents: String) -> [(name: KeyName, value: String)] {
         fileContents.split(separator: "\n").compactMap { line in
             let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2, !parts[1].isEmpty, let keyName = KeyName(rawValue: parts[0]) else { return nil }
             switch keyName {
-            case .openRouter, .notion, .savedScreenEye: return nil
+            case .openRouter, .notion, .savedScreenEye, .conversationKey: return nil
             case .assemblyAI, .thambiCloud, .chatIdentity: return (keyName, parts[1])
             }
         }

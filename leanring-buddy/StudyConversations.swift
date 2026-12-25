@@ -3,7 +3,7 @@
 //  leanring-buddy
 //
 //  Ask conversations kept on this Mac, so an explanation can be found again. Each is one small
-//  file, readable only by this macOS user, and only the passages an answer cited are kept with it.
+//  file, sealed (SealedFiles.swift), and only the passages an answer cited are kept with it.
 //
 
 import Combine
@@ -20,6 +20,12 @@ nonisolated struct SavedConversation: Codable, Identifiable, Equatable, Sendable
         var costRupees: Double?
         var savedNotePath: String?
         var localModel: String?
+        /// With an answer that may be shown again when the same question is asked (EarlierAnswer.swift).
+        var askedWith: EarlierAnswer.AskedWith?
+        /// Shown again from an earlier conversation: when it was written.
+        var writtenAt: Date?
+        /// A sum that was worked out on this Mac.
+        var isSum: Bool?
     }
 
     var id = UUID()
@@ -89,22 +95,43 @@ final class StudyConversationStore: ObservableObject {
     /// On unless the student turns it off.
     @Published private(set) var isKeeping = UserDefaults.standard.object(forKey: "keepConversations") as? Bool ?? true
 
-    private var isLoaded = false
+    /// What the Ask page says when saving or opening does not work.
+    @Published private(set) var notice: KeptConversationsNotice?
 
-    private nonisolated static var folder: URL { StudyLibraryStore.baseDirectory.appendingPathComponent("Conversations", isDirectory: true) }
-    private nonisolated static func file(_ id: UUID) -> URL { folder.appendingPathComponent("\(id.uuidString).json") }
+    /// True once every saved conversation was read. One that can't be opened right now is asked for again.
+    private var isLoaded = false
+    private var isLoading = false
+    /// Deleted while the files were still being read.
+    private var deleted: Set<UUID> = []
+    private var deletedAll = false
+    private var canSave = true
+    private var canOpen = true
+    private var setAside: [String] = []
+    private static let dismissedKey = "conversationsSetAside"
+
+    private nonisolated static let folder = SealedFiles.conversationsFolder
+    private nonisolated static func file(_ id: UUID) -> URL { folder.appendingPathComponent(SealedFiles.conversationName(id)) }
 
     func loadIfNeeded() {
-        guard !isLoaded else { return }
-        isLoaded = true
+        guard !isLoaded, !isLoading else { return }
+        isLoading = true
+        deleted = []
+        deletedAll = false
         Task {
-            let loaded = await Task.detached(priority: .userInitiated) { () -> [SavedConversation] in
-                let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
-                return files.filter { $0.pathExtension == "json" }.compactMap { ThambiFiles.read(SavedConversation.self, from: $0) }
+            let found = await Task.detached(priority: .userInitiated) {
+                let files = SealedFiles.app.loadAll(SavedConversation.self, in: Self.folder)
+                return (conversations: files.values, isWhole: files.isWhole, setAside: SealedFiles.app.setAsideNames(in: Self.folder))
             }.value
+            isLoading = false
+            // Then nothing is left to load.
+            guard !deletedAll else { return }
+            isLoaded = found.isWhole
+            canOpen = found.isWhole
+            setAside = found.setAside
             // Anything saved while loading is newer than its file.
             let newer = Set(conversations.map(\.id))
-            conversations += loaded.filter { !newer.contains($0.id) }
+            conversations += found.conversations.filter { !newer.contains($0.id) && !deleted.contains($0.id) }
+            updateNotice()
         }
     }
 
@@ -113,23 +140,51 @@ final class StudyConversationStore: ObservableObject {
         let kept = StudyConversationRules.prepared(conversation)
         conversations.removeAll { $0.id == kept.id }
         conversations.insert(kept, at: 0)
-        ThambiFiles.write(kept, to: Self.file(kept.id))
+        SealedFiles.app.save(kept, to: Self.file(kept.id)) { isSaved in
+            Task { @MainActor in self.saved(isSaved) }
+        }
         guard isLoaded else { return }
         for old in StudyConversationRules.overflow(conversations) { delete(old.id) }
     }
 
-    func delete(_ id: UUID) {
-        conversations.removeAll { $0.id == id }
-        ThambiFiles.delete(Self.file(id))
+    private func saved(_ isSaved: Bool) {
+        canSave = isSaved
+        updateNotice()
+        // The key can be had again, so the older ones can be opened too.
+        if isSaved { loadIfNeeded() }
     }
 
+    func delete(_ id: UUID) {
+        deleted.insert(id)
+        conversations.removeAll { $0.id == id }
+        SealedFiles.app.delete(Self.file(id))
+    }
+
+    /// Also those that could not be opened.
     func deleteAll() {
-        for conversation in conversations { ThambiFiles.delete(Self.file(conversation.id)) }
+        SealedFiles.app.deleteAll(in: Self.folder)
         conversations = []
+        setAside = []
+        deletedAll = true
+        isLoaded = true
+        canOpen = true
+        canSave = true
+        updateNotice()
     }
 
     func setKeeping(_ keeps: Bool) {
         isKeeping = keeps
         UserDefaults.standard.set(keeps, forKey: "keepConversations")
+    }
+
+    /// The student has read that some could not be opened. It is not said again for the same files.
+    func dismissNotice() {
+        UserDefaults.standard.set(setAside, forKey: Self.dismissedKey)
+        updateNotice()
+    }
+
+    private func updateNotice() {
+        let dismissed = UserDefaults.standard.stringArray(forKey: Self.dismissedKey) ?? []
+        notice = .choose(canSave: canSave, canOpen: canOpen, setAside: setAside, dismissed: dismissed)
     }
 }
