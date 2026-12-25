@@ -8,7 +8,7 @@ Version 10, 25 December 2026. Draft: have a lawyer review this before public rel
 - "Send to my phone" is new and off until you turn it on. It keeps a copy of your notes, flashcards, exam plans, exam dates and study minutes on the Thambi server.
 - In the phone app you can report an answer. That is the only time the server keeps a question and an answer.
 - You can delete what was synced, or your whole account, from the apps.
-- This text now says plainly what always went along with a question: a picture of every connected display, and the text of the document in front when your question is about it.
+- This text now says plainly what goes along with a question: pictures of the screens it seems to be about (before this version, of every connected display), and the text of the document in front when your question is about it.
 
 ## The short version
 
@@ -36,30 +36,34 @@ Thambi is published by [name of person or company], [address]. Contact: [contact
 | Your Ask conversations, with only the passages an answer cited | `Conversations` in the same folder | Delete the conversation, or delete the folder |
 | Lecture transcripts (the words only; the sound is never kept) | The Notes and Library folders, and a draft while recording | Delete the note, or delete the folder |
 | Exam plans: units, chosen past papers, repeated questions and ticks | `Practice/plans.json` | Remove the plan, or delete the file |
+| Concept maps you had drawn, and which note is the revision of which file | `ConceptMaps` and `Revisions` in the same folder | "Erase everything", or delete the folders |
 | Answered questions for the mistake notebook and weak topics | `Practice/attempts.json` | Delete the file (a mistake leaves the notebook once you answer it right) |
 | Saved skills, routines and longer jobs | `Practice/skills.json` | Delete them on the Skills page, or delete the file |
 | Photos and scans sent from your iPhone with Continuity Camera | `Library/From iPhone` | Remove the material, or delete the folder |
+| Pages scanned with Thambi on your phone, as PDF files | `From phone` in the same folder | Remove the material and delete the file, or "Erase everything" |
 | What you asked Thambi to remember about how you like answers | `memory.txt` in the same folder | Edit it from the menu bar panel |
 | Usage counts for the Admin page: when each answer came, its token counts and cost, and the kind of error if it failed (never a question, an answer or a file name) | `usage.jsonl` in the same folder, kept 90 days | "Clear usage counts" on the Admin page, or delete the file |
+| How long you waited, for the same page: for your last 200 questions answered aloud and the last 200 starts of Thambi, when it was and how many milliseconds each step took (never a word of a question or an answer) | `timings.json` in the same folder | "Clear usage counts" on the Admin page, or delete the file |
 | Your Thambi account sign-in (kept by Clerk's software under `com.dharoon.thambi.account`) | The macOS Keychain | "Sign out" in setup. Do this before "Erase everything" |
 | What was sent to your phone: a list of items with their times and check numbers, and the titles of synced notes | `Sync` in the same folder | "Erase everything", or delete the folder |
 | Your Thambi Cloud access token and your online friends key (made on this Mac, never sent) | The macOS Keychain, readable only on this Mac while it is unlocked | "Erase everything" in the panel's Privacy section, or Keychain Access |
+| The key that opens your saved conversations and friends' messages (made on this Mac, never sent; it moves to a new Mac with your Keychain) | The macOS Keychain | "Erase everything" |
 
-Original files are never moved or uploaded, and never copied elsewhere, except photos from your iPhone, which arrive in the folder named above. The folder and its files are readable only by your macOS user account. Thambi does not encrypt them itself; turn on FileVault in macOS so that everything on your disk is encrypted.
+Original files are never moved or uploaded, and never copied elsewhere, except photos from your iPhone, which arrive in the folder named above. The folder and its files are readable only by your macOS user account. Your Ask conversations and your friends' names, messages and checked safety codes are sealed: the key is in your macOS Keychain, and without it the files can't be read. Your materials, notes, flashcards, plans and the other files are ordinary files, so that you can open and back them up yourself. Turn on FileVault in macOS so that everything on your disk is encrypted. A conversation saved by an older version was an open file until Thambi sealed it, and a file that could not be opened is kept beside the others as it was.
 
 ## What leaves your Mac, and when
 
 **1. Questions, to the AI service through Thambi Cloud.** Sent only when you ask something, make a quiz or cards, or have an answer checked:
 
-- your question, and the last few questions and answers of that conversation;
+- your question, and the last few questions and answers of that conversation (at most ten);
 - the passages from your materials that match the question (a few paragraphs), or, for a subject you chose to "Keep in memory", the text of that subject;
-- for a question you speak, or type in the menu bar panel, a picture of each connected display, because the question is about what you are looking at, with any marks you drew while talking. Typed questions in the study window send no picture, and no picture is taken while "Thambi can see my screen" is off. The pictures leave out password managers Thambi knows (1Password, Bitwarden, Passwords and others; add yours to "Never capture" if you use a rare one), apps you add to "Never capture", private or incognito windows of Firefox, Chrome, Edge and Brave when Thambi can recognise them by their title (this works best with the browser in English; Safari's can't be told apart), and the app in front while a password field is in use;
+- for a question you speak, or type in the menu bar panel, pictures of the screens your question seems to be about: the one with your pointer, the one with the window in front, and any you drew on, with those marks. If you mention your other screens, or the AI finds that you mean one that was left out, the others are sent too. The pictures are taken as you let go of the talk keys. A greeting, or asking Thambi to remember something, sends none. Typed questions in the study window send no picture, and no picture is taken while "Thambi can see my screen" is off. The pictures leave out password managers Thambi knows (1Password, Bitwarden, Passwords and others; add yours to "Never capture" if you use a rare one), apps you add to "Never capture", private or incognito windows of Firefox, Chrome, Edge and Brave when Thambi can recognise them by their title (this works best with the browser in English; Safari's can't be told apart), and the app in front while a password field is in use;
 - when your question is about the document open in front (it says "document", "chapter", "article" or similar), the file's name and the text of that PDF, up to 48,000 characters;
 - the lines in your memory file.
 
 These go to the Thambi server over an encrypted connection, with your access token (plain http is allowed only to your own Mac, for testing). The server checks your token and daily allowance, passes the request to OpenRouter with the operator's key, asking for providers that do not keep or train on prompts, and streams the answer back. OpenRouter passes it to the model provider. The Thambi operator chooses the model on the server (at the moment Anthropic's Claude Haiku for everything); the app cannot choose one. Their handling of it is covered by their own privacy policies. For each answer the server stores your username, the time, the model, token counts, cost and whether it worked; it does not store your questions, screenshots, passages or answers, unless you report one on the phone. Thambi sends no email address or device identifier with a request. "Forget token" in the menu bar panel deletes the token from your Mac.
 
-**How the connection reaches the server.** The Thambi server's address is `api.dhelix.site`, built into the app, and it is reached through Cloudflare. The encrypted connection from your Mac ends at Cloudflare, which passes everything on to the Thambi server over a second encrypted connection. So Cloudflare's machines handle your requests in readable form on the way: your questions, pictures, passages, answers and access token, and the sealed online-friends messages (which stay sealed: only your friend's Mac can open them). Cloudflare also sees your internet address. Its handling is covered by its own privacy policy. If the server ever takes connections directly, this paragraph will change.
+**How the connection reaches the server.** The Thambi server's address is `api.dhelix.site`, built into the app, and it is reached through Cloudflare. The encrypted connection from your Mac ends at Cloudflare, which passes everything on to the Thambi server over a second encrypted connection. So Cloudflare's machines handle your requests in readable form on the way: your questions, pictures, passages, answers and access token, and the sealed online-friends messages (which stay sealed: only your friend's Mac can open them). Cloudflare also sees your internet address. Its handling is covered by its own privacy policy. If the server ever takes connections directly, this paragraph will change. Pressing the talk keys, or opening the typing box, opens this connection ahead of time, at most once a minute, so that the answer comes sooner. It carries no question and no token, but the server and Cloudflare see that your computer connected.
 
 Other things that go to the same AI service, each only when you ask for it:
 
@@ -101,7 +105,7 @@ A status never includes your screen, your materials, your questions or Thambi's 
 - pages you scan with the phone for your library, until your computer has taken them, for at most 14 days;
 - at most 20 MB for each student.
 
-This copy is **not** sealed the way friends messages are: it is stored so that the server can read it, because it plans your exam reminders from it. The operator does not look at it, but could. Turn it off, or switch off one kind, at any time; Thambi asks whether to delete the copy on the server too.
+This copy is **not** sealed the way friends messages are: it is stored so that the server can read it, because it plans your exam reminders from it. The operator does not look at it, but could. You can turn it off, or switch off one kind, at any time. When you switch off one kind, Thambi asks whether to delete what is already on the server. Turning all of it off leaves the copy there until you press "Delete synced data" just below the switch.
 
 **4. Thambi's voice, downloaded once.** The first time Thambi opens, it downloads its voice model (98 MB) from the sherpa-onnx project's releases on GitHub and checks it against a fixed fingerprint. GitHub sees your internet address, as with any download. Nothing about you or your questions is sent. After that the voice is made on your Mac, and the words it says are never sent anywhere.
 
@@ -139,13 +143,14 @@ The Android app works from its own copy, in a private folder that other apps can
 
 The Windows version keeps the same promises, with these differences:
 
-- Your files are in `%LOCALAPPDATA%\Thambi`, and your access token and online friends key in Windows Credential Manager.
+- Your files are in `%LOCALAPPDATA%\Thambi`, and your access token and online friends key in Windows Credential Manager. Your Ask conversations and your friends' names, messages and checked safety codes are sealed with a key that only your Windows account on this PC can open. Turn on BitLocker or device encryption for the rest. If Windows is installed again, or the folder is copied to another PC, they can't be opened there.
 - Questions, spoken questions, online friends and account sign-in go through Thambi Cloud exactly as described above.
 - Signing in happens in your web browser, on the Thambi server's sign-in page (`api.dhelix.site`), which shows Clerk's sign-in. When you press Continue there, the page hands a short-lived sign-in pass to Thambi on your PC only (to `127.0.0.1`, which never leaves the PC), and Thambi sends it to the Thambi server once, as on the Mac. Your browser keeps its Clerk sign-in until you choose "Use another account" on that page; "Sign out" in Thambi's Settings removes the token from the PC.
 - Screenshots paint over what is left out (password managers, programs you add to "Never capture", private windows of Firefox, Chrome, Edge, Brave, Vivaldi and Opera, and the program you are typing a password into) instead of removing it, and the AI is told that something was left out.
 - "Erase everything" (Settings, Privacy) removes the same things from the PC and the server, then closes Thambi.
 - Crash reports work as in section 6, switched in Settings, Privacy, with the Windows version and PC facts instead of the Mac's. A crash the window catches is sent at once. They start only after you agree to this policy.
 - Choose "Hear questions on this PC" in Settings and spoken questions are turned into text on the PC by a speech model (Moonshine, 111 MB) that Thambi downloads once from GitHub, like the voice. Dictation always works this way. Until that model has downloaded, and always on PCs with an Arm processor, Windows' own speech recognition is used, which can send the audio to Microsoft if "Online speech recognition" is on in Windows. In private mode Thambi doesn't use it and asks you to type.
+- The lecture recorder turns the sound into words on the PC. On a slow PC, sound that is still waiting to be read is kept for that time in a locked file only your Windows account can open. It is deleted as soon as it has been read, or at the next start if Thambi was closed before that.
 - Text you copy from Thambi is kept out of Windows' clipboard history and cloud clipboard.
 - "Send to my phone", "Delete synced data" and "Delete my account" are in "Connect phone", as on the Mac.
 - Same-Wi-Fi friends works between Windows PCs: a small "I'm here" packet with your chosen name is broadcast on that network while it is on, and everything between friends is encrypted. A Mac and a PC do not see each other on the same Wi-Fi; online friends works between them.
@@ -162,7 +167,7 @@ Microphone (to hear a spoken question or a lecture), Speech Recognition (for lec
 
 ## Your choices and rights
 
-You can see, correct, export and delete everything Thambi holds: what is on your computer is in ordinary files, and what is on the server can be deleted from the apps ("Deleting your data"). "Erase everything" in the panel's Privacy section deletes what is on the computer at once, and your online friends profile on the server. It does not delete your account or synced data: use "Delete my account" for that, first. For what the AI and speech services hold, use the rights those services offer under their policies. If the law where you live gives you further rights (for example India's Digital Personal Data Protection Act or the EU's GDPR), you can contact us at [contact email].
+You can see, correct, export and delete everything Thambi holds: what is on your computer is in ordinary files or shown in Thambi, and what is on the server can be deleted from the apps ("Deleting your data"). "Erase everything" in the panel's Privacy section deletes what is on the computer at once, and your online friends profile on the server. It does not delete your account or synced data: use "Delete my account" for that, first. For what the AI and speech services hold, use the rights those services offer under their policies. If the law where you live gives you further rights (for example India's Digital Personal Data Protection Act or the EU's GDPR), you can contact us at [contact email].
 
 ## Age
 
