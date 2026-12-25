@@ -308,5 +308,8 @@ let heavy = SyncPlanner.changes(in: SyncSnapshot(notes: many.notes), state: note
 check(heavy.left.count == 8 && heavy.nextBatch.count == 4 && heavy.state.notSent == [.size: 1], "at most 1.2 MB in one push, and a note that is too long is counted")
 check(SyncItem.push(heavy.nextBatch, epoch: 1).utf8.count <= SyncLimits.bytesPerPush + 100, "the size of a push")
 
+// MARK: Send to my phone (PhoneSyncTests.swift)
+await testPhoneSync()
+
 print("\(passes) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

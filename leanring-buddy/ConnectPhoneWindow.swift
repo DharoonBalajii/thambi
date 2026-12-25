@@ -4,7 +4,8 @@
 //
 //  "Connect phone": shows a single-use pairing code as a QR code for the Thambi Phone app, and
 //  lists the phones on this account so one can be removed. The rules (addresses, reading answers,
-//  the countdown) are in ThambiPhone.swift. The QR code is drawn on this Mac with Core Image.
+//  the countdown) are in ThambiPhone.swift. The QR code is drawn on this Mac with Core Image. Below
+//  them is "Send to my phone" (SendToPhoneView.swift).
 //
 
 import AppKit
@@ -25,22 +26,7 @@ final class ConnectPhoneWindowController: NSObject, NSWindowDelegate {
     func show() {
         if window == nil {
             let model = ConnectPhoneModel()
-            let newWindow = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: ConnectPhoneView.width, height: 460),
-                styleMask: [.titled, .closable, .fullSizeContentView],
-                backing: .buffered, defer: false
-            )
-            newWindow.title = "Connect phone"
-            newWindow.titlebarAppearsTransparent = true
-            newWindow.titleVisibility = .hidden
-            newWindow.isMovableByWindowBackground = true
-            newWindow.isReleasedWhenClosed = false
-            newWindow.backgroundColor = NSColor(DS.Colors.background)
-            newWindow.standardWindowButton(.miniaturizeButton)?.isHidden = true
-            newWindow.standardWindowButton(.zoomButton)?.isHidden = true
-            let hosting = NSHostingView(rootView: ConnectPhoneView(model: model))
-            hosting.sizingOptions = [.preferredContentSize]
-            newWindow.contentView = hosting
+            let newWindow = ConnectPhoneWindow(model: model, sync: .shared)
             newWindow.center()
             newWindow.delegate = self
             window = newWindow
@@ -49,6 +35,7 @@ final class ConnectPhoneWindowController: NSObject, NSWindowDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+        PhoneSync.shared.sync(.window)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -56,6 +43,46 @@ final class ConnectPhoneWindowController: NSObject, NSWindowDelegate {
         model?.stop()
         model = nil
         window = nil
+    }
+}
+
+/// As tall as its content, which grows when sending to the phone is turned on. On a small screen it
+/// scrolls.
+@MainActor
+final class ConnectPhoneWindow: NSWindow {
+    init(model: ConnectPhoneModel, sync: PhoneSync) {
+        let first = NSHostingView(rootView: ConnectPhoneView(model: model, sync: sync)).fittingSize.height
+        super.init(contentRect: NSRect(x: 0, y: 0, width: ConnectPhoneView.width, height: Self.height(first, on: .main)),
+                   styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+        title = "Connect phone"
+        titlebarAppearsTransparent = true
+        titleVisibility = .hidden
+        isMovableByWindowBackground = true
+        isReleasedWhenClosed = false
+        backgroundColor = NSColor(DS.Colors.background)
+        standardWindowButton(.miniaturizeButton)?.isHidden = true
+        standardWindowButton(.zoomButton)?.isHidden = true
+        let content = NSHostingView(rootView: ConnectPhoneContent(model: model, sync: sync) { [weak self] height in
+            // Not in the middle of drawing the content that has just changed.
+            Task { self?.fit(height) }
+        })
+        content.sizingOptions = []
+        contentView = content
+    }
+
+    private static func height(_ content: CGFloat, on screen: NSScreen?) -> CGFloat {
+        min(content.rounded(.up), (screen?.visibleFrame.height ?? 800) - 40)
+    }
+
+    /// The top edge stays where it is, unless the bottom would leave the screen.
+    private func fit(_ content: CGFloat) {
+        let screen = screen ?? .main, height = Self.height(content, on: screen)
+        guard abs(height - frame.height) >= 1 else { return }
+        var new = frame
+        new.size.height = height
+        new.origin.y = frame.maxY - height
+        if let bottom = screen?.visibleFrame.minY { new.origin.y = max(new.origin.y, bottom) }
+        setFrame(new, display: true)
     }
 }
 
@@ -71,6 +98,8 @@ final class ConnectPhoneModel: ObservableObject {
     @Published private(set) var isSignedIn = true
 
     private var pollTask: Task<Void, Never>?
+    /// Until the list was read once, a phone in it may have been connected for long.
+    private var knowsDevices = false
     private var server: String { ThambiCloud.serverAddress }
 
     #if DEBUG
@@ -94,6 +123,13 @@ final class ConnectPhoneModel: ObservableObject {
             await refreshDevices()
             await makeCode()
         }
+    }
+
+    /// The account was deleted, or the student signed in or out.
+    func restart() {
+        stop()
+        (code, justConnected, problem, devices, knowsDevices) = (nil, nil, nil, [], false)
+        start()
     }
 
     func stop() {
@@ -142,9 +178,9 @@ final class ConnectPhoneModel: ObservableObject {
                 try? await Task.sleep(for: .seconds(3))
                 guard let self, !Task.isCancelled else { return }
                 guard let code = self.code, code.expiresAt > Date() else { return }
-                let before = self.devices
+                let before = self.devices, knewDevices = self.knowsDevices
                 await self.refreshDevices()
-                if let joined = ThambiPhone.newlyConnected(before: before, after: self.devices).last {
+                if knewDevices, let joined = ThambiPhone.newlyConnected(before: before, after: self.devices).last {
                     // The code is used up now: the server deleted it.
                     self.justConnected = joined
                     self.code = nil
@@ -158,6 +194,7 @@ final class ConnectPhoneModel: ObservableObject {
         guard let url = ThambiPhone.devicesURL(server: server) else { return }
         if case let .success(data) = await send("GET", url), let list = ThambiPhone.devices(from: data) {
             devices = list
+            knowsDevices = true
         }
     }
 
@@ -194,10 +231,34 @@ final class ConnectPhoneModel: ObservableObject {
 
 // MARK: - View
 
+/// The window's content. It says how tall it would like to be.
+struct ConnectPhoneContent: View {
+    let model: ConnectPhoneModel
+    let sync: PhoneSync
+    let onHeight: (CGFloat) -> Void
+
+    var body: some View {
+        ScrollView {
+            ConnectPhoneView(model: model, sync: sync)
+                .background(GeometryReader { content in
+                    Color.clear
+                        .onAppear { onHeight(content.size.height) }
+                        .onChange(of: content.size.height) { _, new in onHeight(new) }
+                })
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background(DS.Colors.background)
+        // The content leaves room for the title bar itself.
+        .ignoresSafeArea()
+        .onReceive(NotificationCenter.default.publisher(for: ThambiAccount.changedNotification).receive(on: DispatchQueue.main)) { _ in model.restart() }
+    }
+}
+
 struct ConnectPhoneView: View {
     static let width: CGFloat = 440
 
     @ObservedObject var model: ConnectPhoneModel
+    @ObservedObject var sync = PhoneSync.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var deviceToRemove: ThambiPhone.Device?
 
@@ -233,6 +294,9 @@ struct ConnectPhoneView: View {
                 .foregroundColor(DS.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 16)
+
+            if model.isSignedIn || sync.isOn { Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1).padding(.vertical, 18) }
+            SendToPhoneView(sync: sync, isSignedIn: model.isSignedIn)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 22)
@@ -262,7 +326,7 @@ struct ConnectPhoneView: View {
                     Label("\(joined.name) is connected", systemImage: "checkmark.circle.fill")
                         .font(DS.Text.headline)
                         .foregroundColor(DS.Colors.success)
-                    Text("Your exams and notes will appear on it after the next sync.")
+                    Text(sync.isOn ? "Your exams and notes will appear on it after the next sync." : "To see your notes and exams on it, turn on Send to my phone below.")
                         .font(DS.Text.callout).foregroundColor(DS.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     WindowButton(title: "Connect another phone", prominence: .secondary) { Task { await model.makeCode() } }
