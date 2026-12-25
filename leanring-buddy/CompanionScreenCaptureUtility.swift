@@ -15,28 +15,40 @@
 import AppKit
 import ScreenCaptureKit
 
-struct CompanionScreenCapture {
+struct CompanionScreenCapture: Sendable {
     let imageData: Data
-    let label: String
+    let displayID: CGDirectDisplayID
+    /// Windows left out for privacy. The AI is told how many, never which.
+    let privateWindowsLeftOut: Int
     let isCursorScreen: Bool
     let displayWidthInPoints: Int
     let displayHeightInPoints: Int
     let displayFrame: CGRect
     let screenshotWidthInPixels: Int
     let screenshotHeightInPixels: Int
+
+    /// What the AI is told about this picture, at its place in the list that is sent.
+    func label(at position: Int, of count: Int) -> String {
+        ScreenChoice.label(position: position, of: count, hasPointer: isCursorScreen) + ScreenPrivacy.leftOutNote(count: privateWindowsLeftOut)
+    }
 }
 
 @MainActor
 enum CompanionScreenCaptureUtility {
 
-    /// Captures all connected displays as JPEG data, labeling each with
-    /// whether the user's cursor is on that screen. This gives the AI
-    /// full context across multiple monitors.
+    /// The displays to take, in the order wanted, and the one the pointer was on when they were
+    /// chosen. The others are not looked at.
+    struct Chosen {
+        var displays: [CGDirectDisplayID]
+        var pointer: CGDirectDisplayID?
+    }
+
+    /// Takes the chosen displays, or all connected ones with the pointer's first, side by side.
     /// `maxDimension` is the longer side in pixels. The AI bills an image by its area, so a
     /// smaller picture is cheaper; see ThambiSettings for the sizes used and why.
     /// Throws `ScreenEye.Closed` while the student has switched the screen off, also when they do so
     /// halfway: a picture taken a moment earlier is dropped, not returned.
-    static func captureAllScreensAsJPEG(maxDimension: Int = ThambiSettings.questionScreenshotMaxDimension) async throws -> [CompanionScreenCapture] {
+    static func captureScreensAsJPEG(_ chosen: Chosen? = nil, maxDimension: Int = ThambiSettings.questionScreenshotMaxDimension) async throws -> [CompanionScreenCapture] {
         try ScreenEyeControl.shared.requireOpen()
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
 
@@ -58,11 +70,17 @@ enum CompanionScreenCaptureUtility {
         let userList = ScreenPrivacy.neverCapture
         let leaveOutPrivate = ScreenPrivacy.leaveOutPrivateWindows
         let frontAppPID = ScreenPrivacy.isTypingPassword() ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil
+        let safariWindows = leaveOutPrivate ? content.windows.filter { ScreenPrivacy.safariApps.contains($0.owningApplication?.bundleIdentifier ?? "") } : []
+        let privateInSafari = ScreenPrivacy.privateSafariWindows(
+            safariWindows.map { .init(id: $0.windowID, title: $0.title, frame: $0.frame) },
+            named: Set(safariWindows.compactMap { $0.owningApplication?.processID }).flatMap { ScreenPrivacy.framesNamedPrivate(inSafari: $0) }
+        )
         let privateWindows = content.windows.filter { window in
             let bundleID = window.owningApplication?.bundleIdentifier
             guard bundleID != ownBundleIdentifier else { return false }
             if ScreenPrivacy.isLeftOut(bundleID: bundleID, userList: userList) { return true }
             if leaveOutPrivate && ScreenPrivacy.isPrivateBrowserWindow(bundleID: bundleID, title: window.title) { return true }
+            if privateInSafari.contains(window.windowID) { return true }
             if let frontAppPID, window.owningApplication?.processID == frontAppPID { return true }
             return false
         }
@@ -81,79 +99,71 @@ enum CompanionScreenCaptureUtility {
             }
         }
 
-        // Sort displays so the cursor screen is always first
-        let sortedDisplays = content.displays.sorted { displayA, displayB in
-            let frameA = nsScreenByDisplayID[displayA.displayID]?.frame ?? displayA.frame
-            let frameB = nsScreenByDisplayID[displayB.displayID]?.frame ?? displayB.frame
-            let aContainsCursor = frameA.contains(mouseLocation)
-            let bContainsCursor = frameB.contains(mouseLocation)
-            if aContainsCursor != bContainsCursor { return aContainsCursor }
-            return false
+        /// Use NSScreen.frame (AppKit coordinates, bottom-left origin) so it is in the same
+        /// coordinate system as NSEvent.mouseLocation and the overlay window's screenFrame.
+        func frame(of display: SCDisplay) -> CGRect {
+            nsScreenByDisplayID[display.displayID]?.frame
+                ?? CGRect(x: display.frame.origin.x, y: display.frame.origin.y, width: CGFloat(display.width), height: CGFloat(display.height))
+        }
+        func hasPointer(_ display: SCDisplay) -> Bool {
+            chosen.map { $0.pointer == display.displayID } ?? frame(of: display).contains(mouseLocation)
+        }
+        // The one with the pointer first, unless an order was chosen.
+        let displays = chosen.map { chosen in chosen.displays.compactMap { id in content.displays.first { $0.displayID == id } } }
+            ?? content.displays.filter(hasPointer) + content.displays.filter { !hasPointer($0) }
+
+        // Side by side: with two screens the second one costs no extra time.
+        let pictures = try await withThrowingTaskGroup(of: (Int, CompanionScreenCapture?).self) { group in
+            for (index, display) in displays.enumerated() {
+                let displayFrame = frame(of: display), isCursorScreen = hasPointer(display)
+                let privateOnThisDisplay = privateWindows.filter { $0.isOnScreen && display.frame.intersects($0.frame) }.count
+                group.addTask { @MainActor in
+                    let filter = SCContentFilter(display: display, excludingWindows: hiddenWindows)
+                    let configuration = SCStreamConfiguration()
+                    let aspectRatio = CGFloat(display.width) / CGFloat(display.height)
+                    if display.width >= display.height {
+                        configuration.width = maxDimension
+                        configuration.height = Int(CGFloat(maxDimension) / aspectRatio)
+                    } else {
+                        configuration.height = maxDimension
+                        configuration.width = Int(CGFloat(maxDimension) * aspectRatio)
+                    }
+
+                    try ScreenEyeControl.shared.requireOpen()
+                    let picture = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+                    guard let jpeg = await jpegData(of: picture) else { return (index, nil) }
+                    return (index, CompanionScreenCapture(
+                        imageData: jpeg,
+                        displayID: display.displayID,
+                        privateWindowsLeftOut: privateOnThisDisplay,
+                        isCursorScreen: isCursorScreen,
+                        displayWidthInPoints: Int(displayFrame.width),
+                        displayHeightInPoints: Int(displayFrame.height),
+                        displayFrame: displayFrame,
+                        screenshotWidthInPixels: configuration.width,
+                        screenshotHeightInPixels: configuration.height
+                    ))
+                }
+            }
+            var pictures = [CompanionScreenCapture?](repeating: nil, count: displays.count)
+            for try await (index, picture) in group { pictures[index] = picture }
+            return pictures.compactMap { $0 }
         }
 
-        var capturedScreens: [CompanionScreenCapture] = []
-
-        for (displayIndex, display) in sortedDisplays.enumerated() {
-            // Use NSScreen.frame (AppKit coordinates, bottom-left origin) so
-            // displayFrame is in the same coordinate system as NSEvent.mouseLocation
-            // and the overlay window's screenFrame in BlueCursorView.
-            let displayFrame = nsScreenByDisplayID[display.displayID]?.frame
-                ?? CGRect(x: display.frame.origin.x, y: display.frame.origin.y,
-                          width: CGFloat(display.width), height: CGFloat(display.height))
-            let isCursorScreen = displayFrame.contains(mouseLocation)
-
-            let filter = SCContentFilter(display: display, excludingWindows: hiddenWindows)
-            let privateOnThisDisplay = privateWindows.filter { $0.isOnScreen && display.frame.intersects($0.frame) }.count
-
-            let configuration = SCStreamConfiguration()
-            let aspectRatio = CGFloat(display.width) / CGFloat(display.height)
-            if display.width >= display.height {
-                configuration.width = maxDimension
-                configuration.height = Int(CGFloat(maxDimension) / aspectRatio)
-            } else {
-                configuration.height = maxDimension
-                configuration.width = Int(CGFloat(maxDimension) * aspectRatio)
-            }
-
-            try ScreenEyeControl.shared.requireOpen()
-            let cgImage = try await SCScreenshotManager.captureImage(
-                contentFilter: filter,
-                configuration: configuration
-            )
-
-            guard let jpegData = NSBitmapImageRep(cgImage: cgImage)
-                    .representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else {
-                continue
-            }
-
-            let screenLabel: String
-            if sortedDisplays.count == 1 {
-                screenLabel = "user's screen (cursor is here)"
-            } else if isCursorScreen {
-                screenLabel = "screen \(displayIndex + 1) of \(sortedDisplays.count) — cursor is on this screen (primary focus)"
-            } else {
-                screenLabel = "screen \(displayIndex + 1) of \(sortedDisplays.count) — secondary screen"
-            }
-
-            capturedScreens.append(CompanionScreenCapture(
-                imageData: jpegData,
-                label: screenLabel + ScreenPrivacy.leftOutNote(count: privateOnThisDisplay),
-                isCursorScreen: isCursorScreen,
-                displayWidthInPoints: Int(displayFrame.width),
-                displayHeightInPoints: Int(displayFrame.height),
-                displayFrame: displayFrame,
-                screenshotWidthInPixels: configuration.width,
-                screenshotHeightInPixels: configuration.height
-            ))
-        }
-
-        guard !capturedScreens.isEmpty else {
+        guard !pictures.isEmpty else {
             throw NSError(domain: "CompanionScreenCapture", code: -2,
                           userInfo: [NSLocalizedDescriptionKey: "Failed to capture any screen"])
         }
 
         try ScreenEyeControl.shared.requireOpen()
-        return capturedScreens
+        return pictures
+    }
+
+    /// Turning a picture into JPEG takes a few hundredths of a second, away from the main thread.
+    private static func jpegData(of picture: CGImage) async -> Data? {
+        await Task.detached(priority: .userInitiated) {
+            NSBitmapImageRep(cgImage: picture).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+        }.value
     }
 
     /// Takes one tiny picture to bring up the macOS question about screen content, and says whether

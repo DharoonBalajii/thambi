@@ -62,7 +62,7 @@ struct ConsentSheet: View {
     private let points: [(icon: String, text: String)] = [
         ("internaldrive", "Your materials, notes, flashcards and messages stay on this Mac, unless you turn on \"Send to my phone\". Thambi has no analytics and no advertising."),
         ("text.bubble", "When you ask something, your question and the few passages it needs go through Thambi Cloud to the AI service. The server keeps only counts and cost."),
-        ("mic", "A question you speak sends its audio to the speech service (AssemblyAI) and a picture of each display to the AI service. You can switch speech to this Mac, and turn pictures off in the menu bar."),
+        ("mic", "A question you speak sends its audio to the speech service (AssemblyAI) and a picture of the screens it seems to be about to the AI service. You can switch speech to this Mac, and turn pictures off in the menu bar."),
         ("person.2", "Friends is off until you turn it on. On the same Wi-Fi it works directly between Macs; online it goes through the Thambi server, sealed so that only your friend can read it."),
         ("ladybug", "If Thambi crashes, a report without your questions, files or name goes to Sentry. You can turn that off under Privacy in the panel."),
         ("exclamationmark.triangle", "Answers come from an AI model and can be wrong. Check what matters, and follow your college's rules on your own work."),
@@ -133,7 +133,7 @@ struct LegalDocumentSheet: View {
             .frame(height: 56)
             Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
             ScrollView {
-                AnswerTextView(text: document.text)
+                AnswerTextView(text: document.text).equatable()
                     .padding(24)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

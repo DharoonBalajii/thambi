@@ -51,8 +51,8 @@ extension PrivateModeControl {
                 }
             ),
             .phoneSync: Part(
-                isOpen: { UserDefaults.standard.bool(forKey: NetworkSettings.phoneSyncKey) },
-                setOpen: { UserDefaults.standard.set($0, forKey: NetworkSettings.phoneSyncKey) }
+                isOpen: { PhoneSync.shared.isOn },
+                setOpen: { PhoneSync.shared.setOn($0) }
             ),
             // "Thambi can see my screen". Closed until the student turns it on, even if it was off
             // for an hour only; open again only because the student switched private mode off with

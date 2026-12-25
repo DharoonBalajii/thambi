@@ -41,7 +41,8 @@ nonisolated enum NetworkDoor {
     /// Two purposes have parts that open at different times.
     nonisolated enum Use: Sendable {
         case normal
-        /// Phone: the pairing code and the list of phones, when the student opens "Connect phone".
+        /// Phone: the pairing code, the list of phones and "Delete synced data", when the student opens
+        /// "Connect phone". Deleting works while sending is switched off.
         case pairing
         /// Phone: notes and cards. Needs its own switch, off until the student turns it on.
         case sync

@@ -175,7 +175,8 @@ nonisolated enum MissingPicture: Equatable, Sendable {
         let missing: MissingPicture?
     }
 
-    /// The closed eye comes first: whatever was taken before it closed stays here.
+    /// `picturesTaken` is how many there are, or would be. The closed eye comes first: whatever was
+    /// taken before it closed stays here.
     static func plan(isEyeOpen: Bool, picturesTaken: Int, uploadsLeft: Int?) -> Plan {
         guard isEyeOpen else { return Plan(picturesToSend: 0, missing: .eyeClosed) }
         let allowed = ThambiCloud.picturesToSend(available: picturesTaken, uploadsLeft: uploadsLeft)

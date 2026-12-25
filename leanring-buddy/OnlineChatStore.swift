@@ -7,8 +7,8 @@
 //  app says "still here" every 30 seconds so friends see the student go offline within about a
 //  minute of closing the lid, even if the connection was not closed cleanly.
 //
-//  Saved on this Mac only (owner-only folder): the conversation text, and which friends' safety
-//  codes were checked. The private key stays in the Keychain.
+//  Saved on this Mac only, in sealed files (SealedFiles.swift): the conversation text, and which
+//  friends' safety codes were checked. The private key stays in the Keychain.
 //
 
 import AppKit
@@ -82,15 +82,7 @@ final class OnlineChatStore: ObservableObject {
         isEnabled = defaults.bool(forKey: Self.enabledKey)
         name = defaults.string(forKey: Self.nameKey) ?? StudySocial.cleanedName(NSFullUserName().components(separatedBy: " ").first ?? "")
         showOnline = defaults.object(forKey: Self.showOnlineKey) as? Bool ?? true
-        if let saved = ThambiFiles.load([Line].self, from: Self.file("online-messages.json")) { lines = saved }
-        if let saved = ThambiFiles.load([String: Date].self, from: Self.file("online-read.json")) { lastRead = saved }
-        if let saved = ThambiFiles.load([String: String].self, from: Self.file("online-checked.json")) { checkedKeys = saved }
-        if let saved = ThambiFiles.load([String].self, from: Self.file("online-seen.json")) { seen = saved }
-        seenSet = Set(seen)
-        // Messages from before the seen list existed count as seen.
-        for line in lines where !line.isMine && seenSet.insert(line.friendCode + "|" + line.id).inserted { seen.append(line.friendCode + "|" + line.id) }
-        // A message still "sending" when the app quit did not go.
-        for index in lines.indices where lines[index].state == .sending { lines[index].state = .failed }
+        loadSaved()
 
         let workspace = NSWorkspace.shared.notificationCenter
         observers.append(workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
@@ -235,7 +227,8 @@ final class OnlineChatStore: ObservableObject {
         me = nil
         seen = []
         seenSet = []
-        for name in ["online-messages.json", "online-read.json", "online-checked.json", "online-seen.json"] { ThambiFiles.delete(Self.file(name)) }
+        for name in ["online-messages.json", "online-read.json", "online-checked.json", "online-seen.json"] { SealedFiles.app.delete(Self.file(name)) }
+        hasLoaded = true   // nothing is left to load
         UserDefaults.standard.removeObject(forKey: Self.nameKey)
         ThambiKeychain.delete(.chatIdentity)
         identity = nil
@@ -276,6 +269,7 @@ final class OnlineChatStore: ObservableObject {
     }
 
     func remove(_ person: OnlineChat.Person) async {
+        loadSaved()
         _ = try? await request("friends/\(person.code)", method: "DELETE")
         lines.removeAll { $0.friendCode == person.code }
         checkedKeys[person.code] = nil
@@ -400,10 +394,11 @@ final class OnlineChatStore: ObservableObject {
             for old in seen.prefix(seen.count - 20_000) { seenSet.remove(old) }
             seen.removeFirst(seen.count - 20_000)
         }
-        save(seen, to: "online-seen.json")
         lines.append(Line(id: payload.id, friendCode: friend.code, isMine: false, text: payload.text,
                           at: OnlineChat.shownTime(sealed: payload.at, server: serverAt), state: .received))
+        // The message first: one that is only noted as seen would not be shown again.
         saveLines()
+        save(seen, to: "online-seen.json")
         return true
     }
 
@@ -433,6 +428,7 @@ final class OnlineChatStore: ObservableObject {
             }
             connection = .connecting
             do {
+                guard loadSaved() else { throw SavedMessagesLocked() }
                 try await putProfile()
                 if OnlineChat.usesPolling(server: route.server) {
                     try await pollLoop()
@@ -501,7 +497,8 @@ final class OnlineChatStore: ObservableObject {
                 if await receive(incoming) { toAcknowledge.append(incoming.id) }
             }
         }
-        guard !toAcknowledge.isEmpty else { return }
+        // The server deletes what is acknowledged, so the messages have to be on the disk first.
+        guard !toAcknowledge.isEmpty, await SealedFiles.app.isSaved(Self.file("online-messages.json")) else { return }
         _ = try? await request("ack", method: "POST", body: ["ids": toAcknowledge])
     }
 
@@ -563,6 +560,7 @@ final class OnlineChatStore: ObservableObject {
     }
 
     static func words(for error: Error) -> String {
+        if error is SavedMessagesLocked { return "Your saved messages can't be opened right now. Trying again." }
         if let server = error as? ServerError {
             if server.status == 401 { return "The access token was not accepted." }
             if let message = server.message, !message.isEmpty { return message }
@@ -573,18 +571,48 @@ final class OnlineChatStore: ObservableObject {
         return "Something went wrong. Trying again."
     }
 
-    // MARK: - Saving (owner-only folder)
+    // MARK: - Saving (sealed files)
 
-    nonisolated private static func file(_ name: String) -> URL {
-        StudyLibraryStore.baseDirectory.appendingPathComponent("Friends", isDirectory: true).appendingPathComponent(name)
+    private struct SavedMessagesLocked: Error {}
+
+    /// False while the saved messages can't be opened (the Keychain is locked). Until then nothing
+    /// is saved over them, and no message is fetched from the server.
+    private var hasLoaded = false
+
+    nonisolated private static func file(_ name: String) -> URL { SealedFiles.friendsFolder.appendingPathComponent(name) }
+
+    @discardableResult
+    private func loadSaved() -> Bool {
+        if hasLoaded { return true }
+        let messages = SealedFiles.app.load([Line].self, from: Self.file("online-messages.json"))
+        guard let savedLines = messages.value(or: []),
+              let savedRead = SealedFiles.app.load([String: Date].self, from: Self.file("online-read.json")).value(or: [:]),
+              let savedChecked = SealedFiles.app.load([String: String].self, from: Self.file("online-checked.json")).value(or: [:]),
+              let savedSeen = SealedFiles.app.load([String].self, from: Self.file("online-seen.json")).value(or: []) else { return false }
+        if case .setAside = messages { notice = "Some saved messages could not be opened. They were kept in Thambi's folder." }
+        // A message still "sending" when the app quit did not go.
+        lines = savedLines.map { line in
+            var line = line
+            if line.state == .sending { line.state = .failed }
+            return line
+        } + lines
+        lastRead = savedRead.merging(lastRead) { max($0, $1) }
+        checkedKeys = savedChecked.merging(checkedKeys) { $1 }
+        seen = savedSeen
+        seenSet = Set(seen)
+        // Messages from before the seen list existed count as seen.
+        for line in lines where !line.isMine && seenSet.insert(line.friendCode + "|" + line.id).inserted { seen.append(line.friendCode + "|" + line.id) }
+        hasLoaded = true
+        return true
     }
 
     private func save<T: Encodable & Sendable>(_ value: T, to name: String) {
+        guard hasLoaded else { return }
         #if DEBUG
         guard !ThambiTestRun.isActive else { return }
         #endif
-        // In order on ThambiFiles' queue, so an older snapshot can never land after a newer one.
-        ThambiFiles.write(value, to: Self.file(name))
+        // In order on one queue, so an older snapshot can never land after a newer one.
+        SealedFiles.app.save(value, to: Self.file(name))
     }
 
     private func saveLines() {

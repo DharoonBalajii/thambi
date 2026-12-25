@@ -29,9 +29,11 @@ extension CompanionManager {
     }
 
     /// Everything that came from looking at the screen goes: Thambi's marks, the student's own
-    /// circles, a task in progress, the text of the PDF that was open. The buddy flies home from
+    /// circles, pictures taken for a question that has not been sent, a task in progress, the text of
+    /// the PDF that was open. The buddy flies home from
     /// what it was pointing at. An answer that is being spoken goes on, without pointing.
     private func letGoOfTheScreen() {
+        dropEarlyLook()
         studentSketchController.end()
         clearStudentSketches()
         clearScreenMarks()
@@ -39,16 +41,6 @@ extension CompanionManager {
         pendingSpeechSyncedPointTargetCount = 0
         stopComputerControl()
         openDocumentContext = nil
-    }
-
-    /// Pictures of all screens for a question, or none while the screen is switched off.
-    func screenCapturesForQuestion() async throws -> [CompanionScreenCapture] {
-        do {
-            return try await CompanionScreenCaptureUtility.captureAllScreensAsJPEG()
-        } catch is ScreenEye.Closed {
-            print("👁️ The screen is switched off: answering from the words alone")
-            return []
-        }
     }
 
     /// Shows the buddy once setup is finished and nothing is missing, if it is not there already.
