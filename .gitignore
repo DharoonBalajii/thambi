@@ -19,3 +19,6 @@ Vendor/
 
 # Notes for the owner only, never committed (this repository is public)
 *.local.md
+
+# What scripts/answer-quality.sh was told: answers, tables (paid for, and only for the owner)
+/answer-quality/
