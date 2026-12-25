@@ -1,8 +1,11 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Thambi.App.Controls;
 using Thambi.Core.Cloud;
+using Thambi.Core.Sync;
 using Thambi.Services.Cloud;
 
 namespace Thambi.App.Pages;
@@ -10,8 +13,9 @@ namespace Thambi.App.Pages;
 /// <summary>
 /// Connect phone (the Mac's ConnectPhoneWindow): a single-use pairing code as a QR code and as
 /// text with a 5-minute countdown, a check every 3 seconds that says when the phone joined, and the
-/// phones on this account with Remove. Built in code, like <see cref="OnlineFriendsPanel"/>.
-/// Only one ContentDialog can be open at a time in WinUI, so Remove asks in a flyout.
+/// phones on this account with Remove. Under them "Send to my phone" (<see cref="PhoneSyncPanel"/>).
+/// Built in code, like <see cref="OnlineFriendsPanel"/>. Only one ContentDialog can be open at a time in
+/// WinUI, so Remove asks in a flyout.
 /// </summary>
 public static class ConnectPhoneDialog
 {
@@ -19,28 +23,34 @@ public static class ConnectPhoneDialog
     private static Style Section => (Style)Application.Current.Resources["ThambiSectionTitleStyle"];
     private static Style Primary => (Style)Application.Current.Resources["ThambiPrimaryButtonStyle"];
     private static FontFamily Mono => (FontFamily)Application.Current.Resources["ThambiMonoFont"];
-    private static Brush Success => (Brush)Application.Current.Resources["ThambiSuccessBrush"];
-    private static Brush Danger => (Brush)Application.Current.Resources["ThambiDangerBrush"];
+    private static Style Good => (Style)Application.Current.Resources["ThambiGoodTitleStyle"];
+    private static Style Problem => (Style)Application.Current.Resources["ThambiProblemTextStyle"];
 
-    public static async Task ShowAsync(XamlRoot root)
+    /// <param name="page">The page it was opened from.</param>
+    public static async Task ShowAsync(FrameworkElement page)
     {
         var view = new View();
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
             Title = "Connect your phone",
             Content = view.Root,
             CloseButtonText = "Done",
             DefaultButton = ContentDialogButton.Close,
         };
-        dialog.Closed += (_, _) => view.Stop();
-        view.Start();
-        await dialog.ShowAsync();
+        // A question in it has its own buttons, and Enter must not mean "Done" then.
+        view.AskingChanged += isAsking => dialog.DefaultButton = isAsking ? ContentDialogButton.None : ContentDialogButton.Close;
+        dialog.Opened += (_, _) => view.Start();
+        try { await PageDialog.ShowAsync(page, dialog); }
+        finally { view.Stop(); }
     }
 
     private sealed class View
     {
-        public readonly StackPanel Root = new() { Spacing = 12, MinWidth = 420 };
+        /// <summary>It is taller than a small window, so it moves. The room on the right is for the scroll bar.</summary>
+        public readonly ScrollViewer Root = new() { MinWidth = 420, Padding = new Thickness(0, 0, 16, 0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        /// <summary>Everything about the code and the phones.</summary>
+        private readonly StackPanel _pairing = new() { Spacing = 12 };
+        private readonly PhoneSyncPanel _sending = new() { Margin = new Thickness(0, 12, 0, 0) };
         private readonly Border _qrBox = new()
         {
             Width = 214, Height = 214, CornerRadius = new CornerRadius(12),
@@ -57,8 +67,11 @@ public static class ConnectPhoneDialog
         private ThambiPhone.PairCode? _pairCode;
         private ThambiPhone.Device? _joined;
         private IReadOnlyList<ThambiPhone.Device> _devices = [];
-        private bool _busy;
+        private bool _busy, _isStopped, _isAsking;
         private int _tick;
+
+        /// <summary>"Send to my phone" asks something, or has its answer.</summary>
+        public event Action<bool>? AskingChanged;
 
         private static string Server => App.Host.CloudServer;
 
@@ -67,31 +80,51 @@ public static class ConnectPhoneDialog
             _code.FontFamily = Mono;
             _countdown.Style = Hint;
             _countdown.FontFamily = Mono;
-            _problem.Style = Hint;
-            _problem.Foreground = Danger;
+            _problem.Style = Problem;
             _qrBox.Child = _qr;
+            AutomationProperties.SetName(_qr, "The code to scan with your phone");
 
-            Root.Children.Add(new TextBlock { Text = "Your exams, reminders and the notes Thambi writes here, on your phone too.", Style = Hint, TextWrapping = TextWrapping.Wrap });
+            _pairing.Children.Add(new TextBlock { Text = "Your exams, reminders and the notes Thambi writes here, on your phone too.", Style = Hint, TextWrapping = TextWrapping.Wrap });
             var row = new Grid { ColumnSpacing = 20 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.Children.Add(_qrBox);
             Grid.SetColumn(_right, 1);
             row.Children.Add(_right);
-            Root.Children.Add(row);
-            Root.Children.Add(_problem);
-            Root.Children.Add(_phones);
-            Root.Children.Add(new TextBlock { Text = "The code works once, for 5 minutes. Each phone gets its own pass, so this PC stays signed in.", Style = Hint, TextWrapping = TextWrapping.Wrap });
+            _pairing.Children.Add(row);
+            _pairing.Children.Add(_problem);
+            _pairing.Children.Add(_phones);
+            _pairing.Children.Add(new TextBlock { Text = "The code works once, for 5 minutes. Each phone gets its own pass, so this PC stays signed in.", Style = Hint, TextWrapping = TextWrapping.Wrap });
+            var all = new StackPanel();
+            all.Children.Add(_pairing);
+            all.Children.Add(_sending);
+            Root.Content = all;
             _timer.Tick += (_, _) => OnTick();
+            _sending.Refreshed += OnSendingRefreshed;
         }
 
         public void Start()
         {
             ShowRight();
+            App.Host.PhoneSync.Sync(PhoneSyncReason.Window);
             _ = StartAsync();
         }
 
-        public void Stop() => _timer.Stop();
+        public void Stop()
+        {
+            _isStopped = true;
+            _timer.Stop();
+        }
+
+        /// <summary>A question of "Send to my phone" has the window for itself. After "Delete my account" there is nothing to connect a phone to.</summary>
+        private void OnSendingRefreshed()
+        {
+            _pairing.Visibility = !_sending.IsAsking && App.Host.IsCloudReady ? Visibility.Visible : Visibility.Collapsed;
+            if (_joined is not null) ShowRight();
+            if (_isAsking == _sending.IsAsking) return;
+            _isAsking = _sending.IsAsking;
+            AskingChanged?.Invoke(_isAsking);
+        }
 
         private async Task StartAsync()
         {
@@ -112,7 +145,7 @@ public static class ConnectPhoneDialog
                 _pairCode = code;
                 SetProblem(null);
                 await ShowQrAsync(code.QrText);
-                _timer.Start();
+                if (!_isStopped) _timer.Start();
             }
             else
             {
@@ -138,7 +171,7 @@ public static class ConnectPhoneDialog
         private void OnTick()
         {
             _tick++;
-            if (_pairCode is not { } code) { _timer.Stop(); return; }
+            if (_pairCode is not { } code || !App.Host.IsCloudReady) { _timer.Stop(); return; }
             var now = DateTimeOffset.UtcNow;
             if (code.ExpiresAt <= now) { _timer.Stop(); ShowRight(); return; }
             _countdown.Text = "Works for " + ThambiPhone.CountdownText(code.ExpiresAt, now);
@@ -180,8 +213,12 @@ public static class ConnectPhoneDialog
 
             if (_joined is { } joined)
             {
-                _right.Children.Add(new TextBlock { Text = $"{joined.Name} is connected", Style = Section, Foreground = Success, TextWrapping = TextWrapping.Wrap });
-                _right.Children.Add(new TextBlock { Text = "Your exams and notes will appear on it after the next sync.", Style = Hint, TextWrapping = TextWrapping.Wrap });
+                _right.Children.Add(new TextBlock { Text = $"{joined.Name} is connected", Style = Good, TextWrapping = TextWrapping.Wrap });
+                _right.Children.Add(new TextBlock
+                {
+                    Text = App.Host.PhoneSync.Status.IsOn ? "Your exams and notes will appear on it after the next sync." : "To see your notes and exams on it, turn on Send to my phone below.",
+                    Style = Hint, TextWrapping = TextWrapping.Wrap,
+                });
                 _right.Children.Add(Button("Connect another phone", primary: false, () => _ = MakeCodeAsync()));
                 return;
             }
