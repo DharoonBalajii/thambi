@@ -230,6 +230,8 @@ struct OnboardingView: View {
     static let windowSize = CGSize(width: 880, height: 580)
 
     @ObservedObject var companionManager: CompanionManager
+    /// The list of permissions is shorter while the screen is switched off.
+    @ObservedObject private var screenEye = ScreenEyeControl.shared
     let onDone: () -> Void
 
     @State private var step: OnboardingStep
@@ -379,7 +381,7 @@ struct OnboardingView: View {
                 stepText("Your notes stay yours.", "Read what leaves this Mac before you start.")
                 VStack(alignment: .leading, spacing: 14) {
                     featureRow(0, "internaldrive", "Stored on this Mac", "Materials, notes, cards and messages, unless you turn on \"Send to my phone\". No analytics, no ads.")
-                    featureRow(1, "text.bubble", "Sent only when you ask", "Your question and a few passages go through Thambi Cloud, which keeps only counts and cost. Speaking a question also sends its audio and a picture of each display.")
+                    featureRow(1, "text.bubble", "Sent only when you ask", "Your question and a few passages go through Thambi Cloud, which keeps only counts and cost. Speaking a question also sends its audio and a picture of the screens it seems to be about.")
                     featureRow(2, "exclamationmark.triangle", "AI can be wrong", "Check what matters and follow your college's rules.")
                 }
                 .padding(.top, 24)

@@ -68,9 +68,12 @@ struct CompanionPanelView: View {
                 .padding(.bottom, 12)
 
             if isReadyForEverydayUse {
-                askQuestionRow
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 14)
+                VStack(alignment: .leading, spacing: 6) {
+                    askQuestionRow
+                    if let answerProblem = companionManager.answerProblem { noteText(answerProblem) }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 14)
             }
 
             // Always within reach when there is something to switch, also while a permission is missing.
@@ -179,6 +182,10 @@ struct CompanionPanelView: View {
             cloudServerText = ThambiCloud.serverAddress
         }
         .onReceive(NotificationCenter.default.publisher(for: ThambiCloud.allowanceChangedNotification)) { _ in
+            cloudAllowance = ThambiCloud.allowanceToday()
+        }
+        // The panel is kept, not made again: what was left yesterday must not stand there today.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             cloudAllowance = ThambiCloud.allowanceToday()
         }
     }
@@ -800,7 +807,7 @@ struct CompanionPanelView: View {
     }
 
     private var privateWindowsRow: some View {
-        settingRow("Hide private windows", help: "Leave private and incognito browser windows out of screenshots (Firefox, Chrome, Edge, Brave; Safari can't be told apart). Password apps, and the app in front while you type a password, are always left out.") {
+        settingRow("Hide private windows", help: "Leave private and incognito browser windows out of screenshots: Firefox, Chrome, Edge, Brave, and Safari windows that Safari itself names as private, which Thambi can only read with the Accessibility permission. Password apps, and the app in front while you type a password, are always left out.") {
             smallToggle(Binding(
                 get: { leaveOutPrivateWindows },
                 set: { leaveOutPrivateWindows = $0; ScreenPrivacy.leaveOutPrivateWindows = $0 }

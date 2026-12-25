@@ -9,6 +9,11 @@
 //  shows them on the overlay and draws them into the screenshot. With Shift held a stroke is a
 //  straight line; Escape takes the last one back (`CompanionManager.undoStudentSketch`).
 //
+//  They open with every press of the talk keys, most of which draw nothing. That costs next to
+//  nothing: an empty panel is one colour, with no picture of the screen's size behind it (measured
+//  at 0.3 MB and 1.4 ms). It has to be there first, or the click that starts a stroke would go to
+//  the app underneath.
+//
 
 import AppKit
 import SwiftUI

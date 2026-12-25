@@ -4,8 +4,8 @@
 //
 //  Tells the overlay where the pointer is, sixty times a second while it moves and not at all while
 //  it is still. macOS tells Thambi about every move over other apps; that wakes it. Moves inside
-//  Thambi's own windows are not told reliably, so while the pointer is there it looks ten times a
-//  second instead of sleeping.
+//  Thambi's own windows are not told reliably, and those over one of its open menus not at all, so
+//  while the pointer is there it looks ten times a second instead of sleeping.
 //
 
 import AppKit
@@ -27,6 +27,7 @@ final class MouseFollower {
     private var pace: Pace?
     private var place = CGPoint.zero
     private var movedAt = 0.0
+    private var isMenuOpen = false
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
 
@@ -49,6 +50,7 @@ final class MouseFollower {
         monitors = []
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        isMenuOpen = false
     }
 
     private func listen() {
@@ -59,6 +61,15 @@ final class MouseFollower {
         for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification, NSWindow.didChangeOcclusionStateNotification] {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.wake() }
+            })
+        }
+        // An open menu takes every event for itself, and can be up while another app is in front.
+        for (name, isOpen) in [(NSMenu.didBeginTrackingNotification, true), (NSMenu.didEndTrackingNotification, false)] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.isMenuOpen = isOpen
+                    self?.wake()
+                }
             })
         }
     }
@@ -100,6 +111,6 @@ final class MouseFollower {
     }
 
     private var isInsideThambi: Bool {
-        NSApp.isActive || NSApp.window(withWindowNumber: NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: 0)) != nil
+        NSApp.isActive || isMenuOpen || NSApp.window(withWindowNumber: NSWindow.windowNumber(at: place, belowWindowWithWindowNumber: 0)) != nil
     }
 }

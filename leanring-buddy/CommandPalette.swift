@@ -182,7 +182,7 @@ struct ConversationList: View {
                     .toggleStyle(.checkbox).font(DS.font(12)).tint(DS.Colors.accent)
                 Spacer()
                 Button("Delete all") { confirmsDeleteAll = true }
-                    .buttonStyle(.plain).font(DS.font(12)).foregroundColor(DS.Colors.textSecondary).pointerCursor().disabled(store.conversations.isEmpty)
+                    .buttonStyle(.plain).font(DS.font(12)).foregroundColor(DS.Colors.textSecondary).pointerCursor().disabled(store.conversations.isEmpty && store.notice == nil)
             }
         }
         .padding(14).frame(width: 380, height: 460)

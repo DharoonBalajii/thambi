@@ -673,7 +673,7 @@ struct BlueCursorView: View {
             // target when the voice reaches it).
             self.holdPointingThenFlyBack(
                 pointingSessionIdentifier: pointingSessionIdentifier,
-                holdStartedAt: Date()
+                holdStartedAt: MarkClock.now
             )
         }
     }
@@ -681,11 +681,11 @@ struct BlueCursorView: View {
     /// LOCAL: holds the arrow on the current target. If more targets are still coming in time with
     /// the voice, it keeps waiting here (up to 60s) and the voice's next target takes over. When
     /// nothing more is coming it holds for 3 seconds in total, then flies back to the cursor.
-    private func holdPointingThenFlyBack(pointingSessionIdentifier: UUID, holdStartedAt: Date) {
+    private func holdPointingThenFlyBack(pointingSessionIdentifier: UUID, holdStartedAt: Double) {
         guard buddyNavigationMode == .pointingAtTarget,
               currentPointingSessionIdentifier == pointingSessionIdentifier else { return }
 
-        let heldSeconds = Date().timeIntervalSince(holdStartedAt)
+        let heldSeconds = MarkClock.now - holdStartedAt
         let isWaitingForNextSpokenTarget = companionManager.hasPendingSpeechSyncedPointTargets && heldSeconds < 60
         if isWaitingForNextSpokenTarget || heldSeconds < 3.0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {

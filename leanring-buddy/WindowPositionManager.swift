@@ -78,7 +78,8 @@ class WindowPositionManager {
     /// Returns true if Screen Recording permission is granted.
     static func hasScreenRecordingPermission() -> Bool {
         let hasScreenRecordingPermissionNow = CGPreflightScreenCaptureAccess()
-        if hasScreenRecordingPermissionNow {
+        // Asked every few seconds, so written only the first time.
+        if hasScreenRecordingPermissionNow, !UserDefaults.standard.bool(forKey: hasPreviouslyConfirmedScreenRecordingPermissionUserDefaultsKey) {
             UserDefaults.standard.set(true, forKey: hasPreviouslyConfirmedScreenRecordingPermissionUserDefaultsKey)
         }
         return hasScreenRecordingPermissionNow

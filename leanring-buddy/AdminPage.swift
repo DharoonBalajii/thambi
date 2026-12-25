@@ -3,9 +3,9 @@
 //  leanring-buddy
 //
 //  The Admin page: how Thambi has been used on this Mac. Answers and cost per day, tokens and
-//  how much the cache saved, errors by kind, the library's size, what is on disk, and buttons to
-//  clear it. Everything here is read from this Mac and nothing on it is sent anywhere; the usage
-//  records hold counts only (ThambiUsage.swift).
+//  how much the cache saved, how long the student waits, errors by kind, the library's size, what is
+//  on disk, and buttons to clear it. Everything here is read from this Mac and nothing on it is sent
+//  anywhere; the usage records hold counts only (ThambiUsage.swift, TimingLog.swift).
 //
 
 import Charts
@@ -34,6 +34,7 @@ struct AdminPage: View {
 
     @State private var range: Range = .month
     @State private var events: [ThambiUsage.Event] = []
+    @State private var timings = TimingLog.Records()
     @State private var storage: StorageSizes?
     @State private var pendingClear: PendingClear?
 
@@ -63,6 +64,7 @@ struct AdminPage: View {
 
                     spendLedger
                     facts
+                    waits
                     HStack(alignment: .top, spacing: 16) {
                         byKind
                         errorList
@@ -80,6 +82,9 @@ struct AdminPage: View {
         .onReceive(NotificationCenter.default.publisher(for: ThambiUsageLog.didChangeNotification)) { _ in
             Task { await reload() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: TimingStore.didChangeNotification)) { _ in
+            Task { timings = await TimingStore.load() }
+        }
         .onChange(of: library.materials.count) { _, _ in Task { storage = await StorageSizes.measure() } }
         .confirmationDialog(clearTitle, isPresented: Binding(get: { pendingClear != nil }, set: { if !$0 { pendingClear = nil } }), titleVisibility: .visible) {
             Button(clearButtonTitle, role: .destructive) { performClear() }
@@ -91,6 +96,7 @@ struct AdminPage: View {
 
     private func reload() async {
         events = await ThambiUsageLog.load()
+        timings = await TimingStore.load()
         storage = await StorageSizes.measure()
     }
 
@@ -179,6 +185,30 @@ struct AdminPage: View {
             AdminFact(title: "Failed", value: "\(totals.failures)",
                       detail: totals.failures == 0 ? "No failed answers" : "\(Int((totals.failureShare * 100).rounded()))% of questions",
                       isWarning: totals.failures > 0)
+        }
+    }
+
+    // MARK: Waiting
+
+    /// How long the student waits, over the last questions whatever period is chosen above.
+    private var waits: some View {
+        let summary = TimingLog.summary(timings)
+        return AdminPanel(title: "Speed") {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(summary.title)
+                    .font(DS.font(15, .semibold))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .monospacedDigit()
+                Text(summary.detail)
+                    .font(DS.font(12))
+                    .foregroundColor(DS.Colors.textTertiary)
+            }
+            .accessibilityElement(children: .combine)
+            ForEach(summary.steps, id: \.title) { AdminRow(title: $0.title, value: $0.value) }
+            if !summary.starts.isEmpty {
+                if !summary.steps.isEmpty { Divider().overlay(DS.Colors.borderSubtle) }
+                ForEach(summary.starts, id: \.title) { AdminRow(title: $0.title, value: $0.value) }
+            }
         }
     }
 
@@ -333,8 +363,10 @@ struct AdminPage: View {
 
     private func performClear() {
         switch pendingClear {
-        case .usage: ThambiUsageLog.clear()
-        case .conversation: chat.clear()
+        case .usage:
+            ThambiUsageLog.clear()
+            TimingStore.clear()
+        case .conversation: chat.deleteConversation()
         case .materials: library.removeAllMaterials()
         case nil: break
         }
@@ -417,7 +449,7 @@ struct StorageSizes: Sendable {
             let base = StudyLibraryStore.baseDirectory.resolvingSymlinksInPath().standardizedFileURL.path
             let library = StudyLibraryStore.libraryDirectory.resolvingSymlinksInPath().standardizedFileURL.path
             let notes = StudyLibraryStore.notesDirectory.resolvingSymlinksInPath().standardizedFileURL.path
-            let usage = ThambiUsageLog.fileURL.resolvingSymlinksInPath().standardizedFileURL.path
+            let usage = [ThambiUsageLog.fileURL, TimingStore.fileURL].map { $0.resolvingSymlinksInPath().standardizedFileURL.path }
             var sizes = StorageSizes()
             let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .isRegularFileKey]
             guard let walker = FileManager.default.enumerator(at: URL(fileURLWithPath: base), includingPropertiesForKeys: Array(keys)) else { return sizes }
@@ -427,7 +459,7 @@ struct StorageSizes: Sendable {
                 guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
                 let bytes = Int64(values.totalFileAllocatedSize ?? 0)
                 let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-                if path == usage { sizes.usage += bytes }
+                if usage.contains(path) { sizes.usage += bytes }
                 else if StudyFileCheck.isPath(path, inside: library) { sizes.library += bytes }
                 else if StudyFileCheck.isPath(path, inside: notes) { sizes.notes += bytes }
                 else { sizes.other += bytes }

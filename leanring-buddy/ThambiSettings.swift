@@ -216,9 +216,11 @@ enum ThambiSettings {
     static let controlScreenshotMaxDimension = 1024
     /// Earlier answers are re-sent with every question. Long ones (notes, drafts) are shortened
     /// in that history so one big answer does not make every later question dearer.
-    static let maximumHistoryAnswerCharacters = 600
+    nonisolated static let maximumHistoryAnswerCharacters = 600
+    /// The end of the last answer, when the student asks to go on.
+    nonisolated static let maximumContinuedAnswerCharacters = 3000
 
-    static func shortenedForHistory(_ answer: String) -> String {
+    nonisolated static func shortenedForHistory(_ answer: String) -> String {
         guard answer.count > maximumHistoryAnswerCharacters else { return answer }
         return String(answer.prefix(maximumHistoryAnswerCharacters)) + " ... (shortened)"
     }

@@ -48,7 +48,10 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
     private let mainWindowController = MainWindowController()
     private let onboardingWindowController = OnboardingWindowController()
     private let connectPhoneWindowController = ConnectPhoneWindowController()
+    private var hasStarted = false
 
+    /// Start-up in three steps. macOS draws the menu bar icon only when this function has returned, so
+    /// the icon comes first, then what the student sees and speaks to, then the rest.
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
         if ThambiTestRun.isActive { return }
@@ -81,9 +84,24 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // Pictures of every surface for design work: nothing else starts.
         if DesignGalleryDebug.runIfAsked(companionManager: companionManager) { return }
         #endif
-        Task.detached(priority: .utility) { ThambiPrivacy.secureDataDirectory() }
+        Task.detached(priority: .utility) {
+            ThambiPrivacy.secureDataDirectory()
+            // Conversations and friends' messages that an older version left open.
+            SealedFiles.app.sealOldFiles()
+        }
         ThambiSettings.applyAppearance()
 
+        menuBarPanelManager = MenuBarPanelManager(companionManager: companionManager)
+        // On the screen once this turn of the main thread is over.
+        DispatchQueue.main.async { TimingStore.startReached(.icon) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            MainActor.assumeIsolated { self?.startCompanion() }
+        }
+    }
+
+    /// The buddy, its keys and the window.
+    private func startCompanion() {
+        hasStarted = true
         // LOCAL: API keys live in the Keychain. A thambi-keys.env file in Thambi's data folder, if present, is imported and deleted.
         let importedKeyCount = ThambiKeychain.importFromKeyFileIfPresent()
         if importedKeyCount > 0 { print("🔑 Imported \(importedKeyCount) API key(s) into the Keychain") }
@@ -97,25 +115,36 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
         // Thambi's voice runs inside the app: fetch it the first time, then load it.
         SystemSpeechTTSClient.warmUpNeuralVoice()
 
-
-        menuBarPanelManager = MenuBarPanelManager(companionManager: companionManager)
         companionManager.start()
         // First run: the welcome window. Later, if permissions were revoked, the panel opens.
         let showsWelcome = !companionManager.hasCompletedOnboarding && !Self.isDebugRun
         if !showsWelcome && !companionManager.allPermissionsGranted {
             menuBarPanelManager?.showPanelOnLaunch()
         }
+        // Off the main thread, and a spoken question may need it at once.
         StudyLibraryStore.shared.loadIfNeeded()
+        PhoneSync.shared.start()
+        // Signed in, signed out or another account: a run finds out which.
+        for name in [ThambiCloud.changedNotification, ThambiAccount.changedNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { PhoneSync.shared.sync(.launch) }
+            }
+        }
         NotificationCenter.default.addObserver(forName: .thambiShowMainWindow, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.showMainWindow() }
         }
         NotificationCenter.default.addObserver(forName: .thambiShowWhatLeaves, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.mainWindowController.show(.whatLeaves) }
         }
+        NotificationCenter.default.addObserver(forName: .thambiShowPage, object: nil, queue: .main) { [weak self] note in
+            let page = note.userInfo?["page"] as? MainWindowPage
+            MainActor.assumeIsolated { self?.mainWindowController.show(page) }
+        }
         // A drawing or 3D model a friend shared is drawn by the same panel Thambi's own drawings use.
         NotificationCenter.default.addObserver(forName: StudySocialStore.showDrawingNotification, object: nil, queue: .main) { [weak self] note in
             let source = note.userInfo?["source"] as? String ?? ""
             let file = note.userInfo?["file"] as? URL
+            let buildsUp = note.userInfo?["buildsUp"] as? Bool ?? false
             MainActor.assumeIsolated {
                 if let file {
                     if ThambiModels.load(file) != nil {
@@ -129,20 +158,31 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
                     return
                 }
                 guard let drawing = ThambiDrawing.parse(source) else { return }
-                self?.companionManager.drawingPanelController.show(drawing)
+                if buildsUp { self?.companionManager.drawingPanelController.showPartByPart(drawing) }
+                else { self?.companionManager.drawingPanelController.show(drawing) }
             }
         }
-        _ = StudySocialStore.shared
-        StudyReminder.shared.reschedule()
-        StudySkillStore.shared.startRoutines()
         if showsWelcome {
             showOnboarding(fromStart: false)
         } else {
             showMainWindow()
+            // On the screen once this turn of the main thread is over.
+            DispatchQueue.main.async { TimingStore.startReached(.window) }
         }
         #if DEBUG
         MainWindowDebug.runIfAsked(mainWindowController)
         #endif
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            MainActor.assumeIsolated { self?.startTheRest() }
+        }
+    }
+
+    /// What nobody waits for in the first second: friends, reminders and routines, which read their
+    /// files on the main thread.
+    private func startTheRest() {
+        _ = StudySocialStore.shared
+        StudyReminder.shared.reschedule()
+        StudySkillStore.shared.startRoutines()
     }
 
     func showMainWindow() {
@@ -167,7 +207,8 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 
     /// Clicking the Dock icon brings the study window back after it was closed.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { showMainWindow() }
+        // Opened twice in a row: the first start shows the right window itself.
+        if !flag, hasStarted { showMainWindow() }
         return true
     }
 
@@ -176,9 +217,14 @@ final class CompanionAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         companionManager.stop()
+        if !ThambiErase.isErasing { StudyLibraryStore.shared.saveUnsavedNote() }
+        // The minutes studied so far count.
+        StudyFocusTimer.shared.stop()
         // Saves are queued off the main thread; without this, a change made just before
         // Command + Q never reaches the disk.
-        ThambiFiles.waitForWrites()
+        // One that failed gets a last try.
+        _ = ThambiFiles.finishWrites()
+        SealedFiles.app.finish()
     }
 }
 

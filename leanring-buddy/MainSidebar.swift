@@ -18,7 +18,8 @@ struct MainSidebar: View {
     @ObservedObject var practice: StudyPracticeStore
     @ObservedObject var social: StudySocialStore
     @ObservedObject var progress: StudyProgressStore
-    @ObservedObject var focusTimer: StudyFocusTimer
+    /// Only handed to the focus row, which watches it itself.
+    let focusTimer: StudyFocusTimer
     @Binding var page: MainWindowPage
     let onSearch: () -> Void
     let onAdd: () -> Void
@@ -116,6 +117,7 @@ struct MainSidebar: View {
                                 get: { library.isKeptInMemory(subject) },
                                 set: { library.setKeptInMemory(subject, $0) }
                             ))
+                            ConceptMapMenu(subject: subject)
                         }
                         .help(library.isKeptInMemory(subject) ? "\(subject) is kept in memory" : subject)
                     }
@@ -184,10 +186,12 @@ struct SidebarFocusRow: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Image(systemName: "timer").font(DS.font(12)).foregroundColor(DS.Colors.cool)
-                        Text(StudyTimerRules.clockLabel(seconds: timer.remainingSeconds))
-                            .font(DS.mono(13, .medium))
-                            .foregroundColor(DS.Colors.textPrimary)
-                            .contentTransition(.numericText(countsDown: true))
+                        FocusClock(timer: timer) { now in
+                            Text(StudyTimerRules.clockLabel(seconds: timer.remainingSeconds(at: now)))
+                                .font(DS.mono(13, .medium))
+                                .foregroundColor(DS.Colors.textPrimary)
+                                .contentTransition(.numericText(countsDown: true))
+                        }
                         if let subject = timer.subject {
                             Text(subject).font(DS.font(12)).foregroundColor(DS.Colors.textTertiary).lineLimit(1)
                         }
@@ -198,14 +202,16 @@ struct SidebarFocusRow: View {
                             .foregroundColor(DS.Colors.textSecondary)
                             .pointerCursor()
                     }
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(DS.Colors.textPrimary.opacity(0.08))
-                            Capsule().fill(DS.Colors.cool).frame(width: proxy.size.width * timer.progress)
+                    FocusClock(timer: timer) { now in
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(DS.Colors.textPrimary.opacity(0.08))
+                                Capsule().fill(DS.Colors.cool).frame(width: proxy.size.width * timer.progress(at: now))
+                            }
                         }
+                        .frame(height: 3)
+                        .accessibilityLabel("Focus session, \((timer.remainingSeconds(at: now) + 59) / 60) minutes left")
                     }
-                    .frame(height: 3)
-                    .accessibilityLabel("Focus session, \((timer.remainingSeconds + 59) / 60) minutes left")
                 }
                 .padding(.horizontal, 8)
                 .transition(.opacity)
@@ -217,7 +223,7 @@ struct SidebarFocusRow: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "timer").font(DS.font(12)).foregroundColor(DS.Colors.textSecondary).frame(width: 18)
-                        Text(timer.lastFinishedMinutes.map { "\($0) minutes done" } ?? "Focus")
+                        Text(timer.lastFinishedMinutes.map { "\($0) \($0 == 1 ? "minute" : "minutes") done" } ?? "Focus")
                             .font(DS.font(13))
                             .foregroundColor(timer.lastFinishedMinutes == nil ? DS.Colors.textPrimary : DS.Colors.success)
                         Spacer(minLength: 4)

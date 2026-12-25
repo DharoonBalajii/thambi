@@ -195,8 +195,10 @@ enum DesignGalleryDebug {
         }
         if wanted("connect-phone") {
             for dark in [false, true] {
-                await render(ConnectPhoneView(model: .preview(connected: false)), width: ConnectPhoneView.width, to: output, name: "connect-phone", dark: dark)
-                await render(ConnectPhoneView(model: .preview(connected: true)), width: ConnectPhoneView.width, to: output, name: "connect-phone-done", dark: dark)
+                await render(ConnectPhoneView(model: .preview(connected: false), sync: .preview(isOn: false)), width: ConnectPhoneView.width, to: output, name: "connect-phone", dark: dark)
+                await render(ConnectPhoneView(model: .preview(connected: true), sync: .preview(isOn: true)), width: ConnectPhoneView.width, to: output, name: "connect-phone-done", dark: dark)
+                await render(SendToPhoneExplanation(endsPrivateMode: true) { _ in }, width: 400, to: output, name: "send-to-phone-first", dark: dark)
+                await render(DeleteAccountQuestion { _ in }, width: 400, to: output, name: "delete-account", dark: dark)
             }
         }
         print("🖼️ Gallery written to \(output.path)")

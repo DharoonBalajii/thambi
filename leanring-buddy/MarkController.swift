@@ -58,6 +58,9 @@ final class MarkController: ObservableObject {
         let jpeg: Data
     }
     private var pictures: [Picture] = []
+    /// The marks as they were when the question was asked, for when it is asked once more with more
+    /// screens: by then some of them have been sent away.
+    private var boardWhenAsked: MarkBoard?
     /// Marks that belong to what is in `pictures`.
     private var picturedMarks: Set<UUID> = []
     /// Where the buddy is on each screen, told by the overlay. Empty while there is no overlay.
@@ -86,15 +89,23 @@ final class MarkController: ObservableObject {
 
     /// A question with its pictures, before it is sent. Decides what happens to the marks that are
     /// showing, and returns the line about them for the user's message, or nil.
-    /// `layoutMaps` may be empty when no marks are showing.
-    func questionAsked(_ captures: [CompanionScreenCapture], layoutMaps: [ScreenBusynessMap?], page: MarkPage?) -> String? {
+    /// `captures` are the pictures in the order they are sent, `layoutMaps` may be empty when no
+    /// marks are showing. `looksAgain`: the same question goes once more, with more screens.
+    func questionAsked(_ captures: [CompanionScreenCapture], layoutMaps: [ScreenBusynessMap?], page: MarkPage?, looksAgain: Bool = false) -> String? {
         let now = MarkClock.now, screens = CompanionManager.markScreens(captures, layoutMaps: layoutMaps)
         stayTask?.cancel()
+        var asked = looksAgain ? boardWhenAsked ?? board : board
+        boardWhenAsked = asked
+        asked.pictureTaken(screens, page: page, keep: options.keep, at: now)
+        let note = asked.note(on: screens, keep: options.keep)
         board.pictureTaken(screens, page: page, keep: options.keep, at: now)
-        let note = board.note(on: screens, keep: options.keep)
         board.questionAsked(page: page, keep: options.keep, at: now)
-        pictures = captures.map { Picture(displayFrame: $0.displayFrame, jpeg: $0.imageData) }
-        picturedMarks = Set(board.marks.filter { !$0.isLeaving && !$0.isFromLastPage }.map(\.id))
+        // A screen that was left out this time keeps its older picture while marks are on it.
+        let staying = board.marks.filter { !$0.isLeaving }
+        let isTaken = { (frame: CGRect) in captures.contains { $0.displayFrame == frame } }
+        picturedMarks = Set(staying.filter { isTaken($0.mark.displayFrame) ? !$0.isFromLastPage : picturedMarks.contains($0.id) }.map(\.id))
+        pictures = pictures.filter { old in !isTaken(old.displayFrame) && staying.contains { $0.mark.displayFrame == old.displayFrame && picturedMarks.contains($0.id) } }
+            + captures.map { Picture(displayFrame: $0.displayFrame, jpeg: $0.imageData) }
         drawing = nil
         marksToCome = 0
         changed()

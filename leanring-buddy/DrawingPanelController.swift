@@ -25,12 +25,14 @@ final class DrawingPanelController: ObservableObject {
 
     private var panel: DrawingPanel?
     private var copiedResetTask: Task<Void, Never>?
+    private var partsTask: Task<Void, Never>?
 
     private static let defaultSize = CGSize(width: 520, height: 440)
     private static let frameAutosaveName = "ThambiDrawingPanelFrame"
 
     /// `buildsUp` starts the drawing empty; each `revealNextStep()` then adds its next part.
     func show(_ newDrawing: ThambiDrawing.Drawing, buildsUp: Bool = false) {
+        partsTask?.cancel()
         drawing = newDrawing
         visibleSteps = (buildsUp && newDrawing.stepCount > 1) ? 0 : nil
         justCopied = false
@@ -41,11 +43,32 @@ final class DrawingPanelController: ObservableObject {
             }
             panel = newPanel
         }
+        if panel?.contentView is DrawingHostingView == false { panel?.contentView = makeContent() }
         panel?.orderFrontRegardless()
     }
 
+    /// Builds a drawing up by itself, for one the voice doesn't talk about. All at once with Reduce Motion.
+    func showPartByPart(_ newDrawing: ThambiDrawing.Drawing) {
+        show(newDrawing, buildsUp: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        guard visibleSteps != nil else { return }
+        partsTask = Task { [weak self] in
+            while !Task.isCancelled, let self, self.visibleSteps != nil {
+                self.revealNextStep()
+                try? await Task.sleep(nanoseconds: 1_400_000_000)
+            }
+        }
+    }
+
+    /// The box keeps its place and the drawing, not its views: a 3D scene would go on turning, and
+    /// using the graphics chip, behind nothing.
     func close() {
+        partsTask?.cancel()
         panel?.orderOut(nil)
+        // Not in this turn: the click on the close button is still being handled by these views.
+        DispatchQueue.main.async { [weak self] in
+            guard let panel = self?.panel, !panel.isVisible else { return }
+            panel.contentView = NSView()
+        }
     }
 
     #if DEBUG
@@ -149,12 +172,14 @@ final class DrawingPanelController: ObservableObject {
         drawingPanel.isReleasedWhenClosed = false
         drawingPanel.minSize = CGSize(width: 300, height: 240)
         drawingPanel.setFrameAutosaveName(Self.frameAutosaveName)
+        return drawingPanel
+    }
 
+    private func makeContent() -> DrawingHostingView {
         let hostingView = DrawingHostingView(rootView: DrawingPanelView(controller: self))
         hostingView.wantsLayer = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
-        drawingPanel.contentView = hostingView
-        return drawingPanel
+        return hostingView
     }
 
     /// Top-right corner of the screen the mouse is on, so it sits clear of the notes box (top-left).
@@ -627,6 +652,14 @@ struct Drawing3DView: NSViewRepresentable {
         view.rendersContinuously = false
         view.preferredFramesPerSecond = 30
         return view
+    }
+
+    /// The box was closed, or a flat drawing took this one's place.
+    static func dismantleNSView(_ view: SCNView, coordinator: Coordinator) {
+        view.isPlaying = false
+        view.scene = nil
+        coordinator.stepNodes = []
+        coordinator.shownContent = nil
     }
 
     func updateNSView(_ view: SCNView, context: Context) {

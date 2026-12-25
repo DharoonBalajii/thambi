@@ -24,6 +24,9 @@ import UniformTypeIdentifiers
 final class MainWindowController: NSObject, NSWindowDelegate {
 
     private var window: NSWindow?
+    /// Where the student is, or was when the window closed.
+    private var lastPage = initialPage
+    private var release: Task<Void, Never>?
     private let library = StudyLibraryStore.shared
     private let chat = StudyChatModel()
 
@@ -33,8 +36,10 @@ final class MainWindowController: NSObject, NSWindowDelegate {
     /// Without a page the window opens where the student left it.
     func show(_ page: MainWindowPage? = nil) {
         library.loadIfNeeded()
+        release?.cancel()
+        RevisionStore.shared.isWindowOpen = true
         let isNew = window == nil
-        if isNew { window = makeWindow(page: page ?? Self.initialPage) }
+        if isNew { window = makeWindow(page: page ?? lastPage) }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         if !isNew, let page { NotificationCenter.default.post(name: Self.turnPageNotification, object: nil, userInfo: ["page": page]) }
@@ -52,11 +57,38 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         newWindow.isReleasedWhenClosed = false
         newWindow.minSize = NSSize(width: 820, height: 560)
         newWindow.backgroundColor = NSColor(DS.Colors.chrome)
-        newWindow.contentView = NSHostingView(rootView: MainWindowView(library: library, chat: chat, page: page))
+        newWindow.contentView = NSHostingView(rootView: MainWindowView(library: library, chat: chat, onPage: { [weak self] in self?.lastPage = $0 }, page: page))
         newWindow.setFrameAutosaveName("ThambiMainWindow")
         if newWindow.frame.origin == .zero { newWindow.center() }
         newWindow.delegate = self
         return newWindow
+    }
+
+    /// The phone may have something new.
+    func windowDidBecomeKey(_ notification: Notification) { PhoneSync.shared.sync(.window) }
+
+    /// Thambi stays in the menu bar for days, so a closed window gives back its memory. A few seconds
+    /// later: one that was closed by mistake comes back exactly as it was.
+    func windowWillClose(_ notification: Notification) {
+        RevisionStore.shared.isWindowOpen = false
+        release?.cancel()
+        release = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            self?.releaseWindow()
+        }
+    }
+
+    private func releaseWindow() {
+        guard let closed = window, !closed.isVisible, !closed.isMiniaturized, closed.sheets.isEmpty else { return }
+        // Ask keeps its question in `chat`, and Notes saves its note as its page goes. Anything typed
+        // on another page is only in the page, so that window is kept.
+        guard lastPage == .ask || lastPage == .notes || !WindowTyping.isIn(closed.contentView) else { return }
+        window = nil
+        closed.delegate = nil
+        // The next window saves its place under the same name, which only one window can have.
+        closed.setFrameAutosaveName("")
+        closed.contentView = nil
     }
 
     private static var initialPage: MainWindowPage {
@@ -134,13 +166,16 @@ enum MainWindowPage: Hashable {
 struct MainWindowView: View {
     @ObservedObject var library: StudyLibraryStore
     @ObservedObject var chat: StudyChatModel
+    /// Told which page is open, now and each time it changes.
+    var onPage: (MainWindowPage) -> Void = { _ in }
     @ObservedObject private var practice = StudyPracticeStore.shared
     @ObservedObject private var planner = StudyPlanStore.shared
     @ObservedObject private var insights = StudyInsightsStore.shared
     @ObservedObject private var skills = StudySkillStore.shared
     @ObservedObject private var social = StudySocialStore.shared
     @ObservedObject private var progress = StudyProgressStore.shared
-    @ObservedObject private var focusTimer = StudyFocusTimer.shared
+    /// Not watched here: only its row in the sidebar changes with it.
+    private let focusTimer = StudyFocusTimer.shared
     @ObservedObject private var privateMode = PrivateModeControl.shared
 
     @State var page: MainWindowPage = .today
@@ -158,18 +193,24 @@ struct MainWindowView: View {
             // The page is a sheet inset from the window, so the sidebar and chrome read as one frame
             // around it.
             let sheet = RoundedRectangle(cornerRadius: DS.CornerRadius.large, style: .continuous)
-            ZStack {
-                pageView
-                    .id(page)
-                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: DS.Motion.rise)), removal: .opacity))
+            VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    ZStack {
+                        pageView
+                            .id(page)
+                            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: DS.Motion.rise)), removal: .opacity))
+                    }
+                    .animation(DS.Motion.choose(DS.Motion.page, reduceMotion: reduceMotion), value: page)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    SaveProblemLine()
+                }
+                .background(DS.Colors.background)
+                .clipShape(sheet)
+                .overlay(sheet.strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
+                .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
+                .padding([.top, .trailing, .bottom], DS.Layout.sheetInset)
+                StudyExtrasBar(library: library, page: $page)
             }
-            .animation(DS.Motion.choose(DS.Motion.page, reduceMotion: reduceMotion), value: page)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(DS.Colors.background)
-            .clipShape(sheet)
-            .overlay(sheet.strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
-            .shadow(color: .black.opacity(0.05), radius: 2, y: 1)
-            .padding([.top, .trailing, .bottom], DS.Layout.sheetInset)
         }
         .followsScreenEye()
         .background(DSMaterial(material: .sidebar))
@@ -192,6 +233,7 @@ struct MainWindowView: View {
                     .padding(24)
             }
         }
+        .onChange(of: page, initial: true) { _, page in onPage(page) }
         .onChange(of: privateMode.notice, initial: true) { _, notice in
             if let notice { AccessibilityNotification.Announcement(notice).post() }
         }

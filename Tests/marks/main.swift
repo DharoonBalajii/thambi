@@ -249,6 +249,8 @@ if let data = FileManager.default.contents(atPath: path), let read = try? JSONSe
     check(found == nil, "the rules give what the shared table says \(found ?? "")")
 } else { check(false, "the shared table can be read") }
 
+checkHeldKeys()
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)
 
