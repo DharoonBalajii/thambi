@@ -10,7 +10,7 @@ namespace Thambi.Services.Practice;
 public sealed record TeachBackSession(string Topic, string? Subject)
 {
     /// <summary>Tells this session from a later one about the same topic.</summary>
-    internal Guid Id { get; } = Guid.NewGuid();
+    public Guid Id { get; } = Guid.NewGuid();
 
     public string Explanation { get; init; } = "";
     /// <summary>Null until the explanation was compared.</summary>

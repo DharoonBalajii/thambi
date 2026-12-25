@@ -60,6 +60,26 @@ public class PracticeStoreTests
     }
 
     [Fact]
+    public void AFullDisk_IsSaidAndTheCardsStay()
+    {
+        using var folder = new TempFolder();
+        File.WriteAllText(folder.File("Practice"), "a file where the folder should be");
+        var (store, _, _) = Open(folder);
+        var changes = 0;
+        store.Changed += () => changes++;
+        Assert.True(store.Add(Card("Define work")));
+        store.Review(store.Cards()[0].Id, StudyRating.Good, DateTimeOffset.Now);
+        Assert.Equal(PracticeStore.CouldNotSave, store.ErrorText);
+        Assert.Equal(1, store.Cards()[0].ReviewCount);
+        Assert.Equal(2, changes);
+
+        File.Delete(folder.File("Practice"));
+        Assert.True(store.Add(Card("Define power")));
+        Assert.Null(store.ErrorText);
+        Assert.Equal(2, Open(folder).Store.Cards().Count);
+    }
+
+    [Fact]
     public async Task NothingToQuizOnCostsNothing()
     {
         using var folder = new TempFolder();
@@ -114,7 +134,7 @@ public class PracticeStoreTests
         library.SaveNote("Motion", "Newton's second law explains how a force changes the motion of a body, and why its acceleration grows with that force. "
             + "Momentum is conserved when no outside force acts on the body, which explains how a rocket moves in empty space.");
         var notebook = new Notebook();
-        var model = new AnsweringModel((request, _) => request.DocumentText is null ? "VERDICT: PARTLY\nFEEDBACK: Name the body too." : "Q: What does a force change?\nA: The motion of a body.\nS: 1");
+        var model = new AnsweringModel((request, _) => request.PassagesText is null ? "VERDICT: PARTLY\nFEEDBACK: Name the body too." : "Q: What does a force change?\nA: The motion of a body.\nS: 1");
         var store = OpenWith(folder, model, notebook, library, answering => answering ? " in the student's language" : " in tamil");
         var answered = 0;
         store.QuizAnswered += () => answered++;
@@ -224,7 +244,7 @@ public class PracticeStoreTests
         Assert.Null(store.ErrorText);
         var request = Assert.Single(model.Requests);
         Assert.Equal(TeachBackRules.SystemPrompt + " as they wrote", request.SystemPrompt);
-        Assert.Contains("hold and wait", request.DocumentText);
+        Assert.Contains("hold and wait", request.PassagesText);
         Assert.Equal(TeachBackRules.MaximumOutputTokens, request.MaximumOutputTokens);
         var session = Assert.IsType<TeachBackSession>(store.TeachBack);
         Assert.Equal(["Hold and wait."], session.Review!.Missing);

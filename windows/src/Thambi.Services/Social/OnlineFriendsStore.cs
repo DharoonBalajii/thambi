@@ -24,7 +24,7 @@ public sealed record OnlineLine(string Id, string FriendCode, bool IsMine, strin
 /// friend code, friend requests, end-to-end encrypted text messages and who is online, kept live
 /// over the server's event stream, or by polling through a Cloudflare quick tunnel.
 /// Off until the student turns it on. The private key lives in Credential Manager; messages,
-/// read marks, checked safety codes and the seen list in Friends\Online on this PC.
+/// read marks, checked safety codes and the seen list in Friends\Online on this PC, sealed (<see cref="SealedFiles"/>).
 /// </summary>
 public sealed class OnlineFriendsStore : IDisposable
 {
@@ -45,11 +45,14 @@ public sealed class OnlineFriendsStore : IDisposable
 
     private OnlineChat.Me? _me;
     private List<OnlineChat.Person> _people = [];
-    private List<OnlineLine> _lines;
-    private Dictionary<string, DateTimeOffset> _lastRead;
-    private Dictionary<string, string> _checkedKeys;
-    private List<string> _seen;
-    private HashSet<string> _seenSet;
+    private List<OnlineLine> _lines = [];
+    private Dictionary<string, DateTimeOffset> _lastRead = [];
+    private Dictionary<string, string> _checkedKeys = [];
+    private List<string> _seen = [];
+    private HashSet<string> _seenSet = [];
+    private readonly SealedFiles? _files;
+    /// <summary>False while the saved messages can't be opened. Until then nothing is saved over them, and no message is fetched from the server.</summary>
+    private bool _hasLoaded;
     private byte[]? _identity;
     private OnlineConnection _connection = OnlineConnection.Off;
     private string? _problem;
@@ -72,8 +75,10 @@ public sealed class OnlineFriendsStore : IDisposable
     /// <summary>A sentence to show the student (a failed send, a server that can't be reached).</summary>
     public event Action<string>? Notice;
 
-    public OnlineFriendsStore(string friendsDirectory, ISecretStore secrets, Func<string> server, SettingsStore settings, IThambiLog? log = null, HttpMessageHandler? handler = null, NetworkGate? gate = null)
+    /// <param name="files">Seals what is kept on the disk. Without it the files are open.</param>
+    public OnlineFriendsStore(string friendsDirectory, ISecretStore secrets, Func<string> server, SettingsStore settings, IThambiLog? log = null, HttpMessageHandler? handler = null, NetworkGate? gate = null, SealedFiles? files = null)
     {
+        _files = files;
         _directory = Path.Combine(friendsDirectory, "Online");
         _secrets = secrets;
         _server = server;
@@ -82,13 +87,7 @@ public sealed class OnlineFriendsStore : IDisposable
         var limits = new NetworkLimits(Timeout.InfiniteTimeSpan) { Connect = TimeSpan.FromSeconds(20) };   // each request sets its own
         _http = NetworkGate.Client(gate, NetworkDoor.Purpose.Friends, limits, handler: handler);
         _leaving = NetworkGate.Client(gate, NetworkDoor.Purpose.Friends, limits, NetworkDoor.Use.Leaving, handler);
-        _lines = Load<List<OnlineLine>>("messages.json") ?? [];
-        _lastRead = Load<Dictionary<string, DateTimeOffset>>("read.json") ?? [];
-        _checkedKeys = Load<Dictionary<string, string>>("checked.json") ?? [];
-        _seen = Load<List<string>>("seen.json") ?? [];
-        _seenSet = [.. _seen];
-        foreach (var line in _lines.Where(l => !l.IsMine))
-            if (_seenSet.Add(line.FriendCode + "|" + line.Id)) _seen.Add(line.FriendCode + "|" + line.Id);
+        LoadSaved();
     }
 
     // ---- What the page shows ----
@@ -288,7 +287,9 @@ public sealed class OnlineFriendsStore : IDisposable
             {
                 _lines = []; _lastRead = []; _checkedKeys = []; _seen = []; _seenSet = []; _people = []; _me = null; _identity = null;
                 _forgotten = true;
+                _hasLoaded = true;   // nothing is left to load
                 _dirty.Clear();
+                _files?.DeleteAll(_directory);
             }
             try { if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
@@ -324,6 +325,7 @@ public sealed class OnlineFriendsStore : IDisposable
 
     public async Task RemoveAsync(string code)
     {
+        LoadSaved();
         try { await RequestAsync("friends/" + Uri.EscapeDataString(code), HttpMethod.Delete, null, TimeSpan.FromSeconds(20), CancellationToken.None).ConfigureAwait(false); }
         catch (Exception error) { Notice?.Invoke(Words(error)); return; }
         lock (_gate)
@@ -518,6 +520,7 @@ public sealed class OnlineFriendsStore : IDisposable
             Report(token, OnlineConnection.Connecting, null);
             try
             {
+                if (!LoadSaved()) throw new SavedMessagesLockedException();
                 await PutProfileAsync(token).ConfigureAwait(false);
                 if (ThambiCloud.UsesPolling(server)) await PollLoopAsync(token).ConfigureAwait(false);
                 else await StreamAsync(token).ConfigureAwait(false);
@@ -540,7 +543,7 @@ public sealed class OnlineFriendsStore : IDisposable
     {
         using var request = NewRequest("events", HttpMethod.Get, null);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
-        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+        using var response = await OpenStreamAsync(request, token).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode) throw await ServerErrorAsync(response, token).ConfigureAwait(false);
         Report(token, OnlineConnection.Live, null);
         using var pulse = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -563,6 +566,15 @@ public sealed class OnlineFriendsStore : IDisposable
             }
         }
         finally { pulse.Cancel(); }
+    }
+
+    /// <summary>The start of the answer. A network that takes the question and never answers would say "Connecting" for ever.</summary>
+    private async Task<HttpResponseMessage> OpenStreamAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(token);
+        patience.CancelAfter(TimeSpan.FromSeconds(70));
+        try { return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, patience.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException("No answer from the server for 70 s."); }
     }
 
     private async Task PulseAsync(CancellationToken token)
@@ -624,7 +636,8 @@ public sealed class OnlineFriendsStore : IDisposable
                     break;
             }
         }
-        if (acknowledge.Count == 0) return;
+        // The server deletes what is acknowledged, so the messages have to be on the disk first.
+        if (acknowledge.Count == 0 || !Flush()) return;
         try { await RequestAsync("ack", HttpMethod.Post, new JsonObject { ["ids"] = new JsonArray([.. acknowledge.Select(id => (JsonNode)id)]) }, TimeSpan.FromSeconds(20), token).ConfigureAwait(false); }
         catch (Exception) { /* they come again and are recognised as repeats */ }
     }
@@ -708,6 +721,7 @@ public sealed class OnlineFriendsStore : IDisposable
         ServerException server => $"The server said no ({server.Status}).",
         NetworkRefusedException refused => refused.UserMessage,
         KeyUnavailableException => "Windows couldn't read your chat key just now. Trying again.",
+        SavedMessagesLockedException => "Your saved messages can't be opened right now. Trying again.",
         HttpRequestException or TimeoutException or IOException => "Can't reach the server. Trying again.",
         _ => "Something went wrong. Trying again.",
     };
@@ -716,23 +730,63 @@ public sealed class OnlineFriendsStore : IDisposable
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = false };
 
-    private T? Load<T>(string name) where T : class
+    private sealed class SavedMessagesLockedException : Exception;
+
+    /// <summary>True when messages were moved aside because they could not be opened.</summary>
+    public bool WereSetAside { get; private set; }
+
+    /// <summary>What was kept the last time. False when it can't be opened right now.</summary>
+    private bool LoadSaved()
     {
-        try { return File.Exists(Path.Combine(_directory, name)) ? JsonSerializer.Deserialize<T>(File.ReadAllText(Path.Combine(_directory, name)), Json) : null; }
-        catch (Exception) { return null; }
+        lock (_gate)
+        {
+            if (_hasLoaded) return true;
+            if (Load<List<OnlineLine>>("messages.json", []) is not { } lines || Load<Dictionary<string, DateTimeOffset>>("read.json", []) is not { } lastRead
+                || Load<Dictionary<string, string>>("checked.json", []) is not { } checkedKeys || Load<List<string>>("seen.json", []) is not { } seen) return false;
+            // Thambi was closed while a message was on its way. As a failed one it can be sent again.
+            lines = lines.OfType<OnlineLine>().Select(line => line.State == OnlineLineState.Sending ? line with { State = OnlineLineState.Failed } : line).ToList();
+            // What was done while they could not be opened is newer.
+            lines.AddRange(_lines);
+            foreach (var (code, at) in _lastRead)
+                if (lastRead.GetValueOrDefault(code, DateTimeOffset.MinValue) < at) lastRead[code] = at;
+            foreach (var (code, key) in _checkedKeys) checkedKeys[code] = key;
+            _lines = lines;
+            _lastRead = lastRead;
+            _checkedKeys = checkedKeys;
+            _seen = seen;
+            _seenSet = [.. seen];
+            foreach (var line in _lines.Where(l => !l.IsMine))
+                if (_seenSet.Add(line.FriendCode + "|" + line.Id)) _seen.Add(line.FriendCode + "|" + line.Id);
+            _hasLoaded = true;
+            return true;
+        }
+    }
+
+    /// <summary>Null when it can't be opened right now.</summary>
+    private T? Load<T>(string name, T empty) where T : class
+    {
+        var path = Path.Combine(_directory, name);
+        if (_files is not null)
+        {
+            var file = _files.Load<T>(path, text => JsonSerializer.Deserialize<T>(text, Json));
+            WereSetAside |= file.State == SealedState.SetAside;
+            return file.Or(empty);
+        }
+        try { return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) ?? empty : empty; }
+        catch (Exception) { return empty; }
     }
 
     /// <summary>Marks a file to be written shortly. Called with <see cref="_gate"/> held.</summary>
     private void SaveSoon(string name)
     {
-        if (_forgotten) return;
+        if (_forgotten || !_hasLoaded) return;
         _dirty.Add(name);
         if (Interlocked.Exchange(ref _flushScheduled, 1) == 0)
             _ = Task.Delay(300).ContinueWith(_ => Flush(), TaskScheduler.Default);
     }
 
-    /// <summary>Copies what changed under the lock, then writes it outside the lock.</summary>
-    private void Flush()
+    /// <summary>Copies what changed under the lock, then writes it outside the lock. False when the messages are not on the disk.</summary>
+    private bool Flush()
     {
         _writer.Wait();
         try
@@ -741,11 +795,13 @@ public sealed class OnlineFriendsStore : IDisposable
             List<(string Name, object Value)> work;
             lock (_gate)
             {
-                if (_forgotten) { _dirty.Clear(); return; }
-                work = _dirty.Select(name => (name, Snapshot(name))).ToList();
+                if (_forgotten) { _dirty.Clear(); return true; }
+                // The messages first: one that is only noted as seen would not be shown again.
+                work = _dirty.OrderBy(name => name == "messages.json" ? 0 : 1).Select(name => (name, Snapshot(name))).ToList();
                 _dirty.Clear();
             }
             foreach (var (name, value) in work) Write(name, value);
+            return _files?.IsSaved(Path.Combine(_directory, "messages.json")) ?? true;
         }
         finally { _writer.Release(); }
     }
@@ -763,11 +819,13 @@ public sealed class OnlineFriendsStore : IDisposable
     {
         try
         {
-            Directory.CreateDirectory(_directory);
             var path = Path.Combine(_directory, name);
-            var temporary = path + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(value, value.GetType(), Json));
-            File.Move(temporary, path, overwrite: true);
+            if (_files is not null)
+            {
+                _files.Save(path, JsonSerializer.Serialize(value, value.GetType(), Json));
+                return;
+            }
+            DataFiles.Write(path, JsonSerializer.Serialize(value, value.GetType(), Json));
         }
         catch (Exception error) { _log.Warn($"Saving {name} failed: {error.GetType().Name}"); }
     }

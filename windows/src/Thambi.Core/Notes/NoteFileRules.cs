@@ -42,6 +42,21 @@ public static class NoteFileRules
         return end < 0 ? "" : text[end..].Trim('\n');
     }
 
+    /// <summary>
+    /// The title and the text of notes Thambi wrote: the title is their heading, or else the beginning
+    /// of the first line, which then stays in the text.
+    /// </summary>
+    public static (string Title, string Text) FromWritten(string markdown)
+    {
+        var text = WithPlainLineEnds(markdown).Trim();
+        var end = text.IndexOf('\n');
+        var first = end < 0 ? text : text[..end];
+        var heading = Regex.Match(first, "^#{1,6} +(.+)$", RegexOptions.CultureInvariant);
+        var title = ReadableText.Prefix(FirstWords(heading.Success ? heading.Groups[1].Value : first), MaximumNameCharacters).Trim();
+        var rest = !heading.Success ? text : end < 0 ? "" : text[end..].Trim('\n');
+        return (title.Length == 0 ? "Notes from Thambi" : title, rest);
+    }
+
     /// <summary>A new note nobody typed anything into is not kept. One that was saved before is, also when it is emptied.</summary>
     public static bool IsWorthSaving(string text, bool isNew) => !isNew || !string.IsNullOrWhiteSpace(text);
 

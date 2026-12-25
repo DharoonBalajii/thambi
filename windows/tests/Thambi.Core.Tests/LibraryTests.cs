@@ -57,6 +57,30 @@ public class LibraryTests
     }
 
     [Fact]
+    public void WordScores_AreTheOnesOfTheFormula()
+    {
+        string[] words = ["table", "key", "row", "node", "current", "volt", "law", "form"];
+        var random = new Random(7);
+        var passages = Enumerable.Range(0, 60).Select(i => new StudyPassage(i % 2 == 0 ? Dbms : Physics, i,
+            string.Join(' ', Enumerable.Range(0, random.Next(1, 30)).Select(_ => words[random.Next(words.Length)])))).ToArray();
+        var texts = passages.Select(passage => StudyLibrary.SearchWords(passage.Text)).ToArray();
+        var averageLength = texts.Average(text => text.Count);
+
+        var scores = StudyLibrary.WordScores("current law of a node", new StudyLibrary.SearchIndex(passages), i => i % 2 == 1);
+
+        for (var i = 0; i < passages.Length; i++)
+        {
+            double expected = 0;
+            foreach (var word in new[] { "current", "law", "node" })
+            {
+                double count = texts[i].Count(w => w == word), found = texts.Count(text => text.Contains(word));
+                if (count > 0) expected += Math.Log(1 + (60 - found + 0.5) / (found + 0.5)) * (count * 2.4) / (count + 1.4 * (0.25 + 0.75 * texts[i].Count / averageLength));
+            }
+            Assert.Equal(i % 2 == 1 ? expected : 0, scores.GetValueOrDefault(i), 9);
+        }
+    }
+
+    [Fact]
     public void Search_UsesMeaningVectorsWhenThereAreAny()
     {
         var index = new StudyLibrary.SearchIndex([
@@ -122,6 +146,9 @@ public class LibraryTests
         Assert.Equal(MaterialKind.Slides, StudyLibrary.KindForFileExtension("PPTX"));
         Assert.Equal(MaterialKind.Image, StudyLibrary.KindForFileExtension(".heic"));
         Assert.Null(StudyLibrary.KindForFileExtension("exe"));
+        Assert.True(StudyLibrary.MayOpenInProgram(".PDF"));
+        // Read as text here, but Windows would run them.
+        foreach (var extension in new[] { ".js", ".py", ".exe", ".bat", ".lnk", "" }) Assert.False(StudyLibrary.MayOpenInProgram(extension), extension);
         Assert.Equal("DBMS unit 3", StudyLibrary.DisplayTitle("DBMS_unit_3.pdf"));
         Assert.Equal("General", StudyLibrary.CleanedSubjectName("  "));
     }

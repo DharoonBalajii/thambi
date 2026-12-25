@@ -363,6 +363,25 @@ public class ThambiUsageTests
         Assert.Equal("Service error", ThambiUsage.ErrorLabel(503));
     }
 
+    [Fact]
+    public void TheTotals_AndTheBars_CoverTheSameDays()
+    {
+        Assert.Equal(new DateTimeOffset(2027, 1, 9, 0, 0, 0, TimeSpan.Zero), ThambiUsage.StartOf(7, Now, TimeZoneInfo.Utc));
+        var india = TimeZoneInfo.CreateCustomTimeZone("test-india", TimeSpan.FromMinutes(330), null, null);
+        Assert.Equal(new DateTimeOffset(2027, 1, 15, 0, 0, 0, TimeSpan.FromMinutes(330)), ThambiUsage.StartOf(1, Now, india));
+        var today = ThambiUsage.Today(Events, Now, TimeZoneInfo.Utc);
+        Assert.Equal((2, 1), (today.Answers, today.Failures));
+    }
+
+    [Fact]
+    public void Advice_IsGivenWhereSomethingCanBeDone()
+    {
+        Assert.Contains("Settings", ThambiUsage.Advice(ThambiUsage.KeyRefused));
+        Assert.Equal(ThambiUsage.Advice(ThambiUsage.Offline), ThambiUsage.Advice(ThambiUsage.CannotReach));
+        Assert.Null(ThambiUsage.Advice(ThambiUsage.ServiceError));
+        Assert.Null(ThambiUsage.Advice(null));
+    }
+
     [Theory]
     [InlineData(0, "0")]
     [InlineData(980, "980")]

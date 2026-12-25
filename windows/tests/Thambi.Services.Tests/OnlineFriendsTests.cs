@@ -97,6 +97,16 @@ public sealed class OnlineFriendsTests : IDisposable
     }
 
     [Fact]
+    public void AMessageThatWasOnItsWayWhenThambiClosed_CanBeSentAgain()
+    {
+        Directory.CreateDirectory(_folder.File(Path.Combine("Friends", "Online")));
+        OnlineLine[] saved = [new("m1", FriendCode, true, "exam at 9", DateTimeOffset.UtcNow, OnlineLineState.Sending), new("m2", FriendCode, true, "ok", DateTimeOffset.UtcNow, OnlineLineState.Sent)];
+        File.WriteAllText(_folder.File(Path.Combine("Friends", "Online", "messages.json")), System.Text.Json.JsonSerializer.Serialize(saved));
+        var (store, _, _, _) = Open();
+        Assert.Equal([OnlineLineState.Failed, OnlineLineState.Sent], store.Conversation(FriendCode).Select(line => line.State));
+    }
+
+    [Fact]
     public async Task MessagesThatCannotBeCheckedYet_AreNotAcknowledged()
     {
         // No friend list yet and the server can't give one: the message must come again later.

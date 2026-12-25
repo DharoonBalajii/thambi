@@ -34,6 +34,7 @@ public sealed class LanTransport : IStudyTransport
     private static readonly TimeSpan InvitationTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan AnnounceEvery = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan LostAfter = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan FoundAgainAfter = TimeSpan.FromSeconds(10);
 
     private readonly IPAddress _listenAddress;
     private readonly int _discoveryPort;
@@ -42,6 +43,8 @@ public sealed class LanTransport : IStudyTransport
     private readonly ConcurrentDictionary<Guid, Peer> _peers = new();
     private readonly ConcurrentDictionary<Guid, Connection> _connections = new();
     private readonly ConcurrentDictionary<Guid, Connection> _pending = new();
+    /// <summary>Whose connection ended or never came about, and when. Soon after that their "I'm here" counts as new, so friends find each other again.</summary>
+    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _dropped = new();
     private StudyProfile? _profile;
     private TcpListener? _listener;
     private UdpClient? _udp;
@@ -89,6 +92,7 @@ public sealed class LanTransport : IStudyTransport
         _connections.Clear();
         _pending.Clear();
         _peers.Clear();
+        _dropped.Clear();
     }
 
     public void Dispose() => Stop();
@@ -139,9 +143,10 @@ public sealed class LanTransport : IStudyTransport
     private async Task InviteAsync(Guid id, IPEndPoint endpoint, Func<byte[], byte[]?> helloForBinding, CancellationToken cancellationToken)
     {
         Connection? connection = null;
+        TcpClient? client = null;
         try
         {
-            var client = new TcpClient(endpoint.AddressFamily);
+            client = new TcpClient(endpoint.AddressFamily);
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
                 timeout.CancelAfter(HandshakeTimeout);
@@ -156,14 +161,16 @@ public sealed class LanTransport : IStudyTransport
                 var (type, _) = await connection.ReadAsync(wait.Token).ConfigureAwait(false);
                 if (type != FrameAccept) throw new IOException("not accepted");
             }
-            _pending.TryRemove(id, out _);
+            _pending.TryRemove(KeyValuePair.Create(id, connection));
             Opened(id, connection, cancellationToken);
         }
-        catch (Exception error) when (error is IOException or SocketException or OperationCanceledException or CryptographicException or InvalidDataException)
+        catch (Exception error) when (error is IOException or SocketException or OperationCanceledException or CryptographicException or InvalidDataException or ObjectDisposedException)
         {
-            _pending.TryRemove(id, out _);
+            // Only this one: they may be asking from their side at the same time.
+            if (connection is not null) _pending.TryRemove(KeyValuePair.Create(id, connection));
             connection?.Close();
-            Raise(new TransportEvent.Disconnected(id));
+            client?.Dispose();
+            RaiseDisconnected(id);
         }
     }
 
@@ -173,10 +180,24 @@ public sealed class LanTransport : IStudyTransport
         {
             TcpClient client;
             try { client = await listener.AcceptTcpClientAsync(cancellationToken).ConfigureAwait(false); }
-            catch (Exception error) when (error is SocketException or OperationCanceledException or ObjectDisposedException) { return; }
+            // Someone hung up before they were let in. That says nothing about the next one.
+            catch (SocketException) when (!cancellationToken.IsCancellationRequested)
+            {
+                if (!await PauseAsync(cancellationToken).ConfigureAwait(false)) return;
+                continue;
+            }
+            catch (Exception error) when (error is SocketException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { return; }
             if (_connections.Count + _pending.Count >= MaximumConnections) { client.Dispose(); continue; }
             _ = IncomingAsync(client, cancellationToken);
         }
+    }
+
+    /// <summary>A short wait after a network error, so a loop doesn't spin. False when it was stopped meanwhile.</summary>
+    private static async Task<bool> PauseAsync(CancellationToken cancellationToken)
+    {
+        try { await Task.Delay(TimeSpan.FromMilliseconds(200), cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return false; }
+        return true;
     }
 
     private async Task IncomingAsync(TcpClient client, CancellationToken cancellationToken)
@@ -196,12 +217,15 @@ public sealed class LanTransport : IStudyTransport
             }
             Raise(new TransportEvent.Invited(id, hello));
             // An invitation nobody answers is dropped.
+            Connection waiting = connection;
             _ = Task.Delay(InvitationTimeout, cancellationToken).ContinueWith(_task =>
             {
-                if (_pending.TryGetValue(id, out var waiting) && waiting == connection && _pending.TryRemove(id, out _)) waiting.Close();
+                if (!_pending.TryRemove(KeyValuePair.Create(id, waiting))) return;
+                waiting.Close();
+                RaiseDisconnected(id);
             }, TaskScheduler.Default);
         }
-        catch (Exception error) when (error is IOException or SocketException or OperationCanceledException or CryptographicException or InvalidDataException)
+        catch (Exception error) when (error is IOException or SocketException or OperationCanceledException or CryptographicException or InvalidDataException or ObjectDisposedException)
         {
             connection?.Close();
             client.Dispose();
@@ -243,14 +267,20 @@ public sealed class LanTransport : IStudyTransport
         {
             connection.Close();
             if (_connections.TryGetValue(id, out var current) && current == connection && _connections.TryRemove(id, out _))
-                Raise(new TransportEvent.Disconnected(id));
+                RaiseDisconnected(id);
         }
     }
 
     private async Task SendOrDropAsync(Guid id, Connection connection, byte type, byte[] data)
     {
         try { await connection.WriteAsync(type, data, CancellationToken.None).ConfigureAwait(false); }
-        catch (Exception error) when (error is IOException or SocketException or ObjectDisposedException) { Disconnect(id); }
+        catch (Exception error) when (error is IOException or SocketException or ObjectDisposedException) { connection.Close(); } // the loop that reads from it tells the others
+    }
+
+    private void RaiseDisconnected(Guid id)
+    {
+        _dropped[id] = DateTimeOffset.Now;
+        Raise(new TransportEvent.Disconnected(id));
     }
 
     private void Raise(TransportEvent transportEvent)
@@ -286,7 +316,11 @@ public sealed class LanTransport : IStudyTransport
             try { await udp.SendAsync(packet, new IPEndPoint(IPAddress.Broadcast, _discoveryPort), cancellationToken).ConfigureAwait(false); }
             catch (Exception error) when (error is SocketException or ObjectDisposedException) { }
             foreach (var (id, peer) in _peers)
-                if (DateTimeOffset.Now - peer.LastSeen > LostAfter && _peers.TryRemove(id, out _)) Raise(new TransportEvent.Lost(id));
+                if (DateTimeOffset.Now - peer.LastSeen > LostAfter && _peers.TryRemove(id, out _))
+                {
+                    _dropped.TryRemove(id, out _);
+                    Raise(new TransportEvent.Lost(id));
+                }
             try { await Task.Delay(AnnounceEvery, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
         }
@@ -298,6 +332,12 @@ public sealed class LanTransport : IStudyTransport
         {
             UdpReceiveResult result;
             try { result = await udp.ReceiveAsync(cancellationToken).ConfigureAwait(false); }
+            // Windows reports here that an earlier packet did not arrive. The next one can still be received.
+            catch (SocketException) when (!cancellationToken.IsCancellationRequested)
+            {
+                if (!await PauseAsync(cancellationToken).ConfigureAwait(false)) return;
+                continue;
+            }
             catch (Exception error) when (error is SocketException or OperationCanceledException or ObjectDisposedException) { return; }
             if (ParseAnnouncement(result.Buffer) is not { } announcement || announcement.Id == _profile?.Id) continue;
             var endpoint = new IPEndPoint(result.RemoteEndPoint.Address, announcement.Port);
@@ -306,7 +346,8 @@ public sealed class LanTransport : IStudyTransport
             // A room never holds this many real people; a PC pretending to be hundreds is ignored.
             if (known is null && _peers.Count >= 60) continue;
             _peers[announcement.Id] = new Peer(announcement.Name, endpoint, DateTimeOffset.Now);
-            if (isNew) Raise(new TransportEvent.Found(announcement.Id, announcement.Name));
+            var isBack = _dropped.TryGetValue(announcement.Id, out var since) && DateTimeOffset.Now - since > FoundAgainAfter && _dropped.TryRemove(announcement.Id, out _);
+            if (isNew || isBack) Raise(new TransportEvent.Found(announcement.Id, announcement.Name));
         }
     }
 

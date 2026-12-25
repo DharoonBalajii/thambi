@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Thambi.Core;
@@ -5,8 +6,10 @@ using Thambi.Core.Ai;
 using Thambi.Core.Library;
 using Thambi.Core.Practice;
 using Thambi.Core.Study;
+using Thambi.Core.Sync;
 using Thambi.Services.Ai;
 using Thambi.Services.Library;
+using Thambi.Services.Storage;
 
 namespace Thambi.Services.Practice;
 
@@ -14,9 +17,10 @@ public sealed record QuizResult(AnswerVerdict Verdict, string Feedback, bool Add
 
 public sealed record QuizSession(string Title, IReadOnlyList<QuizQuestion> Questions, IReadOnlyList<StudySource> Sources)
 {
-    public Dictionary<Guid, QuizResult> Results { get; } = [];
+    /// <summary>Read by the page while a check in the background adds to it.</summary>
+    public ConcurrentDictionary<Guid, QuizResult> Results { get; } = new();
     /// <summary>What the student wrote, by question.</summary>
-    public Dictionary<Guid, string> Answers { get; } = [];
+    public ConcurrentDictionary<Guid, string> Answers { get; } = new();
     /// <summary>Questions the student said they were sure of before checking.</summary>
     public HashSet<Guid> Sure { get; } = [];
     /// <summary>Retrying mistakes: the notebook entry each question came from.</summary>
@@ -40,6 +44,8 @@ public sealed record QuizSession(string Title, IReadOnlyList<QuizQuestion> Quest
 /// </summary>
 public sealed class PracticeStore
 {
+    public const string CouldNotSave = "Your cards couldn't be saved on this PC. Check there is free space. Thambi keeps them and tries again.";
+
     private readonly string _file;
     private readonly IAnswerModel _model;
     private readonly StudyLibraryStore _library;
@@ -48,6 +54,7 @@ public sealed class PracticeStore
     private List<StudyCard> _cards = [];
     /// <summary>The cards file exists but could not be read: never overwritten.</summary>
     private bool _fileIsUnreadable;
+    private readonly SavedItems<StudyCard> _saved = new();
     private int _isWorking;
 
     private readonly StudyProgressStore? _progress;
@@ -68,6 +75,7 @@ public sealed class PracticeStore
         _library = library;
         _log = log ?? NullLog.Instance;
         Load();
+        _saved.Remember(_cards);
     }
 
     public event Action? Changed;
@@ -452,37 +460,110 @@ public sealed class PracticeStore
 
     private static ulong RandomSeed() => unchecked((ulong)Random.Shared.NextInt64());
 
+    // ---------------------------------------------------------------- the phone (Cloud/PhoneSyncStores.cs)
+
+    /// <summary>How the cards file was found at the start.</summary>
+    public StoreFile FileAtStart { get; private set; } = StoreFile.Read;
+
+    /// <summary>
+    /// Puts in what was changed on the phone. It is no review of this PC, and a card may have the same
+    /// front as another one: both sides go by the id. All of it is saved, or nothing is changed: false when
+    /// one of these cards is no longer as sync saw it. Throws when the file can't be written.
+    /// </summary>
+    /// <param name="seen">The cards sync decided with, by id.</param>
+    public bool TakeFromPhone(IReadOnlyList<SyncCard> changed, IReadOnlyCollection<string> removed, IReadOnlyDictionary<string, SyncCard> seen)
+    {
+        if (changed.Count == 0 && removed.Count == 0) return true;
+        lock (_gate)
+        {
+            var cards = _cards.ToList();
+            var places = new Dictionary<string, int>();
+            for (var i = 0; i < cards.Count; i++) places.TryAdd(SyncId.Text(cards[i].Id), i);
+            foreach (var id in changed.Select(card => card.Id).Concat(removed))
+                if ((places.TryGetValue(id, out var place) ? SyncCard.From(cards[place]) : null) != seen.GetValueOrDefault(id)) return false;
+            foreach (var card in changed)
+            {
+                var isHere = places.TryGetValue(card.Id, out var place);
+                if (card.ToStudyCard(isHere ? cards[place] : null) is not { } fresh) continue;
+                if (isHere) cards[place] = fresh;
+                else
+                {
+                    places[card.Id] = cards.Count;
+                    cards.Add(fresh);
+                }
+            }
+            cards.RemoveAll(card => removed.Contains(SyncId.Text(card.Id)));
+            WriteFile(cards);
+            _cards = cards;
+            _saved.Remember(cards);
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>Whether the file holds every card there is now. What a failed save left out is written first.</summary>
+    public bool IsSaved()
+    {
+        lock (_gate)
+        {
+            if (_saved.Are(_cards)) return true;
+            try
+            {
+                if (!File.Exists(_file) || File.ReadAllText(_file) != FileText(_cards)) WriteFile(_cards);
+                _saved.Remember(_cards);
+                return true;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                _log.Warn($"Flashcards are not saved yet: {error.GetType().Name}");
+                return false;
+            }
+        }
+    }
+
+    private static string FileText(List<StudyCard> cards) => JsonSerializer.Serialize(cards.Select(StoredCard.From).ToList(), StoredJson.Options);
+
+    /// <summary>Call with <see cref="_gate"/> held. An unreadable file is kept beside the new one.</summary>
+    private void WriteFile(List<StudyCard> cards)
+    {
+        if (_fileIsUnreadable && File.Exists(_file)) File.Copy(_file, _file + ".unreadable", overwrite: true);
+        _fileIsUnreadable = false;
+        DataFiles.Write(_file, FileText(cards));
+    }
+
     // ---------------------------------------------------------------- file
 
     private void Load()
     {
         try
         {
-            if (!File.Exists(_file)) return;
-            var stored = JsonSerializer.Deserialize<List<StoredCard>>(File.ReadAllText(_file), StoredJson.Options) ?? [];
-            _cards = stored.Select(s => s.ToCard()).ToList();
+            if (!File.Exists(_file)) { FileAtStart = StoreFile.Missing; return; }
+            var stored = JsonSerializer.Deserialize<List<StoredCard>>(DataFiles.ReadText(_file), StoredJson.Options) ?? [];
+            _cards = stored.OfType<StoredCard>().Select(s => s.ToCard()).ToList();
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
         {
             _fileIsUnreadable = true;
+            FileAtStart = error is JsonException ? StoreFile.Damaged : StoreFile.OutOfReach;
             _log.Warn($"Flashcards could not be read: {error.GetType().Name}");
         }
     }
 
+    /// <summary>
+    /// Writes all cards. A full disk or a virus scanner is said on the page, not thrown: this runs from
+    /// buttons, the cards are still here, and the next save that works writes them all.
+    /// </summary>
     private void Save()
     {
-        lock (_gate)
+        try
         {
-            if (_fileIsUnreadable)
-            {
-                // Keep the unreadable file beside the new one instead of losing it.
-                File.Copy(_file, _file + ".unreadable", overwrite: true);
-                _fileIsUnreadable = false;
-            }
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            var temporary = _file + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(_cards.Select(StoredCard.From).ToList(), StoredJson.Options));
-            File.Move(temporary, _file, overwrite: true);
+            lock (_gate) WriteFile(_cards);
+            if (ErrorText == CouldNotSave) ErrorText = null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.Warn($"Flashcards could not be saved: {error.GetType().Name}");
+            ErrorText = CouldNotSave;
         }
         Changed?.Invoke();
     }
@@ -538,12 +619,13 @@ internal sealed class StoredCard
         SourceLabel = SourceLabel,
         Page = Page,
         Origin = Enum.TryParse<CardOrigin>(Origin, ignoreCase: true, out var origin) ? origin : CardOrigin.Material,
-        CreatedAt = StoredJson.AppleReferenceDate.AddSeconds(CreatedAt),
+        CreatedAt = DataFiles.FromAppleSeconds(CreatedAt) ?? StoredJson.AppleReferenceDate,
         State = Enum.TryParse<CardState>(State, ignoreCase: true, out var state) ? state : CardState.New,
         Stability = Stability,
         Difficulty = Difficulty,
-        Due = StoredJson.AppleReferenceDate.AddSeconds(Due),
-        LastReview = LastReview is { } last ? StoredJson.AppleReferenceDate.AddSeconds(last) : null,
+        // A damaged date means now: the card is asked, and gets a good one.
+        Due = DataFiles.FromAppleSeconds(Due) ?? StoredJson.AppleReferenceDate,
+        LastReview = LastReview is { } last ? DataFiles.FromAppleSeconds(last) : null,
         ReviewCount = ReviewCount,
         LapseCount = LapseCount,
     };

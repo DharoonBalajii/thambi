@@ -203,6 +203,15 @@ public class NoteFileRulesTests
         Assert.Equal(198, family.Length);
     }
 
+    [Theory]
+    [InlineData("# Deadlock\n\nCircular wait", "Deadlock", "Circular wait")]
+    [InlineData("### **Paging** in short\r\n- one\r\n- two\r\n", "Paging in short", "- one\n- two")]
+    [InlineData("Paging splits memory.\nMore.", "Paging splits memory.", "Paging splits memory.\nMore.")]
+    [InlineData("# Only a heading", "Only a heading", "")]
+    [InlineData("  ", "Notes from Thambi", "")]
+    public void NotesThambiWrote_GetTheirHeadingAsTitle(string markdown, string title, string text) =>
+        Assert.Equal((title, text), NoteFileRules.FromWritten(markdown));
+
     [Fact]
     public void Document_IsReadBack()
     {

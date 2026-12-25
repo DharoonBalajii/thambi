@@ -8,6 +8,7 @@ using Thambi.Core.Social;
 using Thambi.Services.Library;
 using Thambi.Services.Net;
 using Thambi.Services.Practice;
+using Thambi.Services.Storage;
 
 namespace Thambi.Services.Social;
 
@@ -19,7 +20,7 @@ public sealed record StudyInvitation(StudyFriend From, string? Subject, int Minu
 
 /// <summary>
 /// Friends, their live study status and the conversations with them (StudySocialStore.swift), in
-/// Friends\ on this PC, sent friend to friend through an <see cref="IStudyTransport"/>.
+/// Friends\ on this PC (sealed, <see cref="SealedFiles"/>), sent friend to friend through an <see cref="IStudyTransport"/>.
 /// Off until the student turns it on. While on, this PC is visible by name to others nearby who
 /// also turned it on; status and messages go only to accepted friends who proved the shared token.
 /// </summary>
@@ -39,7 +40,14 @@ public sealed class FriendsStore : IDisposable
     private readonly StudyLibraryStore? _library;
     private readonly IThambiLog _log;
     private readonly NetworkGate? _door;
+    private readonly SealedFiles? _files;
     private readonly object _gate = new();
+    /// <summary>Held while the connection is started or stopped, so that a start on another thread can't come
+    /// after the student switched it off. Taken before <see cref="_gate"/>.</summary>
+    private readonly object _transportGate = new();
+    private bool _isClosed;
+    /// <summary>Held from the copy to the disk, so that an older copy never lands on a newer one. Taken before <see cref="_gate"/>.</summary>
+    private readonly object _saveGate = new();
 
     private StudyProfile _profile;
     private List<StudyFriend> _friends = [];
@@ -53,13 +61,22 @@ public sealed class FriendsStore : IDisposable
     private readonly Dictionary<Guid, string> _outgoingTokens = [];
     private readonly Dictionary<Guid, List<DateTimeOffset>> _recentArrivals = [];
     private Timer? _statusTimer;
+    /// <summary>False while the saved friends can't be opened. Until then no one is connected and nothing is saved, so the saved ones are never written over.</summary>
+    private bool _hasLoaded;
+    /// <summary>False while this PC's own id can't be read. Friends know this PC by it, so another one is never written over it.</summary>
+    private bool _hasProfile;
+    /// <summary>The id is on the disk. Without that no one is met: after a restart they would not know this PC.</summary>
+    private bool _profileIsSaved;
+    private Timer? _nextTry;
 
     /// <param name="gate">Asked before other PCs can see this one: private mode closes it whatever the
     /// switch says. Without it only the switch counts (tests, with a transport of their own).</param>
+    /// <param name="files">Seals friends and messages on the disk. Without it they are open files.</param>
     public FriendsStore(string friendsDirectory, IStudyTransport transport, Func<bool> isEnabled, Action<bool> saveEnabled, string defaultName,
-        StudyProgressStore? progress = null, FocusTimer? focus = null, PracticeStore? practice = null, StudyLibraryStore? library = null, IThambiLog? log = null, NetworkGate? gate = null)
+        StudyProgressStore? progress = null, FocusTimer? focus = null, PracticeStore? practice = null, StudyLibraryStore? library = null, IThambiLog? log = null, NetworkGate? gate = null, SealedFiles? files = null, bool startsLater = false)
     {
         _directory = friendsDirectory;
+        _files = files;
         _transport = transport;
         _isEnabled = isEnabled;
         _saveEnabled = saveEnabled;
@@ -69,12 +86,11 @@ public sealed class FriendsStore : IDisposable
         _library = library;
         _log = log ?? NullLog.Instance;
         _door = gate;
-        _profile = LoadProfile() ?? new StudyProfile(Guid.NewGuid(), StudySocial.CleanedName(defaultName));
-        _friends = LoadFriends();
-        _messages = LoadMessages();
+        _profile = new StudyProfile(Guid.NewGuid(), StudySocial.CleanedName(defaultName));
+        LoadSaved();
         _transport.Event += Handle;
         if (_focus is not null) _focus.Changed += BroadcastStatus;
-        if (IsEnabled) StartTransport();
+        if (!startsLater) StartIfOn();
     }
 
     public event Action? Changed;
@@ -111,15 +127,33 @@ public sealed class FriendsStore : IDisposable
             if (name.Length == 0 || name == _profile.Name) return;
             _profile = _profile with { Name = name };
         }
-        SaveProfile();
+        WriteProfile();
         if (IsEnabled) StartTransport();
         Changed?.Invoke();
     }
 
-    private void StartTransport()
+    /// <summary>Starts, when it is switched on. For after the window is there, and for when the student has
+    /// just agreed to the privacy policy. Any thread.</summary>
+    public void StartIfOn()
     {
+        if (IsEnabled) StartTransport();
+    }
+
+    private void StartTransport() { lock (_transportGate) StartTransportUnlocked(); }
+
+    private void StartTransportUnlocked()
+    {
+        if (_isClosed || !IsEnabled) return;
         if (_door is not null && !_door.IsOpen(NetworkDoor.Purpose.LocalNetwork)) return;
-        SaveProfile();
+        if (!LoadSaved() || !SaveProfile())
+        {
+            lock (_gate)
+            {
+                _nextTry?.Dispose();
+                _nextTry = new Timer(_ => { if (IsEnabled) StartTransport(); }, null, TimeSpan.FromSeconds(60), Timeout.InfiniteTimeSpan);
+            }
+            return;
+        }
         lock (_gate) { _connected.Clear(); _verified.Clear(); _nearby.Clear(); }
         try { _transport.Start(Profile); }
         catch (Exception error) when (error is System.Net.Sockets.SocketException or IOException)
@@ -139,9 +173,13 @@ public sealed class FriendsStore : IDisposable
 
     private void StopTransport()
     {
-        _statusTimer?.Dispose();
-        _statusTimer = null;
-        _transport.Stop();
+        lock (_transportGate)
+        {
+            lock (_gate) _nextTry?.Dispose();
+            _statusTimer?.Dispose();
+            _statusTimer = null;
+            _transport.Stop();
+        }
         lock (_gate) { _connected.Clear(); _verified.Clear(); _nearby.Clear(); _incoming.Clear(); _sentRequests.Clear(); _outgoingTokens.Clear(); }
     }
 
@@ -189,9 +227,12 @@ public sealed class FriendsStore : IDisposable
 
     public void Answer(FriendRequest request, bool accept)
     {
+        // They may have gone, or the minute an invitation waits is over. A friend added now would be one
+        // on this PC only, and could not be asked again.
+        if (accept && _transport.ChannelBinding(request.Id) is null) accept = false;
         lock (_gate)
         {
-            _incoming.RemoveAll(r => r.Id == request.Id);
+            if (_incoming.RemoveAll(r => r.Id == request.Id) == 0) accept = false;
             if (accept)
             {
                 _friends.RemoveAll(f => f.Id == request.Id);
@@ -379,6 +420,8 @@ public sealed class FriendsStore : IDisposable
                     _verified.Remove(id);
                     _sentRequests.Remove(id);
                     _outgoingTokens.Remove(id);
+                    // Nobody waits for the answer any more.
+                    if (_transport.ChannelBinding(id) is null) _incoming.RemoveAll(r => r.Id == id);
                 }
                 break;
             case TransportEvent.Received(var id, var data):
@@ -457,10 +500,15 @@ public sealed class FriendsStore : IDisposable
 
     public void Dispose()
     {
-        _statusTimer?.Dispose();
         _transport.Event -= Handle;
         if (_focus is not null) _focus.Changed -= BroadcastStatus;
-        _transport.Stop();
+        lock (_transportGate)
+        {
+            _isClosed = true;
+            lock (_gate) _nextTry?.Dispose();
+            _statusTimer?.Dispose();
+            _transport.Stop();
+        }
     }
 
     // ---------------------------------------------------------------- files (this PC's own format)
@@ -469,22 +517,41 @@ public sealed class FriendsStore : IDisposable
 
     private void Write(string name, string json)
     {
+        lock (_gate) DataFiles.Write(FileOf(name), json);
+    }
+
+    /// <summary>False when this PC's id is not on the disk.</summary>
+    private bool SaveProfile()
+    {
+        try { WriteProfile(); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _log.Warn($"The profile for friends could not be saved: {error.GetType().Name}"); }
+        lock (_gate) return _profileIsSaved;
+    }
+
+    private void WriteProfile()
+    {
         lock (_gate)
         {
-            Directory.CreateDirectory(_directory);
-            var temporary = FileOf(name) + ".tmp";
-            File.WriteAllText(temporary, json);
-            File.Move(temporary, FileOf(name), overwrite: true);
+            if (!_hasProfile) return;
+            Write("profile.json", new JsonObject { ["id"] = Profile.Id.ToString("D").ToUpperInvariant(), ["name"] = Profile.Name }.ToJsonString());
+            _profileIsSaved = true;
         }
     }
 
-    private void SaveProfile() => Write("profile.json", new JsonObject { ["id"] = Profile.Id.ToString("D").ToUpperInvariant(), ["name"] = Profile.Name }.ToJsonString());
+    /// <summary>In a sealed file, or an open one without <see cref="_files"/>.</summary>
+    private void WriteSealed(string name, string json)
+    {
+        if (!Volatile.Read(ref _hasLoaded)) return;
+        if (_files is null) Write(name, json);
+        else _files.Save(FileOf(name), json);
+    }
 
     private void SaveFriends()
     {
-        JsonArray array;
-        lock (_gate)
-            array = new JsonArray(_friends.Select(f => (JsonNode)new JsonObject
+        lock (_saveGate)
+        {
+            JsonArray array;
+            lock (_gate) array = new JsonArray(_friends.Select(f => (JsonNode)new JsonObject
             {
                 ["id"] = f.Id.ToString("D").ToUpperInvariant(),
                 ["name"] = f.Name,
@@ -492,10 +559,16 @@ public sealed class FriendsStore : IDisposable
                 ["token"] = f.Token,
                 ["lastSeen"] = f.LastSeen?.ToUnixTimeMilliseconds(),
             }).ToArray());
-        Write("friends.json", array.ToJsonString());
+            WriteSealed("friends.json", array.ToJsonString());
+        }
     }
 
     private void SaveMessages()
+    {
+        lock (_saveGate) SaveMessagesInOrder();
+    }
+
+    private void SaveMessagesInOrder()
     {
         string json;
         lock (_gate)
@@ -504,58 +577,93 @@ public sealed class FriendsStore : IDisposable
             // Each message in the same shape the wire carries.
             json = "[" + string.Join(",", _messages.Select(m => Encoding.UTF8.GetString(new StudyWire.Message(m).Encoded() ?? "null"u8.ToArray()))) + "]";
         }
-        Write("messages.json", json);
+        WriteSealed("messages.json", json);
     }
 
-    private StudyProfile? LoadProfile()
+    /// <summary>This PC's id and name. False when they are there and can't be read right now. Call with <see cref="_gate"/> held.</summary>
+    private bool LoadProfile()
     {
+        if (_hasProfile) return true;
+        var path = FileOf("profile.json");
         try
         {
-            if (!File.Exists(FileOf("profile.json"))) return null;
-            var node = JsonNode.Parse(File.ReadAllText(FileOf("profile.json")));
-            return Guid.TryParse(node?["id"]?.GetValue<string>(), out var id) ? new StudyProfile(id, StudySocial.CleanedName(node!["name"]?.GetValue<string>() ?? "")) : null;
+            if (File.Exists(path))
+            {
+                var node = JsonNode.Parse(DataFiles.ReadText(path));
+                if (node is null || !Guid.TryParse(node["id"]?.GetValue<string>(), out var id)) throw new JsonException("No id in it");
+                _profile = new StudyProfile(id, StudySocial.CleanedName(node["name"]?.GetValue<string>() ?? ""));
+                _profileIsSaved = true;
+            }
         }
-        catch (Exception error) when (error is JsonException or IOException or InvalidOperationException) { return null; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _log.Warn($"The profile for friends could not be read: {error.GetType().Name}");
+            return false;
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
+        {
+            if (!DataFiles.MoveAside(path, "The profile for friends", _log)) return false;
+        }
+        _hasProfile = true;
+        return true;
     }
 
-    private List<StudyFriend> LoadFriends()
+    /// <summary>True when they were moved aside because they could not be opened.</summary>
+    public bool WereSetAside { get; private set; }
+
+    /// <summary>Friends and messages from the last time. False when they can't be opened right now.</summary>
+    private bool LoadSaved()
     {
-        try
+        lock (_gate)
         {
-            if (!File.Exists(FileOf("friends.json"))) return [];
-            return (JsonNode.Parse(File.ReadAllText(FileOf("friends.json"))) as JsonArray ?? [])
-                .Select(n => Guid.TryParse(n?["id"]?.GetValue<string>(), out var id) && n!["token"]?.GetValue<string>() is { Length: > 0 } token
-                    ? new StudyFriend
-                    {
-                        Id = id,
-                        Name = n["name"]?.GetValue<string>() ?? "Friend",
-                        Token = token,
-                        AddedAt = DateTimeOffset.FromUnixTimeMilliseconds(n["addedAt"]?.GetValue<long>() ?? 0),
-                        LastSeen = n["lastSeen"]?.GetValue<long>() is { } seen ? DateTimeOffset.FromUnixTimeMilliseconds(seen) : null,
-                    }
-                    : null)
-                .OfType<StudyFriend>().ToList();
-        }
-        catch (Exception error) when (error is JsonException or IOException or InvalidOperationException)
-        {
-            _log.Warn($"Friends could not be read: {error.GetType().Name}");
-            return [];
+            if (_hasLoaded) return true;
+            if (!LoadProfile()) return false;
+            if (_files is null)
+            {
+                _friends = ReadOpen<StudyFriend>("friends.json", ReadFriends) ?? [];
+                _messages = ReadOpen<StudyMessage>("messages.json", ReadMessages) ?? [];
+            }
+            else
+            {
+                var friends = _files.Load<List<StudyFriend>>(FileOf("friends.json"), ReadFriends);
+                var messages = _files.Load<List<StudyMessage>>(FileOf("messages.json"), ReadMessages);
+                WereSetAside |= friends.State == SealedState.SetAside || messages.State == SealedState.SetAside;
+                if (friends.Or([]) is not { } savedFriends || messages.Or([]) is not { } savedMessages) return false;
+                _friends = savedFriends;
+                _messages = savedMessages;
+            }
+            Volatile.Write(ref _hasLoaded, true);
+            return true;
         }
     }
 
-    private List<StudyMessage> LoadMessages()
+    private List<T>? ReadOpen<T>(string name, Func<string, List<T>?> read)
     {
-        try
+        try { return File.Exists(FileOf(name)) ? read(File.ReadAllText(FileOf(name))) : null; }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException or FormatException)
         {
-            if (!File.Exists(FileOf("messages.json"))) return [];
-            return (JsonNode.Parse(File.ReadAllText(FileOf("messages.json"))) as JsonArray ?? [])
-                .Select(n => n is null ? null : StudyWire.Decoded(Encoding.UTF8.GetBytes(n.ToJsonString())) as StudyWire.Message)
-                .OfType<StudyWire.Message>().Select(m => m.Value).ToList();
-        }
-        catch (Exception error) when (error is JsonException or IOException or InvalidOperationException)
-        {
-            _log.Warn($"Messages could not be read: {error.GetType().Name}");
-            return [];
+            _log.Warn($"Friends or messages could not be read: {error.GetType().Name}");
+            return null;
         }
     }
+
+    /// <summary>Null when it is no list.</summary>
+    private static List<StudyFriend>? ReadFriends(string json) =>
+        (JsonNode.Parse(json) as JsonArray)?
+            .Select(n => Guid.TryParse(n?["id"]?.GetValue<string>(), out var id) && n!["token"]?.GetValue<string>() is { Length: > 0 } token
+                ? new StudyFriend
+                {
+                    Id = id,
+                    Name = n["name"]?.GetValue<string>() ?? "Friend",
+                    Token = token,
+                    AddedAt = DateTimeOffset.FromUnixTimeMilliseconds(n["addedAt"]?.GetValue<long>() ?? 0),
+                    LastSeen = n["lastSeen"]?.GetValue<long>() is { } seen ? DateTimeOffset.FromUnixTimeMilliseconds(seen) : null,
+                }
+                : null)
+            .OfType<StudyFriend>().ToList();
+
+    private static List<StudyMessage>? ReadMessages(string json) =>
+        (JsonNode.Parse(json) as JsonArray)?
+            .Select(n => n is null ? null : StudyWire.Decoded(Encoding.UTF8.GetBytes(n.ToJsonString())) as StudyWire.Message)
+            .OfType<StudyWire.Message>().Select(m => m.Value).ToList();
 }

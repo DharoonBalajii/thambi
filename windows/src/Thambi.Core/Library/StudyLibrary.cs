@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Thambi.Core.Study;
 
 namespace Thambi.Core.Library;
 
@@ -55,6 +56,8 @@ public sealed record StudyMaterial
     public IReadOnlyList<int> PagesReadWithAi { get; init; } = [];
     /// <summary>Its text reads like noise (an old Tamil or Hindi font, a script this PC can't recognise) or there is none.</summary>
     public bool LooksGarbled { get; init; }
+    /// <summary>The PDF had text nobody can see on its pages, and that was left out (<see cref="HiddenText"/>).</summary>
+    public bool LeftOutHiddenText { get; init; }
 }
 
 public sealed record StudyPassage(Guid MaterialId, int? Page, string Text, float[]? Meaning = null)
@@ -194,13 +197,15 @@ public static class StudyLibrary
         {
             var word = current.ToString();
             current.Clear();
-            if (word.Length <= 1 && !(word.Length == 1 && char.IsDigit(word[0]))) return;
+            // One letter says nothing, with or without its vowel sign.
+            if (word.Count(c => !Study.ReadableText.IsMark(c)) <= 1 && !(word.Length == 1 && char.IsDigit(word[0]))) return;
             if (StopWords.Contains(word)) return;
             words.Add(Stem(word));
         }
         foreach (var character in text.ToLowerInvariant())
         {
-            if (char.IsLetterOrDigit(character)) current.Append(character);
+            // The vowel signs of Tamil and Hindi are marks, not letters: they belong to their word.
+            if (char.IsLetterOrDigit(character) || (current.Length > 0 && (Study.ReadableText.IsMark(character) || character is '\u200C' or '\u200D'))) current.Append(character);
             else Flush();
         }
         Flush();
@@ -224,29 +229,39 @@ public static class StudyLibrary
 
     // ---------------------------------------------------------------- search
 
-    /// <summary>A ready-to-search copy of the library. Built once after the library changes.</summary>
+    /// <summary>
+    /// A ready-to-search copy of the library. Built once after the library changes. For each word it has the
+    /// passages the word is in, and not for each passage its words: the same words come back in thousands of
+    /// passages, and would be kept thousands of times.
+    /// </summary>
     public sealed class SearchIndex
     {
         public IReadOnlyList<StudyPassage> Passages { get; }
-        internal readonly Dictionary<string, int>[] WordCounts;
+        /// <summary>A passage a word is in, and how often.</summary>
+        internal readonly record struct Place(int Passage, int Count);
+        /// <summary>In the order of the passages.</summary>
+        internal readonly Dictionary<string, Place[]> Places;
         internal readonly int[] PassageLengths;
-        internal readonly Dictionary<string, int> DocumentFrequency = new();
         internal readonly double AverageLength;
 
         public SearchIndex(IReadOnlyList<StudyPassage> passages)
         {
             Passages = passages;
-            WordCounts = new Dictionary<string, int>[passages.Count];
             PassageLengths = new int[passages.Count];
+            var places = new Dictionary<string, List<Place>>();
             for (var i = 0; i < passages.Count; i++)
             {
                 var words = SearchWords(passages[i].Text);
-                var counts = new Dictionary<string, int>();
-                foreach (var word in words) counts[word] = counts.GetValueOrDefault(word) + 1;
-                foreach (var word in counts.Keys) DocumentFrequency[word] = DocumentFrequency.GetValueOrDefault(word) + 1;
-                WordCounts[i] = counts;
+                foreach (var word in words)
+                {
+                    if (!places.TryGetValue(word, out var list)) places[word] = list = [];
+                    if (list.Count > 0 && list[^1].Passage == i) list[^1] = new Place(i, list[^1].Count + 1);
+                    else list.Add(new Place(i, 1));
+                }
                 PassageLengths[i] = Math.Max(1, words.Count);
             }
+            Places = new Dictionary<string, Place[]>(places.Count);
+            foreach (var (word, list) in places) Places[word] = list.ToArray();
             AverageLength = passages.Count == 0 ? 1 : PassageLengths.Average();
         }
 
@@ -265,11 +280,12 @@ public static class StudyLibrary
         const double k1 = 1.4, b = 0.75;
         foreach (var word in questionWords)
         {
-            if (!index.DocumentFrequency.TryGetValue(word, out var frequency)) continue;
+            if (!index.Places.TryGetValue(word, out var places)) continue;
+            var frequency = places.Length;
             var inverse = Math.Log(1 + (passageCount - frequency + 0.5) / (frequency + 0.5));
-            for (var i = 0; i < index.Passages.Count; i++)
+            foreach (var (i, count) in places)
             {
-                if (!allowed(i) || !index.WordCounts[i].TryGetValue(word, out var count)) continue;
+                if (!allowed(i)) continue;
                 double termFrequency = count;
                 var lengthRatio = index.PassageLengths[i] / index.AverageLength;
                 scores[i] = scores.GetValueOrDefault(i) + inverse * (termFrequency * (k1 + 1)) / (termFrequency + k1 * (1 - b + b * lengthRatio));
@@ -326,8 +342,10 @@ public static class StudyLibrary
         }
         matches.Sort((x, y) => y.Score.CompareTo(x.Score));
 
-        // Neighbouring overlapping passages say the same thing twice: keep the better one.
+        // Neighbouring overlapping passages say the same thing twice: keep the better one. The same text in
+        // two files counts once, however it is written.
         var chosen = new List<Match>();
+        var chosenTexts = new HashSet<string>();
         foreach (var match in matches)
         {
             var passage = index.Passages[match.PassageIndex];
@@ -337,10 +355,62 @@ public static class StudyLibrary
                 return otherPassage.MaterialId == passage.MaterialId && Math.Abs(other.PassageIndex - match.PassageIndex) == 1 && otherPassage.Page == passage.Page;
             });
             if (isNearDuplicate) continue;
+            if (LettersAndDigits(passage.Text) is { Length: > 0 } text && !chosenTexts.Add(text)) continue;
             chosen.Add(match);
             if (chosen.Count == limit) break;
         }
         return chosen;
+    }
+
+    private static string LettersAndDigits(string text) =>
+        string.Concat(text.ToLowerInvariant().Where(c => char.IsLetter(c) || char.IsNumber(c) || ReadableText.IsMark(c)));
+
+    /// <summary>
+    /// The passages worth paying for: the best two, and later ones only when they are at least half as good
+    /// as the best. Not for Restricted mode, where the answer may come from the passages alone.
+    /// </summary>
+    /// <param name="matches">Best first, as <see cref="Search"/> gives them.</param>
+    public static IReadOnlyList<Match> WithoutWeakMatches(IReadOnlyList<Match> matches) =>
+        matches.Where((match, index) => index < 2 || match.Score >= matches[0].Score / 2).ToArray();
+
+    // ---------------------------------------------------------------- headers and footers
+
+    private static readonly Regex Digits = new(@"\d+", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Leaves out what stands at the top or bottom of most pages: the course name, the page number. In every
+    /// passage it would cost money and match questions it says nothing about. The pages stay as many as they
+    /// were, because a passage's page number is its place in this list.
+    /// </summary>
+    public static IReadOnlyList<string> WithoutRepeatedEdges(IReadOnlyList<string> pages)
+    {
+        if (pages.Count < 4) return pages;
+        var linesOfPages = pages.Select(page => page.ReplaceLineEndings("\n").Split('\n')).ToArray();
+        // Where the first two and the last two lines with something in them are.
+        static HashSet<int> Edges(string[] lines)
+        {
+            var filled = Enumerable.Range(0, lines.Length).Where(i => !string.IsNullOrWhiteSpace(lines[i])).ToArray();
+            return filled.Take(2).Concat(filled.TakeLast(2)).ToHashSet();
+        }
+        // "Page 9" and "Page 10" are the same line. Null for one too long to be a header.
+        static string? EdgeText(string line)
+        {
+            var text = line.Trim();
+            return ReadableText.Count(text) > 80 ? null : Digits.Replace(text, "#");
+        }
+        var pagesWith = new Dictionary<string, int>();
+        foreach (var lines in linesOfPages)
+            foreach (var text in Edges(lines).Select(i => EdgeText(lines[i])).OfType<string>().Distinct())
+                pagesWith[text] = pagesWith.GetValueOrDefault(text) + 1;
+        var repeated = pagesWith.Where(entry => entry.Value * 10 >= pages.Count * 6).Select(entry => entry.Key).ToHashSet();
+        if (repeated.Count == 0) return pages;
+        var cleaned = linesOfPages.Select(lines =>
+        {
+            var edges = Edges(lines);
+            return string.Join('\n', lines.Where((line, i) => !edges.Contains(i) || EdgeText(line) is not { } text || !repeated.Contains(text)));
+        }).ToArray();
+        // Pages that say nothing else (a form printed many times) are better kept as they are.
+        return cleaned.All(string.IsNullOrWhiteSpace) ? pages : cleaned;
     }
 
     /// <summary>
@@ -480,6 +550,14 @@ public static class StudyLibrary
         "txt" or "md" or "markdown" or "csv" or "tex" or "py" or "java" or "c" or "cpp" or "cs" or "swift" or "js" or "kt" or "sql" => MaterialKind.Text,
         _ => null,
     };
+
+    /// <summary>
+    /// Whether a click may open the original in its usual program. Not every kind the library reads:
+    /// Windows doesn't show a .js or .py file, it runs it.
+    /// </summary>
+    public static bool MayOpenInProgram(string fileExtension) => fileExtension.TrimStart('.').ToLowerInvariant()
+        is "pdf" or "docx" or "rtf" or "odt" or "html" or "htm" or "pptx" or "png" or "jpg" or "jpeg" or "tiff" or "tif" or "gif" or "bmp" or "webp" or "heic"
+        or "txt" or "md" or "markdown" or "csv";
 
     /// <summary>A subject name from a folder name: "DBMS_unit" -> "DBMS unit"; nothing -> "General".</summary>
     public static string CleanedSubjectName(string raw)

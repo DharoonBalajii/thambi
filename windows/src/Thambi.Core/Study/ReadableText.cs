@@ -23,6 +23,14 @@ public static class ReadableText
         return text[..end];
     }
 
+    /// <summary>At most this many characters from the end, never half of one.</summary>
+    public static string Suffix(string text, int count)
+    {
+        if (text.Length <= count) return text;
+        var starts = StringInfo.ParseCombiningCharacters(text);
+        return starts.Length <= count ? text : count <= 0 ? "" : text[starts[^count]..];
+    }
+
     /// <summary>For comparing and searching: small letters, and one way of writing each letter with its marks.</summary>
     public static string Comparable(string text) => Composed(text.ToLowerInvariant());
 

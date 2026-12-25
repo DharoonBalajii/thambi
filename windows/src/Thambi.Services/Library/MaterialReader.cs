@@ -15,7 +15,13 @@ public sealed class MaterialReadException(string fileName, string reason) : Exce
 }
 
 /// <summary>The text of a material, one entry per page (or per slide).</summary>
-public sealed record MaterialText(IReadOnlyList<string> PageTexts, int PagesReadFromPictures);
+public sealed record MaterialText(IReadOnlyList<string> PageTexts, int PagesReadFromPictures)
+{
+    /// <summary>All pages of a PDF, also those past the ones that were read.</summary>
+    public int? PageCount { get; init; }
+    /// <summary>Something on a page can't be seen by a reader, and was left out (<see cref="HiddenText"/>).</summary>
+    public bool LeftOutHiddenText { get; init; }
+}
 
 /// <summary>
 /// Reads study materials without Office installed (port of StudyMaterialReader):
@@ -31,7 +37,8 @@ public sealed class MaterialReader(IOcrEngine? ocr = null)
     public const int MaximumPicturePages = 80;
     private const long MaximumZipPartBytes = 8_000_000;
 
-    public async Task<MaterialText> ReadAsync(string path, MaterialKind kind, CancellationToken cancellationToken)
+    /// <param name="maximumPages">Of a PDF, only its first pages: a file that goes with one question needs no more.</param>
+    public async Task<MaterialText> ReadAsync(string path, MaterialKind kind, CancellationToken cancellationToken, int maximumPages = MaximumPages)
     {
         var name = Path.GetFileName(path);
         var info = new FileInfo(path);
@@ -42,7 +49,7 @@ public sealed class MaterialReader(IOcrEngine? ocr = null)
         switch (kind)
         {
             case MaterialKind.Pdf:
-                return await ReadPdfAsync(path, name, cancellationToken).ConfigureAwait(false);
+                return await ReadPdfAsync(path, name, Math.Min(maximumPages, MaximumPages), cancellationToken).ConfigureAwait(false);
             case MaterialKind.Image:
                 if (ocr is null) throw new MaterialReadException(name, "reading pictures needs Windows text recognition");
                 return new MaterialText([await ocr.RecognizeImageFileAsync(path, cancellationToken).ConfigureAwait(false) ?? ""], 1);
@@ -59,10 +66,23 @@ public sealed class MaterialReader(IOcrEngine? ocr = null)
         }
     }
 
-    private async Task<MaterialText> ReadPdfAsync(string path, string name, CancellationToken cancellationToken)
+    /// <summary>How many pages of a PDF are read, or null when it can't be opened.</summary>
+    public static int? PdfPageCount(string path)
+    {
+        try
+        {
+            using var document = PdfDocument.Open(path);
+            return Math.Min(document.NumberOfPages, MaximumPages);
+        }
+        catch (Exception) { return null; } // moved, damaged or locked with a password
+    }
+
+    private async Task<MaterialText> ReadPdfAsync(string path, string name, int maximumPages, CancellationToken cancellationToken)
     {
         var pages = new List<string>();
         var picturePages = 0;
+        var pageCount = 0;
+        var leftOutHiddenText = false;
         PdfDocument document;
         try { document = PdfDocument.Open(path); }
         catch (Exception error) when (error is not OperationCanceledException)
@@ -71,12 +91,17 @@ public sealed class MaterialReader(IOcrEngine? ocr = null)
         }
         using (document)
         {
-            var count = Math.Min(document.NumberOfPages, MaximumPages);
+            pageCount = document.NumberOfPages;
+            var count = Math.Min(pageCount, maximumPages);
             for (var number = 1; number <= count; number++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 string text;
-                try { text = string.Join(" ", document.GetPage(number).GetWords().Select(w => w.Text)); }
+                try
+                {
+                    (text, var leftOut) = PdfPageText.Read(document.GetPage(number));
+                    leftOutHiddenText |= leftOut;
+                }
                 catch (Exception) { text = ""; }
                 // A scanned page has no text layer: read it from its picture instead.
                 if (text.Trim().Length < 25 && ocr is not null && picturePages < MaximumPicturePages)
@@ -91,7 +116,7 @@ public sealed class MaterialReader(IOcrEngine? ocr = null)
                 pages.Add(text);
             }
         }
-        return new MaterialText(pages, picturePages);
+        return new MaterialText(pages, picturePages) { PageCount = pageCount, LeftOutHiddenText = leftOutHiddenText };
     }
 
     /// <summary>Slide texts in slide order: each &lt;a:t&gt; run on its own line, speaker notes after.</summary>
@@ -135,14 +160,27 @@ public sealed class MaterialReader(IOcrEngine? ocr = null)
         const string w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         var text = new StringBuilder();
         using var reader = SafeXmlReader(body);
-        while (reader.Read())
+        var isInText = reader.Read();
+        while (isInText)
         {
-            if (reader.NamespaceURI != w) continue;
+            if (reader is { NodeType: XmlNodeType.Element, LocalName: "t", NamespaceURI: w })
+            {
+                // This already goes on to what comes next, which can be a tab or a break.
+                text.Append(reader.ReadElementContentAsString());
+                isInText = !reader.EOF;
+                continue;
+            }
+            if (reader.NamespaceURI == w) AppendMark();
+            isInText = reader.Read();
+        }
+        return text.ToString();
+
+        void AppendMark()
+        {
             if (reader.NodeType == XmlNodeType.Element)
             {
                 switch (reader.LocalName)
                 {
-                    case "t": text.Append(reader.ReadElementContentAsString()); break;
                     case "tab": text.Append('\t'); break;
                     case "br" or "cr": text.Append('\n'); break;
                 }
@@ -152,7 +190,6 @@ public sealed class MaterialReader(IOcrEngine? ocr = null)
                 text.Append('\n');
             }
         }
-        return text.ToString();
     }
 
     public static string HtmlText(string html)

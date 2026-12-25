@@ -4,6 +4,8 @@
   <PropertyGroup>
     <TargetFramework>$(ThambiPortableTarget)</TargetFramework>
     <RootNamespace>Thambi.Services</RootNamespace>
+    <!-- ScreenshotEncoder reads a screen's pixels where they lie. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Thambi.Core\Thambi.Core.csproj" />

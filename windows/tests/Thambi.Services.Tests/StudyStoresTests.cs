@@ -227,6 +227,44 @@ public class ConversationStoreTests
     }
 
     [Fact]
+    public async Task WhatAnAnswerWasAskedWith_IsKept_InTheMacsNames()
+    {
+        using var files = new StudyFiles();
+        var conversation = Conversation("What is a semaphore?");
+        var asked = new AskedWith(Now, "read", "sameAsQuestion", "cbf29ce484222325");
+        files.OpenConversations().Save(conversation with
+        {
+            Messages =
+            [
+                conversation.Messages[0],
+                conversation.Messages[1] with { AskedWith = asked },
+                new ConversationMessage { IsStudent = false, Text = "96", IsSum = true },
+                new ConversationMessage { IsStudent = false, Text = "Earlier", WrittenAt = Now },
+            ],
+        });
+        var file = Assert.Single(Directory.GetFiles(files.Folder("Conversations")));
+        var written = JsonNode.Parse(File.ReadAllText(file))!["messages"]!;
+        Assert.Null(written[0]!["askedWith"]);
+        Assert.Null(written[0]!["isSum"]);
+        Assert.Equal(DataFiles.AppleSeconds(Now), written[1]!["askedWith"]!["at"]!.GetValue<double>());
+        Assert.Equal("sameAsQuestion", written[1]!["askedWith"]!["language"]!.GetValue<string>());
+
+        var store = files.OpenConversations();
+        await store.LoadAsync();
+        var kept = Assert.Single(store.Conversations).Messages;
+        Assert.Null(kept[0].AskedWith);
+        Assert.Equal(asked, kept[1].AskedWith);
+        Assert.True(kept[2].IsSum);
+        Assert.Equal(Now, kept[3].WrittenAt);
+
+        // Half of it is none of it: that answer is not shown again, and the conversation still opens.
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"mode\":\"read\",", "", StringComparison.Ordinal));
+        var damaged = files.OpenConversations();
+        await damaged.LoadAsync();
+        Assert.Null(Assert.Single(damaged.Conversations).Messages[1].AskedWith);
+    }
+
+    [Fact]
     public async Task AConversationFromAMac_IsReadAndWrittenBackTheSame()
     {
         using var files = new StudyFiles();
@@ -425,6 +463,7 @@ public class NotesStoreTests
         var materials = JsonNode.Parse(File.ReadAllText(list))!.AsArray();
         materials[0]!["sourcePath"] = outside;
         File.WriteAllText(list, materials.ToJsonString());
+        File.Delete(files.Folder("Notes/Paging.md"));
 
         var store = new NotesStore(files.OpenLibrary());
         var id = Assert.Single(store.List()).Id;

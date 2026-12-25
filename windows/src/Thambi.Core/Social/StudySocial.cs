@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -104,6 +105,9 @@ public abstract record StudyWire
 {
     public const int MaximumBytes = 600_000;
 
+    // A Tamil or Hindi letter takes three bytes, as on the Mac. As a \u code it takes six, and a long note would be too large to send.
+    private static readonly JsonSerializerOptions ReadableJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     /// <summary>First thing said on a connection: who I am, and the token (a new request) or a proof of it (a friend).</summary>
     public sealed record Hello(StudyProfile Profile, string Token) : StudyWire;
     public sealed record Status(StudyStatus Value) : StudyWire;
@@ -126,7 +130,7 @@ public abstract record StudyWire
             StudyTogether t => new JsonObject { ["studyTogether"] = new JsonObject { ["subject"] = t.Subject, ["minutes"] = t.Minutes } },
             _ => new JsonObject { ["unfriend"] = new JsonObject() },
         };
-        var data = Encoding.UTF8.GetBytes(body.ToJsonString());
+        var data = Encoding.UTF8.GetBytes(body.ToJsonString(ReadableJson));
         return data.Length <= MaximumBytes ? data : null;
     }
 

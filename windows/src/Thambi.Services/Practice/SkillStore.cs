@@ -7,6 +7,7 @@ using Thambi.Core.Library;
 using Thambi.Core.Study;
 using Thambi.Services.Ai;
 using Thambi.Services.Library;
+using Thambi.Services.Storage;
 
 namespace Thambi.Services.Practice;
 
@@ -506,7 +507,7 @@ public sealed class SkillStore : IDisposable
         {
             if (File.Exists(_file))
             {
-                var stored = JsonSerializer.Deserialize<StoredSkills>(File.ReadAllText(_file), StoredJson.Options) ?? throw new JsonException();
+                var stored = JsonSerializer.Deserialize<StoredSkills>(DataFiles.ReadText(_file), StoredJson.Options) ?? throw new JsonException();
                 (_skills, _routines, _jobs) = stored.Read();
                 return;
             }
@@ -541,12 +542,13 @@ public sealed class SkillStore : IDisposable
                     if (File.Exists(_file)) File.Move(_file, $"{_file}.bad-{DateTime.Now:yyyyMMdd-HHmmss}", overwrite: false);
                     _fileIsUnreadable = false;
                 }
-                File.WriteAllText(temporary, JsonSerializer.Serialize(stored, StoredJson.Options));
+                DataFiles.WriteToDisk(temporary, JsonSerializer.Serialize(stored, StoredJson.Options));
                 File.Move(temporary, _file, overwrite: true);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 _log.Warn($"Skills could not be saved: {error.GetType().Name}");
+                ErrorText = "What you changed in Skills couldn't be saved. Is the disk full?";
                 try { File.Delete(temporary); } catch (Exception delete) when (delete is IOException or UnauthorizedAccessException) { }
             }
         }

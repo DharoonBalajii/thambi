@@ -10,11 +10,21 @@ namespace Thambi.Core;
 // The seams between the portable core and the world. Thambi.Platform.Windows and Thambi.Services
 // implement these; the unit tests implement them with fakes.
 
-/// <summary>Takes one screenshot of every monitor, the cursor's monitor first, with Thambi's own windows left out.</summary>
+/// <summary>Takes screenshots of monitors, with Thambi's own windows left out.</summary>
 public interface IScreenCapturer
 {
+    /// <summary>One of every monitor, the cursor's monitor first.</summary>
     Task<IReadOnlyList<ScreenCapture>> CaptureAllAsync(int maxDimension, CancellationToken cancellationToken);
+    /// <summary>Only of these, each named by its place, and in their order. One that can't be taken is left out.</summary>
+    Task<IReadOnlyList<ScreenCapture>> CaptureAsync(IReadOnlyList<RectD> monitors, int maxDimension, CancellationToken cancellationToken);
+    /// <summary>Where the monitors are now. Looks at none of them.</summary>
+    ScreenPlaces Places();
 }
+
+/// <summary>The student's monitors at one moment.</summary>
+/// <param name="Monitors">Each in physical virtual-screen pixels, as in <see cref="ScreenCapture.MonitorBounds"/>.</param>
+/// <param name="WithPointer">The one with the mouse pointer, counted from 0.</param>
+public sealed record ScreenPlaces(IReadOnlyList<RectD> Monitors, int? WithPointer);
 
 /// <summary>Builds the busy-areas map from a screenshot (decoding the JPEG is not the core's job).</summary>
 public interface IBusynessMapBuilder
@@ -22,7 +32,11 @@ public interface IBusynessMapBuilder
     ScreenBusynessMap? Build(ScreenCapture capture);
 }
 
-public sealed record AnswerResult(string Text, TokenUsage Usage);
+public sealed record AnswerResult(string Text, TokenUsage Usage)
+{
+    /// <summary>The answer reached the most it may be long, so it stops in the middle (<see cref="Ask.CutOffAnswer"/>).</summary>
+    public bool WasCutOff { get; init; }
+}
 
 /// <summary>Streams one answer from the model, through Thambi Cloud (an Anthropic-style messages API).</summary>
 public interface IAnswerModel
@@ -38,6 +52,14 @@ public interface IAnswerModel
 public interface ISpeechOutput
 {
     Task SpeakAsync(IReadOnlyList<SpeechChunk> chunks, CancellationToken cancellationToken);
+    /// <summary>The same for an answer that is still arriving: the voice begins with the first chunk, and is
+    /// quiet when the next one is not there yet. A voice that can't do that speaks once it has them all.</summary>
+    async Task SpeakAsItComesAsync(IAsyncEnumerable<SpeechChunk> chunks, CancellationToken cancellationToken)
+    {
+        var all = new List<SpeechChunk>();
+        await foreach (var chunk in chunks.WithCancellation(cancellationToken).ConfigureAwait(false)) all.Add(chunk);
+        await SpeakAsync(all, cancellationToken).ConfigureAwait(false);
+    }
     void Stop();
     /// <summary>Start loading the voice while the user is still talking.</summary>
     void WarmUp();
@@ -47,23 +69,56 @@ public interface ISpeechOutput
 
 public enum BuddyStatus { Idle, Listening, Thinking, Speaking }
 
-/// <summary>The click-through layer over the screen: mascot, arrow, label and marks.</summary>
+/// <summary>The layer over the screen: mascot, arrow, label and marks. The mouse goes through it.</summary>
 public interface IOverlayPresenter
 {
     void SetStatus(BuddyStatus status);
     void SetListeningLevel(double level);
     void PointAt(ResolvedPointTarget target, ScreenCapture capture);
-    void ShowMark(ScreenMark mark, ScreenCapture capture);
-    void ClearMarks();
-    /// <summary>The answer is over: the mascot goes back beside the cursor (or hides).</summary>
+    /// <summary>The answer is over: the mascot goes back beside the cursor (or hides), once he has finished
+    /// a mark he is drawing.</summary>
     void ReturnToCursor();
+
+    // Marks. For each question, in this order: MarksForQuestionAsync, ExpectMarks, ShowMark for each mark as
+    // the voice reaches it, and AnswerEnded, AnswerStopped or AnswerInterrupted however the answer ends.
+
+    /// <summary>Marks of earlier answers are on the screen.</summary>
+    bool IsShowingMarks { get; }
+    /// <summary>What is in front now, read without looking at the screen. Null when nothing can be said.</summary>
+    MarkPage? PageInFront();
+    /// <summary>A question with its pictures, before it is sent. Decides what happens to the marks of earlier
+    /// answers, and gives the line about those that are left, or null.
+    /// <paramref name="maps"/> may be empty when no marks are showing.
+    /// <paramref name="looksAgain"/>: the same question goes once more, with more monitors.</summary>
+    Task<string?> MarksForQuestionAsync(IReadOnlyList<ScreenCapture> captures, IReadOnlyList<ScreenBusynessMap?> maps, MarkPage? page, bool looksAgain = false);
+    /// <summary>The answer has this many marks.</summary>
+    void ExpectMarks(int count);
+    /// <summary>The voice has reached a mark. <paramref name="withBuddy"/>: the mascot flies over and draws it.</summary>
+    void ShowMark(ScreenMark mark, ScreenBusynessMap? layoutMap, bool withBuddy);
+    /// <summary>The voice has said everything: marks stay for as long as the student chose.</summary>
+    void AnswerEnded();
+    /// <summary>Escape, or Stop: marks that only stay for a few seconds go at once.</summary>
+    void AnswerStopped();
+    /// <summary>The student talks again: marks stay as they would have after the last word.</summary>
+    void AnswerInterrupted();
+    /// <summary>Takes every mark off the screen.</summary>
+    void ClearMarks();
+}
+
+/// <summary>Finds the lines of text in a question's own picture, so a mark can be moved onto the line it
+/// means (<see cref="MarkSnapping"/>). On this PC, and only their places: the words are not kept.</summary>
+public interface ITextLineFinder
+{
+    /// <summary>In the monitor's logical units, from its top left.</summary>
+    Task<IReadOnlyList<RectD>> FindAsync(ScreenCapture capture, CancellationToken cancellationToken);
 }
 
 /// <summary>Finds passages in the student's library. Searching is local and free.</summary>
 public interface IStudyLibrarySearch
 {
     bool IsEmpty { get; }
-    Task<(IReadOnlyList<StudySource> Sources, bool IsRelevant)> FindSourcesAsync(string question, string? subject, int limit, CancellationToken cancellationToken);
+    /// <param name="dropsWeakOnes">Leaves out passages far weaker than the best (<see cref="StudyLibrary.WithoutWeakMatches"/>).</param>
+    Task<(IReadOnlyList<StudySource> Sources, bool IsRelevant)> FindSourcesAsync(string question, string? subject, int limit, CancellationToken cancellationToken, bool dropsWeakOnes = false);
     /// <summary>The kept-in-memory subject text for this scope or these sources, or null.</summary>
     string? SubjectMemoryFor(string? scope, IReadOnlyList<StudySource> sources);
 }
@@ -123,6 +178,9 @@ public interface ITranscriptionSession : IAsyncDisposable
 {
     /// <summary>16 kHz mono s16le audio. Sessions that listen to the microphone themselves ignore it.</summary>
     void SendAudio(byte[] pcm);
+    /// <summary>The words heard until now, while the student may still be talking. Empty when this one only
+    /// knows at the end.</summary>
+    string HeardSoFar => "";
     /// <summary>The keys were let go: wait for the final text.</summary>
     Task<string> FinishAsync(CancellationToken cancellationToken);
 }

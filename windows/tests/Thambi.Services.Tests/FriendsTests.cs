@@ -120,6 +120,45 @@ public sealed class FriendsTests : IDisposable
     }
 
     [Fact]
+    public void ThisPcKeepsItsIdWhenTheFileCanNotBeReadJustNow()
+    {
+        var id = Open("Asha").Store.Profile.Id;
+        var file = _folder.File(Path.Combine("Asha", "profile.json"));
+        var before = File.ReadAllText(file);
+        Side again;
+        using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) again = Open("Asha");
+        Assert.Equal(0, again.Transport.Port); // it does not show itself under another id
+        Assert.Equal(before, File.ReadAllText(file));
+        again.Store.StartIfOn();
+        Assert.Equal(id, again.Store.Profile.Id);
+        Assert.NotEqual(0, again.Transport.Port);
+    }
+
+    [Fact]
+    public void ADamagedProfileIsKeptBesideTheNewOne()
+    {
+        Directory.CreateDirectory(_folder.File("Asha"));
+        File.WriteAllText(_folder.File(Path.Combine("Asha", "profile.json")), "{ half");
+        Assert.NotEqual(0, Open("Asha").Transport.Port);
+        var aside = Assert.Single(Directory.GetFiles(_folder.File("Asha"), "profile.json.bad-*"));
+        Assert.Equal("{ half", File.ReadAllText(aside));
+    }
+
+    [Fact]
+    public async Task ARequestThatIsOverMakesNoFriend()
+    {
+        var (asha, ravi) = (Open("Asha"), Open("Ravi"));
+        Meet(asha, ravi);
+        asha.Store.SendFriendRequest(asha.Store.NearbyStrangers.Single());
+        await Eventually(() => ravi.Store.IncomingRequests.Count == 1);
+        var request = ravi.Store.IncomingRequests[0];
+        ravi.Store.Answer(request, accept: false);
+        ravi.Store.Answer(request, accept: true); // pressed on a card that was still shown
+        Assert.Empty(ravi.Store.Friends);
+        await Eventually(() => !asha.Store.HasSentRequest(ravi.Store.Profile.Id)); // it can be asked again
+    }
+
+    [Fact]
     public async Task SomeoneWithTheWrongTokenIsRefused()
     {
         var (asha, ravi) = await Befriend(Open("Asha"), Open("Ravi"));

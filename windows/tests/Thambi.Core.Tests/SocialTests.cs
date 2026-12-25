@@ -44,6 +44,15 @@ public class SocialTests
     }
 
     [Fact]
+    public void TheLongestNoteInTamilIsSent()
+    {
+        var note = new StudySharedItem.Note("Notes", new string('அ', StudySocial.MaximumSharedNoteCharacters));
+        var data = new StudyWire.Message(new StudyMessage { From = Asha, To = Ravi, Text = "", Attachment = note }).Encoded();
+        Assert.NotNull(data);
+        Assert.Equal(note, Assert.IsType<StudyWire.Message>(StudyWire.Decoded(data)).Value.Attachment);
+    }
+
+    [Fact]
     public void ArrivingMessagesAreCutToTheLimits()
     {
         var clean = StudySocial.Sanitized(new StudyMessage

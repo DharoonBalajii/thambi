@@ -79,13 +79,6 @@ public class PracticeRulesTests
         Assert.True(PracticeRules.IsQuizWorthy(string.Concat(Enumerable.Repeat("Normalisation removes redundancy from tables in a database. ", 5))));
         Assert.False(PracticeRules.IsQuizWorthy("1.1 Intro ........ 3\n1.2 Keys ....... 7\n1.3 Joins ...... 9"));
     }
-
-    [Fact]
-    public void Anki_FieldsAreSafe()
-    {
-        var text = PracticeRules.AnkiText([new StudyCard { Front = "a\tb", Back = "c\nd", Subject = "My Sub" }]);
-        Assert.Contains("a b\tc<br>d\tthambi::My_Sub", text);
-    }
 }
 
 public class PlannerTests

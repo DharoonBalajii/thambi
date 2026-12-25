@@ -15,7 +15,7 @@ public sealed record ParsedCard(string Front, string Back, int? SourceNumber);
 
 /// <summary>
 /// Quizzes and flashcards made from the student's own passages (StudyPractice in StudyPractice.swift):
-/// the prompts, reading the replies, choosing passages, and the Anki file.
+/// the prompts, reading the replies and choosing passages.
 /// </summary>
 public static class PracticeRules
 {
@@ -175,16 +175,6 @@ public static class PracticeRules
         foreach (var source in sources)
             block.Append($"<source number=\"{source.Number}\" from=\"{StudyLibrary.XmlEscaped(source.PlaceLabel)}\">\n{StudyLibrary.XmlEscaped(source.Text)}\n</source>\n");
         return block.Append("</sources>").ToString();
-    }
-
-    /// <summary>Tab-separated lines Anki imports as Basic notes: front, back, tags.</summary>
-    public static string AnkiText(IEnumerable<StudyCard> cards)
-    {
-        static string Field(string text) => text.Replace("\t", " ").Replace("\r\n", "<br>").Replace("\n", "<br>");
-        static string Tag(string subject) => "thambi::" + Regex.Replace(subject, @"\s+", "_");
-        var lines = new List<string> { "#separator:tab", "#html:true", "#tags column:3" };
-        lines.AddRange(cards.Select(c => $"{Field(c.Front)}\t{Field(c.Back)}\t{Tag(c.Subject)}"));
-        return string.Join('\n', lines) + "\n";
     }
 
     private static int? ValidSource(string? raw, int count)

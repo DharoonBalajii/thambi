@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Thambi.Core;
@@ -6,8 +5,10 @@ using Thambi.Core.Ai;
 using Thambi.Core.Library;
 using Thambi.Core.Planner;
 using Thambi.Core.Routing;
+using Thambi.Core.Sync;
 using Thambi.Services.Ai;
 using Thambi.Services.Library;
+using Thambi.Services.Storage;
 
 namespace Thambi.Services.Practice;
 
@@ -66,6 +67,7 @@ public sealed class PlanStore
     private readonly object _gate = new();
     private List<SavedStudyPlan> _plans = [];
     private bool _fileIsUnreadable;
+    private readonly SavedItems<SavedStudyPlan> _saved = new();
     private int _isWorking;
     private readonly StudyProgressStore? _progress;
 
@@ -80,6 +82,7 @@ public sealed class PlanStore
         _today = today ?? (() => DateOnly.FromDateTime(DateTime.Now));
         _log = log ?? NullLog.Instance;
         Load();
+        _saved.Remember(_plans);
     }
 
     public event Action? Changed;
@@ -115,10 +118,12 @@ public sealed class PlanStore
             {
                 try
                 {
-                    var text = await _reader.ReadAsync(paper.SourcePath, paper.Kind, cancellationToken).ConfigureAwait(false);
+                    // Reading a long PDF takes seconds, and this is called from the window's thread.
+                    var text = await Task.Run(() => _reader.ReadAsync(paper.SourcePath, paper.Kind, cancellationToken), cancellationToken).ConfigureAwait(false);
                     found.AddRange(StudyPapers.Questions(string.Join("\n", text.PageTexts), paper.Title));
                 }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException or MaterialReadException)
+                // Whatever is wrong with one file: the plan is made from the others.
+                catch (Exception error) when (error is not OperationCanceledException)
                 {
                     _log.Warn($"A paper could not be read again: {error.GetType().Name}");
                 }
@@ -168,7 +173,6 @@ public sealed class PlanStore
                 Model = ModelRouter.HaikuModelId,
                 SystemPrompt = StudyPapers.UnitMappingSystemPrompt,
                 UserPrompt = StudyPapers.UnitMappingPrompt(top, plan.Units),
-                CachesDocumentText = false,
                 MaximumOutputTokens = 1_200,
             }, null, cancellationToken).ConfigureAwait(false);
             var mapped = StudyPapers.ApplyUnitMapping(reply.Text, top, plan.Units);
@@ -182,9 +186,7 @@ public sealed class PlanStore
         catch (Exception error)
         {
             _log.Warn($"Sorting questions failed: {error.GetType().Name}");
-            ErrorText = error is AnswerModelException { Status: HttpStatusCode.Unauthorized }
-                ? "Set up Thambi Cloud in Settings first."
-                : "Couldn't reach the AI service. Check your internet and try again.";
+            ErrorText = StudyAi.FriendlyError(error);
         }
         finally
         {
@@ -243,19 +245,86 @@ public sealed class PlanStore
         Save();
     }
 
+    // ---------------------------------------------------------------- the phone (Cloud/PhoneSyncStores.cs)
+
+    /// <summary>How the plans file was found at the start.</summary>
+    public StoreFile FileAtStart { get; private set; } = StoreFile.Read;
+
+    /// <summary>
+    /// Tasks that were ticked on the phone, or whose tick was taken back there. The phone counts them for
+    /// the streak itself, so they are no review of this PC. Throws when the file can't be written, and
+    /// then nothing has changed.
+    /// </summary>
+    public void TakeFromPhone(IReadOnlyList<SyncAction.SetTick> ticks)
+    {
+        var isChanged = false;
+        lock (_gate)
+        {
+            var plans = _plans.ToList();
+            foreach (var tick in ticks)
+            {
+                var index = plans.FindIndex(plan => SyncId.Text(plan.Id) == tick.Plan);
+                if (index < 0 || plans[index].DoneTaskIds.Contains(tick.TaskId) == tick.Done) continue;
+                var done = plans[index].DoneTaskIds.ToHashSet();
+                if (tick.Done) done.Add(tick.TaskId); else done.Remove(tick.TaskId);
+                plans[index] = plans[index] with { DoneTaskIds = done };
+                isChanged = true;
+            }
+            if (isChanged)
+            {
+                WriteFile(plans);
+                _plans = plans;
+                _saved.Remember(plans);
+            }
+        }
+        if (isChanged) Changed?.Invoke();
+    }
+
+    /// <summary>Whether the file holds every plan and tick there is now. What a failed save left out is written first.</summary>
+    public bool IsSaved()
+    {
+        lock (_gate)
+        {
+            if (_saved.Are(_plans)) return true;
+            try
+            {
+                if (!File.Exists(_file) || File.ReadAllText(_file) != FileText(_plans)) WriteFile(_plans);
+                _saved.Remember(_plans);
+                return true;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                _log.Warn($"Study plans are not saved yet: {error.GetType().Name}");
+                return false;
+            }
+        }
+    }
+
+    private static string FileText(List<SavedStudyPlan> plans) => JsonSerializer.Serialize(plans.Select(StoredPlan.From).ToList(), StoredJson.Options);
+
+    /// <summary>Call with <see cref="_gate"/> held. An unreadable file is kept beside the new one.</summary>
+    private void WriteFile(List<SavedStudyPlan> plans)
+    {
+        if (_fileIsUnreadable && File.Exists(_file)) File.Copy(_file, _file + ".unreadable", overwrite: true);
+        _fileIsUnreadable = false;
+        DataFiles.Write(_file, FileText(plans));
+    }
+
     // ---------------------------------------------------------------- file
 
     private void Load()
     {
         try
         {
-            if (!File.Exists(_file)) return;
-            var stored = JsonSerializer.Deserialize<List<StoredPlan>>(File.ReadAllText(_file), StoredJson.Options) ?? [];
-            _plans = stored.Select(s => s.ToPlan()).OfType<SavedStudyPlan>().OrderBy(p => p.ExamDate).ToList();
+            if (!File.Exists(_file)) { FileAtStart = StoreFile.Missing; return; }
+            var stored = JsonSerializer.Deserialize<List<StoredPlan>>(DataFiles.ReadText(_file), StoredJson.Options) ?? [];
+            _plans = stored.OfType<StoredPlan>().Select(s => s.ToPlan()).OfType<SavedStudyPlan>().OrderBy(p => p.ExamDate).ToList();
         }
-        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+        // Whatever a damaged file does to the reading of it, Thambi still has to start.
+        catch (Exception error)
         {
             _fileIsUnreadable = true;
+            FileAtStart = error is IOException or UnauthorizedAccessException ? StoreFile.OutOfReach : StoreFile.Damaged;
             _log.Warn($"Study plans could not be read: {error.GetType().Name}");
         }
     }
@@ -264,15 +333,7 @@ public sealed class PlanStore
     {
         lock (_gate)
         {
-            if (_fileIsUnreadable)
-            {
-                File.Copy(_file, _file + ".unreadable", overwrite: true);
-                _fileIsUnreadable = false;
-            }
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            var temporary = _file + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(_plans.Select(StoredPlan.From).ToList(), StoredJson.Options));
-            File.Move(temporary, _file, overwrite: true);
+            WriteFile(_plans);
         }
         Changed?.Invoke();
     }
@@ -339,9 +400,10 @@ internal sealed class StoredPlan
         return new SavedStudyPlan
         {
             Id = id,
-            Subject = Subject,
-            ExamDate = DateOnly.FromDateTime(StoredJson.AppleReferenceDate.AddSeconds(ExamDate).ToLocalTime().DateTime),
-            Units = Units,
+            // A damaged file can say null.
+            Subject = Subject ?? "",
+            ExamDate = DateOnly.FromDateTime((DataFiles.FromAppleSeconds(ExamDate) ?? StoredJson.AppleReferenceDate).ToLocalTime().DateTime),
+            Units = Units ?? [],
             PaperMaterialIds = PaperMaterialIds.Select(s => Guid.TryParse(s, out var g) ? g : Guid.Empty).Where(g => g != Guid.Empty).ToArray(),
             Questions = Questions.Select(q => new RepeatedQuestion
             {
@@ -352,7 +414,7 @@ internal sealed class StoredPlan
                     : null)
                 .OfType<PlanDay>().ToArray(),
             DoneTaskIds = DoneTaskIds.ToHashSet(),
-            CreatedAt = StoredJson.AppleReferenceDate.AddSeconds(CreatedAt),
+            CreatedAt = DataFiles.FromAppleSeconds(CreatedAt) ?? StoredJson.AppleReferenceDate,
         };
     }
 

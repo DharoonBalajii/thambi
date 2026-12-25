@@ -16,9 +16,11 @@ public sealed record OpenNote(Guid Id, string Title, string Text, string FilePat
 /// find them (NotesPage.swift and saveNote in StudyLibraryStore.swift). This is a view on the
 /// library; it keeps nothing of its own.
 /// </summary>
-public sealed class NotesStore(StudyLibraryStore library, IThambiLog? log = null)
+/// <param name="delete">How a file is deleted. On Windows it goes to the Recycle Bin. Throws IOException or UnauthorizedAccessException when it can't.</param>
+public sealed class NotesStore(StudyLibraryStore library, IThambiLog? log = null, Action<string>? delete = null)
 {
     private readonly IThambiLog _log = log ?? NullLog.Instance;
+    private readonly Action<string> _delete = delete ?? File.Delete;
 
     /// <summary>Any change to the library, so also one to the notes. Raised on the thread that made it.</summary>
     public event Action? Changed
@@ -49,6 +51,19 @@ public sealed class NotesStore(StudyLibraryStore library, IThambiLog? log = null
     {
         if (Document(id) is not { } document || library.Materials.FirstOrDefault(m => m.Id == id) is not { } note || library.NoteFile(id) is not { } path) return null;
         return new OpenNote(id, note.Title, NoteFileRules.Body(document), path);
+    }
+
+    /// <summary>The title as the list has it, or null when there is no such note.</summary>
+    public string? TitleOf(Guid id) => library.Materials.FirstOrDefault(m => m.Id == id && m.Kind == MaterialKind.Note)?.Title;
+
+    /// <summary>Its Markdown file, or null when that is gone.</summary>
+    public string? FileOf(Guid id) => library.NoteFile(id);
+
+    /// <summary>Another program changed the file: questions find what is in it now.</summary>
+    public void ChangedOnDisk(Guid id, string document)
+    {
+        try { library.NoteChangedOnDisk(id, document); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _log.Warn($"A changed note could not be read in again: {error.GetType().Name}"); }
     }
 
     /// <summary>The whole Markdown file, title and all, to copy or to save elsewhere. Null when it is gone.</summary>
@@ -85,9 +100,17 @@ public sealed class NotesStore(StudyLibraryStore library, IThambiLog? log = null
     /// <summary>Deletes the note and its Markdown file. False when the file could not be deleted; the note stays then.</summary>
     public bool Delete(Guid id)
     {
+        // Two entries can name one file (a list from a Mac, or a file that was deleted by hand and written
+        // again). The file goes with the last of them.
+        if (library.NoteFile(id) is { } shared
+            && library.Materials.Any(other => other.Id != id && string.Equals(library.NoteFile(other.Id), shared, StringComparison.OrdinalIgnoreCase)))
+        {
+            library.Remove(id);
+            return true;
+        }
         try
         {
-            if (library.NoteFile(id) is { } path) File.Delete(path);
+            if (library.NoteFile(id) is { } path) _delete(path);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

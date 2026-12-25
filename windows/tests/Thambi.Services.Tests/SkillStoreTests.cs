@@ -72,6 +72,19 @@ public class SkillStoreTests
     }
 
     [Fact]
+    public void ASaveThatFailsIsSaid()
+    {
+        using var folder = new TempFolder();
+        // A file where the folder should be, so that nothing can be written.
+        File.WriteAllText(folder.File("Practice"), "");
+        using var store = Open(folder, Always("x"));
+        Assert.True(store.Keep(new StudySkill(Guid.NewGuid(), "Mine", "Ask me about {topic}")));
+        Assert.Equal("What you changed in Skills couldn't be saved. Is the disk full?", store.ErrorText);
+        store.DismissError();
+        Assert.Null(store.ErrorText);
+    }
+
+    [Fact]
     public void ThereIsRoomForSixtySkills()
     {
         using var folder = new TempFolder();
@@ -201,7 +214,7 @@ public class SkillStoreTests
         await store.RunDueRoutineAsync();
         await store.RunDueRoutineAsync(); // a minute later
         var request = Assert.Single(model.Requests);
-        Assert.Contains("Paging splits memory", request.DocumentText);
+        Assert.Contains("Paging splits memory", request.PassagesText);
         Assert.Equal(1_200, request.MaximumOutputTokens);
         var note = await File.ReadAllTextAsync(folder.File(Path.Combine("Notes", "Summarise paging and memory frames, 23 Nov 2026.md")));
         Assert.Equal("# Summarise paging and memory frames, 23 Nov 2026\n\nMemory is split into frames [1].\n\nSources: [1] Paging.", note);
@@ -291,7 +304,7 @@ public class SkillStoreTests
         Assert.All(model.Requests, request =>
         {
             Assert.Equal(StudyJob.RevisionRequest, request.UserPrompt);
-            Assert.Contains("<material>", request.DocumentText);
+            Assert.Contains("<material>", request.PassagesText);
             Assert.Equal(StudyJob.OutputTokensPerPart, request.MaximumOutputTokens);
         });
         Assert.Equal(done.Markdown, await File.ReadAllTextAsync(done.NotePath!));

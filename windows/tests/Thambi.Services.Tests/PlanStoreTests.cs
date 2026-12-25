@@ -130,6 +130,18 @@ public class PlanStoreTests
         Assert.Null(store.ErrorText);
     }
 
+    [Theory]
+    [InlineData("[null]", 0)]
+    [InlineData("""[{"id":"3F2504E0-4F89-41D3-9A0C-0305E82C3301","subject":"DSA","examDate":1e300,"units":null,"createdAt":1e300}]""", 1)]
+    [InlineData("""[{"id":"3F2504E0-4F89-41D3-9A0C-0305E82C3301","subject":"DSA","days":[null]}]""", 0)]
+    public void ADamagedFile_DoesNotStopTheStart(string contents, int plans)
+    {
+        using var folder = new TempFolder();
+        Directory.CreateDirectory(folder.File("Practice"));
+        File.WriteAllText(folder.File(Path.Combine("Practice", "plans.json")), contents);
+        Assert.Equal(plans, Open(folder).Store.Plans.Count);
+    }
+
     [Fact]
     public async Task CalendarHasTheExam()
     {
