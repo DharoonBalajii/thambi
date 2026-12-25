@@ -1,0 +1,6 @@
+day,kind,model,requests,input_tokens,cache_write_tokens,cached_tokens,output_tokens,usd,usd_per_request
+2026-12-02,spoken,anthropic/claude-haiku-5.5,30,45000,34000,68000,3600,0.0112,0.000373
+2026-12-02,typed,deepseek/deepseek-v4-flash-0731,10,20000,0,0,4000,0.0038,0.00038
+2026-12-02,keep_warm,anthropic/claude-haiku-5.5,5,15,0,16500,5,0.00017,0.000034
+2026-12-01,spoken,anthropic/claude-haiku-5.5,10,15000,0,34000,1200,0.0024,0.00024
+2026-12-01,check,anthropic/claude-haiku-5.5,0,0,0,0,0,0,

@@ -1,0 +1,497 @@
+{
+  "about": "\"Send to my phone\" on the computer: when it runs, what an answer means, what a lost file means, and the words. Times are in milliseconds. In the words {computer} is \"Mac\" or \"PC\" and {trash} is \"Trash\" or \"Recycle Bin\".",
+  "due": [
+    {
+      "reason": "window",
+      "last": null,
+      "now": 1798000000000,
+      "due": true
+    },
+    {
+      "reason": "window",
+      "last": 1797999880001,
+      "now": 1798000000000,
+      "due": false
+    },
+    {
+      "reason": "window",
+      "last": 1797999880000,
+      "now": 1798000000000,
+      "due": true
+    },
+    {
+      "reason": "window",
+      "last": 1798000005000,
+      "now": 1798000000000,
+      "due": true
+    },
+    {
+      "reason": "turned_on",
+      "last": 1798000000000,
+      "now": 1798000000000,
+      "due": true
+    },
+    {
+      "reason": "launch",
+      "last": 1798000000000,
+      "now": 1798000000000,
+      "due": true
+    },
+    {
+      "reason": "change",
+      "last": 1798000000000,
+      "now": 1798000000000,
+      "due": true
+    },
+    {
+      "reason": "button",
+      "last": 1798000000000,
+      "now": 1798000000000,
+      "due": true
+    }
+  ],
+  "answers": [
+    {
+      "status": 200,
+      "type": null,
+      "problem": null
+    },
+    {
+      "status": 204,
+      "type": null,
+      "problem": null
+    },
+    {
+      "status": 401,
+      "type": "authentication_error",
+      "problem": "sign_in_again"
+    },
+    {
+      "status": 409,
+      "type": "sync_epoch",
+      "problem": "deleted_elsewhere"
+    },
+    {
+      "status": 409,
+      "type": null,
+      "problem": "busy"
+    },
+    {
+      "status": 409,
+      "type": "invalid_request_error",
+      "problem": "busy"
+    },
+    {
+      "status": 302,
+      "type": null,
+      "problem": "busy"
+    },
+    {
+      "status": 400,
+      "type": "invalid_request_error",
+      "problem": "busy"
+    },
+    {
+      "status": 404,
+      "type": null,
+      "problem": "busy"
+    },
+    {
+      "status": 413,
+      "type": null,
+      "problem": "busy"
+    },
+    {
+      "status": 429,
+      "type": "rate_limit_error",
+      "problem": "busy"
+    },
+    {
+      "status": 500,
+      "type": null,
+      "problem": "busy"
+    },
+    {
+      "status": 0,
+      "type": null,
+      "problem": "busy"
+    }
+  ],
+  "turns_off": [
+    "deleted_elsewhere",
+    "other_account"
+  ],
+  "accounts": [
+    {
+      "saved": null,
+      "now": "asha",
+      "same": true
+    },
+    {
+      "saved": "asha",
+      "now": "asha",
+      "same": true
+    },
+    {
+      "saved": "asha",
+      "now": "ravi",
+      "same": false
+    }
+  ],
+  "behind": [
+    {
+      "rev": 8,
+      "more": false,
+      "behind": true
+    },
+    {
+      "rev": 9,
+      "more": false,
+      "behind": false
+    },
+    {
+      "rev": 12,
+      "more": false,
+      "behind": false
+    },
+    {
+      "rev": 3,
+      "more": true,
+      "behind": false
+    }
+  ],
+  "lost": [
+    {
+      "items": [
+        "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+        "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+        "document/5f2504e0-4f89-41d3-9a0c-0305e82c3302"
+      ],
+      "cards_read": true,
+      "plans_read": true,
+      "notes_folder": true,
+      "lost": []
+    },
+    {
+      "items": [
+        "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+        "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+        "document/5f2504e0-4f89-41d3-9a0c-0305e82c3302"
+      ],
+      "cards_read": false,
+      "plans_read": true,
+      "notes_folder": true,
+      "lost": [
+        "cards"
+      ]
+    },
+    {
+      "items": [
+        "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+        "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+        "exam/plan-7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+        "document/5f2504e0-4f89-41d3-9a0c-0305e82c3302"
+      ],
+      "cards_read": true,
+      "plans_read": false,
+      "notes_folder": true,
+      "lost": [
+        "plans"
+      ]
+    },
+    {
+      "items": [
+        "card/3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+        "plan/7b1e2c34-5d6f-4a80-9b1c-2d3e4f506172",
+        "document/5f2504e0-4f89-41d3-9a0c-0305e82c3302"
+      ],
+      "cards_read": true,
+      "plans_read": true,
+      "notes_folder": false,
+      "lost": [
+        "notes"
+      ]
+    },
+    {
+      "items": [],
+      "cards_read": false,
+      "plans_read": false,
+      "notes_folder": false,
+      "lost": []
+    },
+    {
+      "items": [
+        "scan_page/0123456789abcdef0123456789abcdef-01"
+      ],
+      "cards_read": false,
+      "plans_read": false,
+      "notes_folder": false,
+      "lost": []
+    }
+  ],
+  "has_work": [
+    {
+      "about": "nothing new",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"updated_at\":\"2026-12-24T10:00:00.000Z\",\"rev\":4}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}",
+      "edited": [],
+      "work": false
+    },
+    {
+      "about": "a changed card",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"updated_at\":\"2026-12-24T10:00:00.000Z\",\"rev\":4,\"change\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"at\":\"2026-12-25T10:00:00.000Z\"}}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}",
+      "edited": [],
+      "work": true
+    },
+    {
+      "about": "a deleted card",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"updated_at\":\"2026-12-24T10:00:00.000Z\",\"rev\":4,\"change\":{\"hash\":\"\",\"at\":\"2026-12-25T10:00:00.000Z\"}}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}",
+      "edited": [],
+      "work": true
+    },
+    {
+      "about": "a card that was refused",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{\"cards\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"updated_at\":\"2026-12-24T10:00:00.000Z\",\"rev\":4,\"change\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"at\":\"2026-12-25T10:00:00.000Z\",\"refusal\":\"space\"}}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}",
+      "edited": [],
+      "work": false
+    },
+    {
+      "about": "a changed card of a kind that is off",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{\"notes\":\"met\"},\"items\":{\"card/3f2504e0-4f89-41d3-9a0c-0305e82c3301\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"updated_at\":\"2026-12-24T10:00:00.000Z\",\"rev\":4,\"change\":{\"hash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"at\":\"2026-12-25T10:00:00.000Z\"}}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}",
+      "edited": [],
+      "work": false
+    },
+    {
+      "about": "a kind that was not fetched yet",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{\"notes\":\"catching_up\"},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}",
+      "edited": [],
+      "work": true
+    },
+    {
+      "about": "a kind that is being deleted",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{\"notes\":\"leaving\"},\"items\":{},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}",
+      "edited": [],
+      "work": true
+    },
+    {
+      "about": "a note that waited for its edits",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/5f2504e0-4f89-41d3-9a0c-0305e82c3302\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"updated_at\":\"2026-12-24T10:00:00.000Z\",\"rev\":4}},\"notes\":{\"5f2504e0-4f89-41d3-9a0c-0305e82c3302\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{\"document/5f2504e0-4f89-41d3-9a0c-0305e82c3302\":7}}",
+      "edited": [],
+      "work": true
+    },
+    {
+      "about": "a note that still waits",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{\"notes\":\"met\"},\"items\":{\"document/5f2504e0-4f89-41d3-9a0c-0305e82c3302\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"updated_at\":\"2026-12-24T10:00:00.000Z\",\"rev\":4}},\"notes\":{\"5f2504e0-4f89-41d3-9a0c-0305e82c3302\":\"Cells\"},\"other_days\":{},\"scans\":{},\"waiting\":{\"document/5f2504e0-4f89-41d3-9a0c-0305e82c3302\":7}}",
+      "edited": [
+        "Cells"
+      ],
+      "work": false
+    },
+    {
+      "about": "pages of a scan to delete",
+      "state": "{\"v\":1,\"device\":\"k3v9x2ab\",\"epoch\":1,\"rev\":9,\"groups\":{},\"items\":{\"scan_page/0123456789abcdef0123456789abcdef-01\":{\"hash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"updated_at\":\"2026-12-24T10:00:00.000Z\",\"rev\":4,\"change\":{\"hash\":\"\",\"at\":\"2026-12-25T10:00:00.000Z\"}}},\"notes\":{},\"other_days\":{},\"scans\":{},\"waiting\":{}}",
+      "edited": [],
+      "work": true
+    }
+  ],
+  "last_synced": [
+    {
+      "last": null,
+      "now": 1798000000000,
+      "text": "Not synced yet"
+    },
+    {
+      "last": 1797999940001,
+      "now": 1798000000000,
+      "text": "Last synced just now"
+    },
+    {
+      "last": 1798000060000,
+      "now": 1798000000000,
+      "text": "Last synced just now"
+    },
+    {
+      "last": 1797999940000,
+      "now": 1798000000000,
+      "text": "Last synced 1 minute ago"
+    },
+    {
+      "last": 1797996460000,
+      "now": 1798000000000,
+      "text": "Last synced 59 minutes ago"
+    },
+    {
+      "last": 1797996400000,
+      "now": 1798000000000,
+      "text": "Last synced 1 hour ago"
+    },
+    {
+      "last": 1797913660000,
+      "now": 1798000000000,
+      "text": "Last synced 23 hours ago"
+    },
+    {
+      "last": 1797913600000,
+      "now": 1798000000000,
+      "text": "Last synced 1 day ago"
+    },
+    {
+      "last": 1794544000000,
+      "now": 1798000000000,
+      "text": "Last synced 40 days ago"
+    }
+  ],
+  "space": [
+    {
+      "used": 0,
+      "limit": 20971520,
+      "text": "0 of 20 MB"
+    },
+    {
+      "used": 1,
+      "limit": 20971520,
+      "text": "0.1 of 20 MB"
+    },
+    {
+      "used": 3355443,
+      "limit": 20971520,
+      "text": "3.2 of 20 MB"
+    },
+    {
+      "used": 20971520,
+      "limit": 20971520,
+      "text": "20 of 20 MB"
+    },
+    {
+      "used": 10433332,
+      "limit": 20971520,
+      "text": "10 of 20 MB"
+    }
+  ],
+  "not_sent": [
+    {
+      "counts": {},
+      "lines": []
+    },
+    {
+      "counts": {
+        "space": 1
+      },
+      "lines": [
+        "1 change could not be sent because your space on Thambi Cloud is full. Delete something you no longer need, then press Sync now."
+      ]
+    },
+    {
+      "counts": {
+        "space": 12,
+        "size": 1,
+        "unfit": 3
+      },
+      "lines": [
+        "12 changes could not be sent because your space on Thambi Cloud is full. Delete something you no longer need, then press Sync now.",
+        "1 item is too long to send. It stays on this {computer}.",
+        "3 items have something missing or too long, so they were not sent. They stay on this {computer}."
+      ]
+    },
+    {
+      "counts": {
+        "size": 2,
+        "unfit": 1
+      },
+      "lines": [
+        "2 items are too long to send. They stay on this {computer}.",
+        "1 item has something missing or too long, so it was not sent. It stays on this {computer}."
+      ]
+    }
+  ],
+  "confirm": [
+    {
+      "typed": "delete",
+      "ok": true
+    },
+    {
+      "typed": " Delete\n",
+      "ok": true
+    },
+    {
+      "typed": "DELETE",
+      "ok": true
+    },
+    {
+      "typed": "",
+      "ok": false
+    },
+    {
+      "typed": "delet",
+      "ok": false
+    },
+    {
+      "typed": "delete it",
+      "ok": false
+    },
+    {
+      "typed": "yes",
+      "ok": false
+    }
+  ],
+  "words": {
+    "title": "Send to my phone",
+    "off_before": "Your notes, flashcards and exam dates on your phone, and what you change there back on this {computer}. Nothing is sent until you turn it on.",
+    "off_again": "Off. What was sent before stays on Thambi Cloud until you delete it.",
+    "notes": "My notes",
+    "cards": "Flashcards",
+    "plans": "Exam plans, exam dates and streak",
+    "notes_detail": "The text of every note",
+    "cards_detail": "Both sides of each card, and when it is due",
+    "plans_detail": "Tasks, ticks, likely questions, and how much you studied each day",
+    "leaving": "Being deleted from Thambi Cloud",
+    "sheet_title": "Before you turn this on",
+    "sheet_points": [
+      "Sent: your notes, your flashcards, your exam plans with their likely questions, your exam dates, and how many reviews and minutes you studied each day. Each kind has its own switch.",
+      "Not sent: your PDFs and slides, your conversations, your screen and your voice.",
+      "It is stored on Thambi Cloud so that your phone can fetch it. It is not sealed like messages to friends, so whoever runs Thambi Cloud could read it.",
+      "What you change on your phone comes back to this {computer}. Pages you scan there arrive in your library.",
+      "You can delete all of it from Thambi Cloud at any time, here in Connect phone."
+    ],
+    "sheet_ends_private_mode": "Private mode is on. Turning this on ends it.",
+    "sheet_end": "Nothing has been sent until now.",
+    "sheet_turn_on": "Turn on",
+    "sheet_cancel": "Not now",
+    "syncing": "Syncing",
+    "sync_now": "Sync now",
+    "space_title": "Space used on Thambi Cloud",
+    "offline": "You're offline, so Thambi tries again later.",
+    "busy": "Thambi Cloud didn't answer, so Thambi tries again later.",
+    "sign_in_again": "Sign in again to keep your phone up to date.",
+    "not_saved": "Thambi couldn't save on this {computer}, so it stopped. Make some room on the disk, then press Sync now.",
+    "deleted_elsewhere": "Your synced data was deleted from another device. Sending to your phone is off.",
+    "other_account": "You're signed in to another account now. Sending to your phone is off.",
+    "scan_unreadable": "A scan from your phone couldn't be read. Scan it again on your phone.",
+    "stop_notes_title": "Stop sending your notes?",
+    "stop_cards_title": "Stop sending your flashcards?",
+    "stop_plans_title": "Stop sending your plans, exam dates and streak?",
+    "stop_notes": "What was sent can stay on Thambi Cloud, or you can delete it there. Deleting takes your notes off your phone too, and moves them to the {trash} on your other computers. The notes on this {computer} stay.",
+    "stop_cards": "What was sent can stay on Thambi Cloud, or you can delete it there. Deleting takes your flashcards off your phone and your other computers too. The ones on this {computer} stay.",
+    "stop_plans": "What was sent can stay on Thambi Cloud, or you can delete it there. Deleting takes the plans, exam dates and study days of this {computer} off your phone too. On this {computer} they stay.",
+    "stop_only": "Stop sending",
+    "stop_and_delete": "Stop and delete",
+    "cancel": "Cancel",
+    "delete_data": "Delete synced data",
+    "delete_data_title": "Delete your synced data?",
+    "delete_data_text": "This deletes the notes, flashcards, exam plans, exam dates, study days and scanned pages on Thambi Cloud, and the reminders made from them. Your phone empties its copy too, with anything that was written only there. Everything on this {computer} and your other computers stays. Sending to your phone is switched off.",
+    "delete_data_done": "Your synced data is deleted from Thambi Cloud.",
+    "delete_account": "Delete my account",
+    "delete_account_title": "Delete your Thambi account?",
+    "delete_account_goes": "Deleted: your username, your connected phones, your online friends and the messages waiting for you, the count of what you used, and everything synced with your phone, with anything that was written only there.",
+    "delete_account_stays": "Stays on this {computer}: your library, notes, flashcards, plans and conversations. Thambi can't answer questions until you sign in with a new account.",
+    "delete_account_end": "This can't be undone.",
+    "delete_account_prompt": "Type delete to confirm",
+    "delete_account_done": "Your Thambi account is deleted. Your library, notes, flashcards and plans are still on this {computer}.",
+    "sign_in_kept": "Your email and password are kept separately by Clerk, the sign-in service. To remove them too, delete the account on your Clerk account page.",
+    "deleting_failed": "Thambi Cloud didn't answer, so your data may still be there. Try again when you're online.",
+    "deleting_failed_sign_in": "Sign in to your Thambi account first, then delete it here.",
+    "deleting_failed_not_saved": "Thambi couldn't save on this {computer} what your phone had sent, so nothing was deleted. Make some room on the disk and try again.",
+    "note_deletion": "The Markdown file moves to the {trash}.",
+    "note_deletion_sent": "The Markdown file moves to the {trash}. The note is deleted from your phone too, and moves to the {trash} on your other computers.",
+    "erasing_keeps": "What you sent to your phone stays on Thambi Cloud. To remove that too, cancel and press Delete synced data in Connect phone first."
+  }
+}

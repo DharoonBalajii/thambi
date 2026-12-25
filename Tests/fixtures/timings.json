@@ -1,0 +1,88 @@
+{
+  "about": "How long the student waits: the same table for both apps (Tests/measure/timing.swift, TimingLogTests.cs). Clocks are in seconds, results in milliseconds.",
+  "questions": [
+    {
+      "name": "a spoken question, step by step",
+      "events": [["began", "spoken", 1782630000, 100.0], ["transcript", 100.812], ["pictures", 101.01], ["sent", 101.1], ["firstText", 101.9], ["firstText", 102.0], ["firstSound", 102.4]],
+      "finished": { "at": 1782630000, "kind": "spoken", "transcript": 812, "pictures": 1010, "sent": 1100, "firstText": 1900, "firstSound": 2400 }
+    },
+    {
+      "name": "pictures are ready before the words",
+      "events": [["began", "spoken", 5, 10.0], ["pictures", 10.3], ["transcript", 10.7], ["sent", 10.75], ["firstText", 11.5], ["firstSound", 11.9]],
+      "finished": { "at": 5, "kind": "spoken", "transcript": 700, "pictures": 300, "sent": 750, "firstText": 1500, "firstSound": 1900 }
+    },
+    {
+      "name": "pictures taken again count from the second time",
+      "events": [["began", "spoken", 5, 10.0], ["pictures", 10.3], ["transcript", 14.0], ["pictures", 14.4], ["sent", 14.5], ["firstText", 15.0], ["firstSound", 15.5]],
+      "finished": { "at": 5, "kind": "spoken", "transcript": 4000, "pictures": 4400, "sent": 4500, "firstText": 5000, "firstSound": 5500 }
+    },
+    {
+      "name": "asked a second time: the second answer is the one waited for",
+      "events": [["began", "spoken", 5, 10.0], ["transcript", 10.5], ["sent", 11.0], ["firstText", 11.5], ["sent", 11.6], ["firstText", 12.5], ["firstSound", 13.0]],
+      "finished": { "at": 5, "kind": "spoken", "transcript": 500, "sent": 1600, "firstText": 2500, "firstSound": 3000 }
+    },
+    {
+      "name": "a typed question has no transcript, and no pictures while the screen is off",
+      "events": [["began", "typed", 5, 10.0], ["sent", 10.1], ["firstText", 11.0], ["firstSound", 11.25]],
+      "finished": { "at": 5, "kind": "typed", "sent": 100, "firstText": 1000, "firstSound": 1250 }
+    },
+    {
+      "name": "only the newest question counts",
+      "events": [["began", "spoken", 5, 10.0], ["transcript", 10.5], ["began", "spoken", 9, 14.0], ["sent", 14.5], ["firstText", 15.0], ["firstSound", 15.5]],
+      "finished": { "at": 9, "kind": "spoken", "sent": 500, "firstText": 1000, "firstSound": 1500 }
+    },
+    { "name": "a sound without an answer is something else", "events": [["began", "spoken", 5, 10.0], ["transcript", 10.5], ["sent", 11.0], ["firstSound", 11.5]], "finished": null },
+    { "name": "stopped before the voice", "events": [["began", "spoken", 5, 10.0], ["sent", 11.0], ["firstText", 11.5], ["forget"], ["firstSound", 12.0]], "finished": null },
+    { "name": "no question on its way", "events": [["firstText", 11.5], ["firstSound", 12.0]], "finished": null },
+    { "name": "longer than anyone waits", "events": [["began", "spoken", 5, 10.0], ["sent", 11.0], ["firstText", 11.5], ["firstSound", 131.0]], "finished": null },
+    { "name": "exactly the longest wait", "events": [["began", "spoken", 5, 10.0], ["sent", 11.0], ["firstText", 11.5], ["firstSound", 130.0]], "finished": { "at": 5, "kind": "spoken", "sent": 1000, "firstText": 1500, "firstSound": 120000 } },
+    { "name": "a clock that ran backwards", "events": [["began", "spoken", 5, 10.0], ["sent", 9.0], ["firstText", 11.5], ["firstSound", 12.0]], "finished": null }
+  ],
+  "medians": [
+    { "values": [], "median": null },
+    { "values": [700], "median": 700 },
+    { "values": [900, 100, 500], "median": 500 },
+    { "values": [100, 60000, 200, 301], "median": 250 }
+  ],
+  "seconds": [
+    [0, "0.0 s"], [49, "0.0 s"], [50, "0.1 s"], [949, "0.9 s"], [950, "1.0 s"], [2400, "2.4 s"], [2449, "2.4 s"], [2450, "2.5 s"], [61000, "61.0 s"]
+  ],
+  "files": [
+    {
+      "name": "two spoken questions and two starts",
+      "text": "{\"questions\":[{\"at\":1,\"kind\":\"spoken\",\"transcript\":800,\"pictures\":1000,\"sent\":1100,\"firstText\":1900,\"firstSound\":2400},{\"at\":2,\"kind\":\"spoken\",\"transcript\":600,\"sent\":900,\"firstText\":1700,\"firstSound\":2000},{\"at\":3,\"kind\":\"typed\",\"sent\":100,\"firstText\":900,\"firstSound\":1000}],\"starts\":[{\"at\":1,\"icon\":600,\"window\":1200},{\"at\":2,\"icon\":400}]}",
+      "questions": 3, "starts": 2,
+      "title": "Typical wait: 2.2 s to the first word",
+      "detail": "From letting go of the keys. The middle of your last 2 spoken questions.",
+      "steps": ["0.7 s", "1.0 s", "1.0 s", "1.8 s", "2.2 s"],
+      "startValues": ["0.5 s", "1.2 s"]
+    },
+    {
+      "name": "only a typed question",
+      "text": "{\"questions\":[{\"at\":3,\"kind\":\"typed\",\"sent\":100,\"firstText\":900,\"firstSound\":1000}],\"starts\":[]}",
+      "questions": 1, "starts": 0,
+      "title": "Typical wait: 1.0 s to the first word",
+      "detail": "From sending the question. The middle of your last 1 typed question about the screen.",
+      "steps": ["0.1 s", "0.9 s", "1.0 s"],
+      "startValues": []
+    },
+    {
+      "name": "damaged entries cost only themselves",
+      "text": "{\"questions\":[5,null,{\"at\":1,\"kind\":\"sung\",\"firstSound\":100},{\"at\":2,\"kind\":\"spoken\"},{\"at\":3,\"kind\":\"spoken\",\"firstSound\":-4},{\"at\":\"4\",\"kind\":\"spoken\",\"firstSound\":100},{\"at\":5,\"kind\":\"spoken\",\"sent\":\"soon\",\"firstText\":999999999,\"firstSound\":700,\"words\":\"never kept\"}],\"starts\":[{\"at\":1},{\"at\":2,\"icon\":-1,\"window\":300},[]]}",
+      "questions": 1, "starts": 1,
+      "title": "Typical wait: 0.7 s to the first word",
+      "detail": "From letting go of the keys. The middle of your last 1 spoken question.",
+      "steps": ["0.7 s"],
+      "startValues": ["0.3 s"]
+    },
+    {
+      "name": "nothing measured yet",
+      "text": "{}",
+      "questions": 0, "starts": 0,
+      "title": "Typical wait: not measured yet",
+      "detail": "Ask a question out loud. How long Thambi takes to answer is counted here, on this Mac only.",
+      "steps": [], "startValues": []
+    }
+  ],
+  "unreadable": ["", "[]", "not json", "{\"questions\":[", "7"]
+}

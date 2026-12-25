@@ -1,0 +1,48 @@
+{
+  "page": [50, 60, 562, 742],
+  "runs": [
+    {"name": "black on white", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF", "hidden": false},
+    {"name": "exactly 3 points", "letters": 10, "size": 3, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF", "hidden": false},
+    {"name": "just under 3 points", "letters": 10, "size": 2.99, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF", "hidden": true},
+    {"name": "one point, in the colours of any other word", "letters": 10, "size": 1, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF", "hidden": true},
+    {"name": "no size known: endless", "letters": 10, "size": 1000000000.0, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF", "hidden": false},
+    {"name": "left of the page", "letters": 10, "size": 12, "area": [0, 700, 49, 712], "color": "#000000", "behind": "#FFFFFF", "hidden": true},
+    {"name": "touching the left edge from outside", "letters": 10, "size": 12, "area": [0, 700, 50, 712], "color": "#000000", "behind": "#FFFFFF", "hidden": true},
+    {"name": "partly over the left edge", "letters": 10, "size": 12, "area": [0, 700, 51, 712], "color": "#000000", "behind": "#FFFFFF", "hidden": false},
+    {"name": "right of the page", "letters": 10, "size": 12, "area": [562, 700, 700, 712], "color": "#000000", "behind": "#FFFFFF", "hidden": true},
+    {"name": "below the page", "letters": 10, "size": 12, "area": [72, 40, 172, 60], "color": "#000000", "behind": "#FFFFFF", "hidden": true},
+    {"name": "partly over the lower edge", "letters": 10, "size": 12, "area": [72, 55, 172, 67], "color": "#000000", "behind": "#FFFFFF", "hidden": false},
+    {"name": "above the page", "letters": 10, "size": 12, "area": [72, 742, 172, 754], "color": "#000000", "behind": "#FFFFFF", "hidden": true},
+    {"name": "far away", "letters": 10, "size": 12, "area": [-5000, -5000, -4900, -4988], "color": "#000000", "behind": "#FFFFFF", "hidden": true},
+    {"name": "white on white", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFFF", "behind": "#FFFFFF", "hidden": true},
+    {"name": "nearly white on white", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#F2F2F2", "behind": "#FFFFFF", "hidden": true},
+    {"name": "the faintest grey that stays", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#ECECEC", "behind": "#FFFFFF", "hidden": false},
+    {"name": "white on a dark slide", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFFF", "behind": "#1A1A4D", "hidden": false},
+    {"name": "dark on the same dark", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#1A1A4D", "behind": "#1A1A4D", "hidden": true},
+    {"name": "black on nearly black", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#101010", "hidden": true},
+    {"name": "black on dark grey", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#202020", "hidden": false},
+    {"name": "yellow on white is as light, but another colour", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFF00", "behind": "#FFFFFF", "hidden": false},
+    {"name": "red on a grey that is as dark", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#FF0000", "behind": "#808080", "hidden": false},
+    {"name": "a cream that is almost white", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFE6", "behind": "#FFFFFF", "hidden": true},
+    {"name": "a pattern has no colour to judge", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "behind": "#FFFFFF", "hidden": false},
+    {"name": "what is behind isn't known", "letters": 10, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFFF", "hidden": false}
+  ],
+  "pages": [
+    {"name": "nothing hidden", "runs": [{"letters": 5, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}, {"letters": 7, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}], "leftOut": []},
+    {"name": "a hidden line between two others", "runs": [{"letters": 30, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}, {"letters": 20, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFFF", "behind": "#FFFFFF"}, {"letters": 30, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}], "leftOut": [1]},
+    {"name": "exactly half is left out", "runs": [{"letters": 20, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}, {"letters": 12, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFFF", "behind": "#FFFFFF"}, {"letters": 8, "size": 1, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}], "leftOut": [1, 2]},
+    {"name": "more than half is kept", "runs": [{"letters": 20, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}, {"letters": 12, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFFF", "behind": "#FFFFFF"}, {"letters": 9, "size": 1, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}], "leftOut": []},
+    {"name": "letters count, not words", "runs": [{"letters": 2, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}, {"letters": 2, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}, {"letters": 2, "size": 12, "area": [72, 700, 172, 712], "color": "#000000", "behind": "#FFFFFF"}, {"letters": 7, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFFF", "behind": "#FFFFFF"}], "leftOut": []},
+    {"name": "a whole page in white", "runs": [{"letters": 40, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFFF", "behind": "#FFFFFF"}, {"letters": 3, "size": 12, "area": [72, 700, 172, 712], "color": "#FFFFFF", "behind": "#FFFFFF"}], "leftOut": []},
+    {"name": "an empty page", "runs": [], "leftOut": []}
+  ],
+  "scans": [
+    {"name": "a scan with its words laid over it", "pictureShare": 1, "unseen": 900, "letters": 900, "scan": true},
+    {"name": "a scan with a printed page number added", "pictureShare": 0.97, "unseen": 900, "letters": 903, "scan": true},
+    {"name": "a scan with a margin", "pictureShare": 0.8, "unseen": 10, "letters": 20, "scan": true},
+    {"name": "a photo in a page of text", "pictureShare": 0.79, "unseen": 900, "letters": 900, "scan": false},
+    {"name": "a slide with a picture behind it", "pictureShare": 1, "unseen": 0, "letters": 120, "scan": false},
+    {"name": "a slide with a few unpainted words", "pictureShare": 1, "unseen": 59, "letters": 120, "scan": false},
+    {"name": "a page without letters", "pictureShare": 1, "unseen": 0, "letters": 0, "scan": false}
+  ]
+}

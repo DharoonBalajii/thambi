@@ -1,0 +1,115 @@
+{
+  "about" : "Sealed files made with CryptoKit. The keys are 0 to 31 and 255 to 224, for tests only. Bytes are base64.",
+  "notSealed" : [
+    "",
+    "VEhBTUJJMQ==",
+    "VEhBTUJJMgpzb21ldGhpbmc=",
+    "W10=",
+    "eyJpZCI6IjZGOTYxOUZGLThCODYtRDAxMS1CNDJELTAwQzA0RkM5NjRGRiIsImNyZWF0ZWRBdCI6ODAwMDAwMDAwLCJ1cGRhdGVkQXQiOjgwMDAwMDEwMCwibWVzc2FnZXMiOlt7ImlzU3R1ZGVudCI6dHJ1ZSwidGV4dCI6IldoYXQgaXMgYSBoZWFwPyIsInNvdXJjZXMiOltdLCJjaXRlZE51bWJlcnMiOltdfV19"
+  ],
+  "opens" : [
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCwx+yDOxzq7SsAqbVXYpVawFegHZyLopYPSQcrsQrPJb9bSnq+so9tWphOr8x+n5my/7lzuFsNhCUwxFPP1fMQQ8R00nAcqBOYE/d9Q7jxo5n+0AABjSGM7wVrT7blONQUTytU5H5D8sDIaF5VDPk3a4ur5TqqQcvUwHSImynqsPY2gGdoWDqlRRysAnnYXhkm3miFPkrKVuEbELNsBCWjl+hg9Rx2ZYRyfmu62g5DvCel8GZl7VdAYIKRpQPvsKFIxS",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "nonce" : "AQIDBAUGBwgJCgsM",
+      "text" : "{\"id\":\"6F9619FF-8B86-D011-B42D-00C04FC964FF\",\"createdAt\":800000000,\"updatedAt\":800000100,\"messages\":[{\"isStudent\":true,\"text\":\"What is a heap?\",\"sources\":[],\"citedNumbers\":[]}]}"
+    },
+    {
+      "file" : "VEhBTUJJMQogISIjJCUmJygpKiuJQYQECeBuLCBeomB0+FpaMOd5fCgNg0D5FsK8qSXTJVVuS6BuirI6uk2OPdXpsX0ChW2uepKjgWDIn7LBUqR3OIlG6zgzBTkKVcnXJMW5Q6jKzN3NS/8bmljKO135CumpVA==",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "messages.json",
+      "nonce" : "ICEiIyQlJicoKSor",
+      "text" : "[{\"text\":\"வணக்கம், தேர்வு எப்போது? 😀\"}]"
+    },
+    {
+      "file" : "VEhBTUJJMQpAQUJDREVGR0hJSku5woxXQ0TzIffm95guhL34mWjHvBi4743ip+BLd7xg97joXQg+Fli0j0TrwBztcW8r3isR02ls6S+wNKuqCoZqBLxeSqp6ywXW/kN1CeB8SjMlkDEKak372isoUC2CQ++9LA==",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "Online/messages.json",
+      "nonce" : "QEFCQ0RFRkdISUpL",
+      "text" : "[{\"text\":\"வணக்கம், தேர்வு எப்போது? 😀\"}]"
+    },
+    {
+      "file" : "VEhBTUJJMQqAgYKDhIWGh4iJiouaKKd5ZFcNWsL/Mz4+Aqla",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "friends.json",
+      "nonce" : "gIGCg4SFhoeIiYqL",
+      "text" : ""
+    },
+    {
+      "file" : "VEhBTUJJMQr6+/z9/v8AAQIDBAUBa/UrNmeDKs3R7PjOgY16RC3YjZyrtLM/h0WiWwTmOU3NqRCrD+ms/aERSMQS9ooe8dIWtuoc+7DRPGaFiY9YYYdD6wR9Ck81qhc35uxX0jl0C1po/dHijk6CgDRdPm6rN9qwqT34EkyChBv6Ntk0qigpg+XNuWoVL7MN82c7OAn23zJID1FCSRBuI99yQXMiKR3gpkGOkZt/C0a49yVi4YAqBZKzhZRPwd4TvObWkQxgsquiAbmx6inFUaZ/O06x2oBG+C0JlgiQ54/Ziyigr1VR5Ugq0BVnNwrlsXv/kRQ6Igqjqgp3RDRXHTufpb/aSfSuak9TzURwOh4+qdIETlvQQ7MdUxdRL8cQN0MZ+uio/rIsYkptw3/gN1Y9QVqpvQBihaLiifdS+tEmVwtgPxfAcwSLDd/zGlgaWuZISbEvQ5sMMJXHrL+BNsnPLqu69A5u/+EeVZJHV2X46GOZhmRSpPdwLdXp9bT/No/xzsKMiyU2w2V6cj5ZWaZwkIGRlWBDhS7TuG8syDWj87nEYfhVvo3edanP2yd3sYRtBjsbihpzrVHlwgixN2YbWEwGEp/YrCc/TkQh9kaQreFwWz46M4JuXB/2bq6RvmHVZhJb00ot+vmJ/Et9KtkiMDuNksm2M7FMOVpuwBwHjY+pflThynFTOO3l+tiIs6Hki6PxZCZ4bT4swSo5+4ba0xaNv2c9l6Sp4mpAYG6b7k7UazSxuGHqw0Ukw2fRgpf7HWQIBryHED9wZbbpGKfjWVDlZd0eQ1mB5P7uF3HGJck/Vhj90zgfmB+KhbWg66Tm",
+      "key" : "//79/Pv6+fj39vX08/Lx8O/u7ezr6uno5+bl5OPi4eA=",
+      "name" : "online-seen.json",
+      "nonce" : "+vv8/f7/AAECAwQF",
+      "text" : "[\"K7QM-2XPA|0\",\"K7QM-2XPA|1\",\"K7QM-2XPA|2\",\"K7QM-2XPA|3\",\"K7QM-2XPA|4\",\"K7QM-2XPA|5\",\"K7QM-2XPA|6\",\"K7QM-2XPA|7\",\"K7QM-2XPA|8\",\"K7QM-2XPA|9\",\"K7QM-2XPA|10\",\"K7QM-2XPA|11\",\"K7QM-2XPA|12\",\"K7QM-2XPA|13\",\"K7QM-2XPA|14\",\"K7QM-2XPA|15\",\"K7QM-2XPA|16\",\"K7QM-2XPA|17\",\"K7QM-2XPA|18\",\"K7QM-2XPA|19\",\"K7QM-2XPA|20\",\"K7QM-2XPA|21\",\"K7QM-2XPA|22\",\"K7QM-2XPA|23\",\"K7QM-2XPA|24\",\"K7QM-2XPA|25\",\"K7QM-2XPA|26\",\"K7QM-2XPA|27\",\"K7QM-2XPA|28\",\"K7QM-2XPA|29\",\"K7QM-2XPA|30\",\"K7QM-2XPA|31\",\"K7QM-2XPA|32\",\"K7QM-2XPA|33\",\"K7QM-2XPA|34\",\"K7QM-2XPA|35\",\"K7QM-2XPA|36\",\"K7QM-2XPA|37\",\"K7QM-2XPA|38\",\"K7QM-2XPA|39\"]"
+    }
+  ],
+  "refused" : [
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCwx+yDOxzq7SsAqbVXYpVawFegHZyLopYPSQcrsQrPJb9bSnq+so9tWphOr8x+n5my/7lzuFsNhCUwxFPP1fMQQ8R00nAcqBOYE/d9Q7jxo5n+0AABjSGM7wVrT7blONQUTytU5H5D8sDIaF5VDPk3a4ur5TqqQcvUwHSImynqsPY2gGdoWDqlRRysAnnYXhkm3miFPkrKVuEbELNsBCWjl+hg9Rx2ZYRyfmu62g5DvCel8GZl7VdAYIKRpQPvsKFIxS",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "7F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "another file's name"
+    },
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCwx+yDOxzq7SsAqbVXYpVawFegHZyLopYPSQcrsQrPJb9bSnq+so9tWphOr8x+n5my/7lzuFsNhCUwxFPP1fMQQ8R00nAcqBOYE/d9Q7jxo5n+0AABjSGM7wVrT7blONQUTytU5H5D8sDIaF5VDPk3a4ur5TqqQcvUwHSImynqsPY2gGdoWDqlRRysAnnYXhkm3miFPkrKVuEbELNsBCWjl+hg9Rx2ZYRyfmu62g5DvCel8GZl7VdAYIKRpQPvsKFIxS",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6f9619ff-8b86-d011-b42d-00c04fc964ff.json",
+      "why" : "the name in small letters"
+    },
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCwx+yDOxzq7SsAqbVXYpVawFegHZyLopYPSQcrsQrPJb9bSnq+so9tWphOr8x+n5my/7lzuFsNhCUwxFPP1fMQQ8R00nAcqBOYE/d9Q7jxo5n+0AABjSGM7wVrT7blONQUTytU5H5D8sDIaF5VDPk3a4ur5TqqQcvUwHSImynqsPY2gGdoWDqlRRysAnnYXhkm3miFPkrKVuEbELNsBCWjl+hg9Rx2ZYRyfmu62g5DvCel8GZl7VdAYIKRpQPvsKFIxS",
+      "key" : "//79/Pv6+fj39vX08/Lx8O/u7ezr6uno5+bl5OPi4eA=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "another key"
+    },
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCwx+yDOxzq7SsAqbVHYpVawFegHZyLopYPSQcrsQrPJb9bSnq+so9tWphOr8x+n5my/7lzuFsNhCUwxFPP1fMQQ8R00nAcqBOYE/d9Q7jxo5n+0AABjSGM7wVrT7blONQUTytU5H5D8sDIaF5VDPk3a4ur5TqqQcvUwHSImynqsPY2gGdoWDqlRRysAnnYXhkm3miFPkrKVuEbELNsBCWjl+hg9Rx2ZYRyfmu62g5DvCel8GZl7VdAYIKRpQPvsKFIxS",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "one bit of the text changed"
+    },
+    {
+      "file" : "VEhBTUJJMQoBAwMEBQYHCAkKCwx+yDOxzq7SsAqbVXYpVawFegHZyLopYPSQcrsQrPJb9bSnq+so9tWphOr8x+n5my/7lzuFsNhCUwxFPP1fMQQ8R00nAcqBOYE/d9Q7jxo5n+0AABjSGM7wVrT7blONQUTytU5H5D8sDIaF5VDPk3a4ur5TqqQcvUwHSImynqsPY2gGdoWDqlRRysAnnYXhkm3miFPkrKVuEbELNsBCWjl+hg9Rx2ZYRyfmu62g5DvCel8GZl7VdAYIKRpQPvsKFIxS",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "one bit of the nonce changed"
+    },
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCwx+yDOxzq7SsAqbVXYpVawFegHZyLopYPSQcrsQrPJb9bSnq+so9tWphOr8x+n5my/7lzuFsNhCUwxFPP1fMQQ8R00nAcqBOYE/d9Q7jxo5n+0AABjSGM7wVrT7blONQUTytU5H5D8sDIaF5VDPk3a4ur5TqqQcvUwHSImynqsPY2gGdoWDqlRRysAnnYXhkm3miFPkrKVuEbELNsBCWjl+hg9Rx2ZYRyfmu62g5DvCel8GZl7VdAYIKRpQPvsKFIxT",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "one bit of the tag changed"
+    },
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCwx+yDOxzq7SsAqbVXYpVawFegHZyLopYPSQcrsQrPJb9bSnq+so9tWphOr8x+n5my/7lzuFsNhCUwxFPP1fMQQ8R00nAcqBOYE/d9Q7jxo5n+0AABjSGM7wVrT7blONQUTytU5H5D8sDIaF5VDPk3a4ur5TqqQcvUwHSImynqsPY2gGdoWDqlRRysAnnYXhkm3miFPkrKVuEbELNsBCWjl+hg9Rx2ZYRyfmu62g5DvCel8GZl7VdAYIKRpQPvsKFIw=",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "the last byte is missing"
+    },
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCwx+yDOxzq7SsAqbVXYpVawFegHZyLopYPSQcrsQrPJb9bSnq+so9tWphOr8x+n5my/7lzuFsNhCUwxFPP1fMQQ8R00nAcqBOYE/d9Q7jxo5n+0AABjSGM7wVrT7blONQUTytU5H5D8sDIaF5VDPk3a4ur5TqqQcvUwHSImynqsPY2gGdoWDqlRRysAnnYXhkm3miFPkrKVuEbELNsBCWjl+hg9Rx2ZYRyfmu62g5DvCel8GZl7VdAYIKRpQPvsKFIxSAA==",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "a byte too many"
+    },
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCww=",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "cut off after the nonce"
+    },
+    {
+      "file" : "VEhBTUJJMQoBAgMEBQYHCAkKCwx+yDOxzq7SsAqbVXYpVaw=",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "too short for a tag"
+    },
+    {
+      "file" : "VEhBTUJJMQo=",
+      "key" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "name" : "6F9619FF-8B86-D011-B42D-00C04FC964FF.json",
+      "why" : "only the opening"
+    }
+  ]
+}
