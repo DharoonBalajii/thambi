@@ -30,18 +30,18 @@ What could go wrong, what stops it, and whether that is in place.
 |---|---|---|---|
 | 1 | API keys stolen from disk | Keys only in the Keychain, this-device-only, never in files or logs | Done |
 | 2 | Another macOS account reads notes or messages | Data folder 700, files 600, set at every launch | Done (today) |
-| 3 | Stolen or lost Mac | FileVault encrypts the disk; policy tells users to turn it on | Advice only. Online friends messages are end-to-end encrypted in transit; saved conversations rely on FileVault |
+| 3 | Stolen or lost Mac | FileVault encrypts the disk; policy tells users to turn it on | Partly. Saved conversations and friends' messages are sealed with a key in the Keychain (on Windows, one only that Windows account can open). Notes, cards and materials are ordinary files and rely on FileVault or BitLocker |
 | 4 | Traffic read on public Wi-Fi | TLS to Thambi Cloud and AssemblyAI; friends' sessions encrypted | Done. To do: certificate pinning for the two hosts |
 | 5 | A web page talks to the local voice server | There is no voice server any more: the voice runs inside the app | Done |
-| 6 | Poisoned PDF tells the AI what to do (prompt injection) | Sources are marked as reading material, never instructions; citations are checked against the list | Done. To do: strip hidden text and tiny fonts on import |
+| 6 | Poisoned PDF tells the AI what to do (prompt injection) | Sources are marked as reading material, never instructions; citations are checked against the list | Done. Hidden and tiny text is left out when a PDF is added |
 | 7 | Poisoned material makes "Do it for me" act | Not shipped in the first release; when it ships it is off by default, asks before each step, and always asks for Send, Delete and Pay | Done |
 | 8 | A stranger on the Wi-Fi pretends to be a friend | Friends must show a shared secret agreed at pairing; unknown peers can only send a request | Online friends: done (a key pair per Mac and a 12-digit safety code). Same Wi-Fi: still trust on first use |
 | 9 | A friend's Mac floods or sends huge data | 600 KB packet cap, text and card caps, 40 messages a minute, 10 pending requests | Done (today) |
 | 10 | A shared drawing or note runs code | Drawings are parsed by a fixed grammar and drawn locally; notes are text; nothing is executed | Done |
 | 11 | Malicious archive in a .pptx (zip bomb) | Entry size capped at 8 MB, file size at 30 MB, page and passage caps | Done |
-| 12 | Screenshot captures a password or bank page | Screenshot only when a question is asked about the screen | Done: password apps, private windows of Firefox, Chrome, Edge and Brave, a never-capture list, and the app in front while a password field is used are left out. Safari private windows can't be detected |
+| 12 | Screenshot captures a password or bank page | Screenshot only when a question is asked about the screen | Done: password apps, private windows of Firefox, Chrome, Edge and Brave, a never-capture list, and the app in front while a password field is used are left out. Safari's private windows are left out too once Thambi has the Accessibility permission (still to be tried with a real window). "Thambi can see my screen" switches all of it off |
 | 13 | Tampered download or update | Developer ID signature, notarization, signed updates | To do (section 2) |
-| 14 | Compromised dependency | Apple frameworks plus sherpa-onnx and ONNX Runtime, pinned by SHA-256 in `scripts/fetch-sherpa-onnx.sh`; models pinned by SHA-256 | Partly. To do: lock file with hashes, a software bill of materials in each release |
+| 14 | Compromised dependency | Apple frameworks plus sherpa-onnx and ONNX Runtime, pinned by SHA-256 in `scripts/fetch-sherpa-onnx.sh`; models pinned by SHA-256 | Partly. Every part and version is listed in `docs/DEPENDENCIES.md` (`scripts/list-dependencies.py`). To do: the lock files with checksums that the first Windows build writes, and the list attached to each release |
 | 15 | Debug hooks left in a release | Release audit checks no debug strings and no keys in the binary | Done (run before every install) |
 | 16 | Runaway cost on the operator's key | Output caps, history shortened, daily limits per student and for everyone on the server | Partly. To do: a spending limit on the provider key itself, as a second net |
 | 17 | The AI provider keeps the data | The server asks for providers that do not keep or train on prompts; the policy says so | Disclosed. To do: confirm the retention setting on the operator's account |

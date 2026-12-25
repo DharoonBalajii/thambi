@@ -7,6 +7,36 @@ Written 2026-12-24 from the code on the `study-next` branch (commit `a3ae536`) a
 - A rule changed on one side is changed on the other in the same piece of work, each with a test (`continueonotherdevice.md` section 6).
 - The phone app (`mobile/`, Android first) is section 11. Highlighting and animation is section 12. Cost is section 13. The server is in this list only where cost needs it.
 
+<!-- status -->
+## Where it stands on 25 December 2026
+
+The list below is as it was written on 24 December. Since then most of it was built. Three words matter here:
+
+- **Built** on the Mac: written, compiled, and the rules pass their tests. Nobody has started this version yet.
+- **Written** for Windows and the phone: read line by line, but never compiled, because this Mac has no .NET SDK and no Flutter. `windows-to-test.md` and `phone-to-test.md` are the next step.
+- **Server**: tested on a copy, not running yet. It has to go first, before the new apps.
+
+| Section | Built or written | Partly | Not built, and why |
+|---|---|---|---|
+| Checking and measuring (1 to 5) | 5 | 4: the tools are there, you measure | 1, 2, 3: need a real PC, a fresh account and a person |
+| Known security (6 to 15) | 6, 7, 8, 11, 13, 15 | 12: Safari's private windows, not tried with a real one | 9 (sign-in for production), 10 (certificate pinning), 14 (App Sandbox): your decision |
+| Windows features (16 to 39) | 16 to 23, 25 to 28, 30, 33 to 39 | 24: a damaged formula is not shown letter for letter; 29: drop the PDF on Ask, not read from the program in front | 31: the phone scans instead; 32: needs a model whose licence you accept |
+| New on the desktop (40 to 47) | 40, 41, 42, 43, 44 | | 45, 46, 47: your decision |
+| Screen switch (48 to 52) | all | | |
+| Nothing leaves (53 to 61) | 53 to 56, 58, 59, 61 | 60: rules tested, no real test crash yet | 57: your decision |
+| Memory and speed (62 to 84) | 63 to 66, 68 to 72, 74 to 84 | 62, 73: you measure; 67: the index is a third of its size, the text stays in memory | |
+| Smaller bugs (85) | all | | |
+| Phone (94 to 134) | 94 to 111, 115 to 120, 122 to 126, 128, 130 to 132 | 129 (you measure), 133 (you make the signing key), 134 (the check has never run on GitHub) | 112 to 114, 121: your decision |
+| Highlighting (140 to 176) | 140 to 161, 167 to 169, 171 to 173 | 164: fits lines of text, not buttons or pictures; 165, 170: cost not measured; 166: the study window and the phone keep some timings of their own; 174: Shift draws a line, not an arrow or a box; 175: not tried on a real photo; 176: the Windows tests have not run | 162, 163: need a real slideshow and a real screen |
+| Cost (177 to 214) | 177, 178, 180, 182 to 185, 192, 196, 199, 208 to 211, 214 | 179: 50 questions ready, never asked for real; 181: two of three apps are compared by a test; 188, 191, 194, 195: the main part, without cropping, lengths by kind of question or a summary of older turns; 201, 203: no unit conversions, graph crossings, "define X" or "next card"; 212: an estimate | 186, 190, 193, 204 to 206: wait for the real numbers of 179; 187, 189, 197, 198, 200, 207: your decision; 202: was already so; 213: needs one live question to try the new speech model |
+
+Release work (86 to 89, 135 to 137, 139) is still ahead. 90, 91, 92, 93 and 138 are done. 127, the review of the phone app, is done: what it found and is not fixed is in the private list, `REVIEW-FINDINGS.local.md`.
+
+**Corrections to the list below:** 63 said that the Mac already lets go of the voice after ten minutes. It did not; it does now. 103 said that "Explain with Thambi" was already offered in Android's share menu. It was not; it is now.
+
+**To try on the Mac**, because no test can: ask something and listen to how he begins; ask with two screens; turn the internet off shortly after starting Thambi and ask by voice (this Mac should hear it); turn private mode on, press "Delete synced data", turn private mode off (sending must stay off); leave Thambi alone for eleven minutes and ask again (the voice is loaded anew); try a private window in Safari. "Erase everything" during a large import only on an account without real notes.
+<!-- /status -->
+
 ## At a glance
 
 | Area | Mac | Windows | Phone (Android) |

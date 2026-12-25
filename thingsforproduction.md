@@ -33,7 +33,7 @@ What must be done before Thambi (Mac, Windows, and the Thambi Phone app in `mobi
 - [ ] Reports of AI answers reach you, and someone reads them. Google asks for a way to report an answer inside the app.
 - [ ] Privacy policy URL that covers the phone app.
 - [ ] Android 13+ notification permission flow tested on a real phone; Android 14 rules for full-screen and exact alarms checked (we use FCM, not exact alarms).
-- [ ] Crash reports (Sentry) with the same scrubbing rules as the Mac (`ThambiCrashScrub`), off until the privacy policy is agreed.
+- [ ] Crash reports (Sentry) with the same scrubbing rules as the Mac (`ThambiCrashScrub`), off until the privacy policy is agreed. Written; needs `--dart-define=THAMBI_CRASH_DSN=…` in the build and one test crash.
 - [ ] Check the release APK holds no debug hooks, test servers or keys (`google-services.json` is fine to ship; the FCM server key is not in the app).
 - [ ] App size under 20 MB per ABI, cold start under 1 s on a mid-range phone.
 
@@ -45,11 +45,11 @@ What must be done before Thambi (Mac, Windows, and the Thambi Phone app in `mobi
 
 ## Privacy and legal
 
-- [ ] Update `leanring-buddy/Legal/PRIVACY.md`: the server now keeps exam dates and documents the student chose to sync, and a notification token per device.
-- [ ] Raise `ThambiPrivacy.currentVersion` so every Mac asks again.
-- [ ] Same policy text in the Windows app and the phone app.
+- [x] Update `leanring-buddy/Legal/PRIVACY.md`: the server now keeps exam dates and documents the student chose to sync, and a notification token per device. (Version 10.)
+- [x] Raise `ThambiPrivacy.currentVersion` so every Mac asks again.
+- [x] Same policy text in the Windows app and the phone app. (It still says "your Mac" in places that a Windows student reads.)
 - [ ] Decide on end-to-end encryption of synced items (key made on the device, server stores only sealed data). Optional, but worth it before public release.
-- [ ] A way for a student to delete all their synced data and devices from the phone and the Mac.
+- [ ] A way for a student to delete all their synced data and their account from every app. Written; needs the new server running and one try with a test account from each app.
 - [ ] Publisher name, address and contact filled in the policy and the terms. The security contact in `SECURITY.md` is still a placeholder.
 - [ ] `Legal/TERMS.md` still describes the time when students brought their own AI key. Write it anew, with a lawyer.
 - [ ] The policy and the terms on a public web page.
@@ -62,5 +62,7 @@ What must be done before Thambi (Mac, Windows, and the Thambi Phone app in `mobi
 - [ ] Windows: run and checked on a real PC (`windows-to-test.md`), and a signed installer or the Microsoft Store.
 - [ ] First run on a clean account on each platform, once with VoiceOver or Narrator, and once with the keyboard only.
 - [ ] Every critical and high finding of the review in `REVIEW-FINDINGS.local.md` fixed or decided.
-- [ ] "Send to phone" stays off by default and is explained the first time.
-- [ ] Windows app gets sync later; until then say clearly that notes from Windows do not reach the phone.
+- [ ] "Send to my phone" stays off by default and is explained the first time. Written on the Mac and on Windows; look at it once on each.
+- [ ] The new server is running **before** the new apps are given out (its README, "Deploying this version").
+- [ ] Everything in `windows-to-test.md` and `phone-to-test.md` ticked.
+- [ ] Tell students that this version locks saved conversations with a key: going back to an older version loses them.

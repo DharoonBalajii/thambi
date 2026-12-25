@@ -52,9 +52,9 @@ The load test plan for Thambi Cloud is kept with the server code, outside this p
 | 23 | **Skip the screenshot when a password field or private window is in front** | A spoken question during a bank or password page would send that page. | M |
 | 24 | **"Never capture these apps" list** | Same reason, chosen by the student. | S |
 | 25 | **"Erase everything"** | "Shut down and remove access" clears keys and permissions but leaves the data folder. | S |
-| 26 | **Strip hidden text and tiny fonts when importing PDFs** | A poisoned PDF can hide instructions for the AI. | M |
+| 26 | **Done: strip hidden text and tiny fonts when importing PDFs** | A poisoned PDF can hide instructions for the AI. | M |
 | 27 | **Turn on the App Sandbox**, with only the entitlements needed | Limits what a bug could reach. Needs checking against pointing, screen capture and the voice server. | L |
-| 28 | **Encrypt friends' messages at rest** with a Keychain key | A stolen Mac without FileVault would show them. | M |
+| 28 | **Done: encrypt friends' messages at rest** with a Keychain key | A stolen Mac without FileVault would show them. | M |
 | 29 | **A verification code when adding a friend** | The first pairing is still trust on first use. | M |
 
 ## 5. Cost (measure each before keeping it)

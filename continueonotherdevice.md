@@ -14,7 +14,7 @@ Read this first, then `windows.md` (the step-by-step Windows check and its rules
 | | |
 |---|---|
 | Branch | `study-next` (GitHub `main` was the same commit before this one) |
-| Mac rule tests | library 57, drawing all, core 211, study 290: all passing (`scripts/run-tests.sh`) |
+| Mac rule tests | twelve suites, all passing (`scripts/run-tests.sh`, under a minute) |
 | Windows portable tests | Core 356, Services 134: all passing on the Mac (`windows/scripts/test.sh`) |
 | Windows app (WinUI) | **Never built or run on Windows yet.** Expect XAML compiler errors on the first build. |
 | Open work | `FIXES-TO-BE-MADE.md` (code review, section 1 data-loss bugs ticked), `thingsforproduction.md` (release list), `ROADMAP.md` |

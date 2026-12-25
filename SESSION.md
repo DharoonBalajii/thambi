@@ -1,6 +1,6 @@
 # Thambi: pre-launch review session
 
-Brief for a review of the whole product before launch. Nothing here has been done yet; this is the list of work, in the order it should run.
+Brief for a review of the whole product before launch: the list of work, in the order it should run. Carried out on 24 and 25 December 2026, except for what needs a real Windows PC, a phone, live questions or a lawyer. The results are under "Deliverables"; the two private files are not on GitHub.
 
 ## Ground rules
 
@@ -95,7 +95,7 @@ Outside services that receive data, all to be covered in part 2: OpenRouter and 
 1. The first five minutes for a new student on each platform: every place they wait, get asked for a permission, or get stuck.
 2. Numbers to track from the server's own counters, with no content: answer time, failure rate, cost per answer, active students, how many come back after a week.
 3. Decide whether to add opt-in anonymous feature counts (level 2 in `PUBLIC-RELEASE.md` section 5). Without them there is no way to know which features are used.
-4. Release process: the checks already run on every push (`.github/workflows/checks.yml`); add the phone app and the server to them, a staged roll-out and a way to roll back.
+4. Release process: the checks already run on every push (`.github/workflows/checks.yml`); the phone app is in them now; add the server, a staged roll-out and a way to roll back.
 5. What a new visitor needs that does not exist yet: a website, a pricing page, a short demo, a status page.
 6. Reliability with more students: results of the server load test, the single-server risk, and what to change at 1,000 and 10,000 students.
 7. Search quality: a fixed set of questions per test subject, so answers from the library are measured after every change.
@@ -125,7 +125,7 @@ A ranked list of 14 features and a list of 110 ideas already exist (`futureimple
 
 - `REVIEW-FINDINGS.local.md` (git-ignored): every finding from parts 0 to 3, ordered by severity. Items move to `FIXES-TO-BE-MADE.md` once fixed or once they are not sensitive.
 - `thingsforproduction.md`: updated with the additions from part 4.
-- `PRODUCT-PLAN.md`: parts 5 to 7, with the feature status table, the cost numbers and the pricing proposal.
+- `PRODUCT-PLAN.local.md` (git-ignored, because it holds prices): parts 5 to 7, with the feature status table, the cost numbers and the pricing proposal.
 - The stale documents from part 0 step 6 corrected.
 
 ## Suggested order of sittings
