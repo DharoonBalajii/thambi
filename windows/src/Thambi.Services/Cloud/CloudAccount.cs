@@ -28,6 +28,8 @@ public static class CloudAccount
     {
         if (RequestBody(invite, username, oldToken) is not { } body) return new ThambiCloud.AccountReply.Problem(BodyProblem(invite, username));
         if (ThambiCloud.AccountTokenUri(server) is not { } tokenUri) return new ThambiCloud.AccountReply.Problem("That server address can't be used.");
+        // The browser is not behind the door, so it is asked before the page opens.
+        if (gate is { HasAgreed: false }) return new ThambiCloud.AccountReply.Problem(NetworkDoor.Sentence(NetworkDoor.Refusal.NotAgreed));
 
         string? session;
         using (var loopback = LoopbackSignin.Start(server))

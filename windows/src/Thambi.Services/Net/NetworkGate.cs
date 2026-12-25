@@ -36,6 +36,7 @@ public sealed record NetworkLimits(TimeSpan Timeout)
 /// that makes an HttpClient or a web socket: each caller asks for a client for one purpose and keeps
 /// its own time-outs, streaming and cancelling, and the door checks every request and every redirect
 /// against <see cref="NetworkDoor"/> first. A refused request is never sent. No cookies are kept.
+/// Until the student has agreed to the privacy policy the door is shut for every purpose.
 ///
 /// It tells <see cref="NetworkUseLog"/> one thing: that a purpose was used now.
 /// </summary>
@@ -44,11 +45,14 @@ public sealed class NetworkGate
     private readonly Func<NetworkDoor.Switches> _switches;
     private readonly Func<NetworkDoor.Places> _places;
     private readonly Action<NetworkDoor.Purpose> _used;
+    private readonly Func<bool> _hasAgreed;
 
     /// <param name="switches">Asked before every request, so a switch works from the next request on.</param>
     /// <param name="used">Called for each request that goes, before it does.</param>
-    public NetworkGate(Func<NetworkDoor.Switches> switches, Func<NetworkDoor.Places> places, Action<NetworkDoor.Purpose>? used = null)
+    /// <param name="hasAgreed">Whether the privacy policy was agreed to, asked each time. Null: tests that are about something else.</param>
+    public NetworkGate(Func<NetworkDoor.Switches> switches, Func<NetworkDoor.Places> places, Action<NetworkDoor.Purpose>? used = null, Func<bool>? hasAgreed = null)
     {
+        _hasAgreed = hasAgreed ?? (() => true);
         _switches = switches;
         _places = places;
         _used = used ?? (_ => { });
@@ -56,7 +60,7 @@ public sealed class NetworkGate
 
     /// <summary>The app's door: it goes by the saved settings.</summary>
     public static NetworkGate ForApp(SettingsStore settings, NetworkUseLog uses) =>
-        new(() => SwitchesIn(settings.Current), () => PlacesIn(settings.Current), uses.Mark);
+        new(() => SwitchesIn(settings.Current), () => PlacesIn(settings.Current), uses.Mark, () => ThambiPrivacy.HasAccepted(settings.Current.AcceptedLegalVersion));
 
     internal static NetworkDoor.Switches SwitchesIn(ThambiSettings settings) => new()
     {
@@ -77,8 +81,11 @@ public sealed class NetworkGate
         return new NetworkDoor.Places(cloud);
     }
 
+    /// <summary>Whether the student has agreed to the privacy policy in use now. Before that nothing may start.</summary>
+    public bool HasAgreed => _hasAgreed();
+
     /// <summary>For what the door does not carry itself (<see cref="NetworkDoor.KnownExceptions"/>): whether it may start.</summary>
-    public bool IsOpen(NetworkDoor.Purpose purpose, NetworkDoor.Use use = NetworkDoor.Use.Normal) => NetworkDoor.IsOpen(purpose, use, _switches());
+    public bool IsOpen(NetworkDoor.Purpose purpose, NetworkDoor.Use use = NetworkDoor.Use.Normal) => HasAgreed && NetworkDoor.IsOpen(purpose, use, _switches());
 
     /// <summary>The same: it is being used now.</summary>
     public void Used(NetworkDoor.Purpose purpose) => _used(purpose);
@@ -86,7 +93,9 @@ public sealed class NetworkGate
     /// <summary>Throws <see cref="NetworkRefusedException"/> when this purpose may not reach this address now.</summary>
     public void Check(NetworkDoor.Purpose purpose, NetworkDoor.Use use, Uri? uri)
     {
-        if (NetworkDoor.RefusalFor(purpose, use, uri, _switches(), _places()) is { } refusal) throw new NetworkRefusedException(refusal);
+        var refusal = NetworkDoor.RefusalFor(purpose, use, uri, _switches(), _places());
+        if (refusal != NetworkDoor.Refusal.WrongAddress && !HasAgreed) refusal = NetworkDoor.Refusal.NotAgreed;
+        if (refusal is { } reason) throw new NetworkRefusedException(reason);
     }
 
     // ---- Requests ----

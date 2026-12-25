@@ -21,7 +21,8 @@ public sealed class TempFolder : IDisposable
     public string File(string name) => System.IO.Path.Combine(Path, name);
     public void Dispose()
     {
-        try { Directory.Delete(Path, recursive: true); } catch (IOException) { }
+        try { Directory.Delete(Path, recursive: true); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* something still has a file open: Windows clears the temp folder */ }
     }
 }
 
@@ -83,6 +84,18 @@ public class MaterialReaderTests
         var path = folder.File("notes.docx");
         OfficeFiles.Docx(path, "Deadlock needs four conditions.", "Mutual exclusion & hold-and-wait.");
         Assert.Equal("Deadlock needs four conditions.\nMutual exclusion & hold-and-wait.\n", MaterialReader.DocxText(path, "notes.docx"));
+    }
+
+    [Fact]
+    public void Docx_KeepsTabsAndBreaksRightAfterWords()
+    {
+        using var folder = new TempFolder();
+        var path = folder.File("table.docx");
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+        using (var writer = new StreamWriter(zip.CreateEntry("word/document.xml").Open()))
+            writer.Write("<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"
+                + "<w:p><w:r><w:t>Stack</w:t><w:tab/><w:t>last in</w:t><w:br/><w:t>Queue</w:t><w:t/><w:tab/><w:t>first in</w:t></w:r></w:p></w:body></w:document>");
+        Assert.Equal("Stack\tlast in\nQueue\tfirst in\n", MaterialReader.DocxText(path, "table.docx"));
     }
 
     [Fact]
@@ -277,10 +290,115 @@ public class StudyLibraryStoreTests
         Assert.Equal(2, store.Materials.Count(m => m.Kind == MaterialKind.Note));
         Assert.Equal("- point", File.ReadAllText(first));
     }
+
+    [Fact]
+    public void NotesWithOneTitleSavedAtOnce_AreAllKept()
+    {
+        using var folder = new TempFolder();
+        var store = Open(folder);
+        Parallel.For(0, 12, number => store.SaveNote("Paging", $"point {number}"));
+        var texts = Directory.GetFiles(folder.File("Notes")).Select(file => File.ReadAllText(file)).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(Enumerable.Range(0, 12).Select(number => $"point {number}").Order(StringComparer.Ordinal).ToArray(), texts);
+        Assert.Equal(12, store.Materials.Count);
+    }
+
+    [Fact]
+    public void AnEntryWithoutAFile_DoesNotStopTheStart()
+    {
+        using var folder = new TempFolder();
+        Directory.CreateDirectory(folder.File("Library"));
+        Directory.CreateDirectory(folder.File("Notes"));
+        File.WriteAllText(folder.File(Path.Combine("Library", "materials.json")), $$"""[null,{"id":"{{Guid.NewGuid()}}","title":null,"subject":"OS","kind":"note","sourcePath":null}]""");
+        Assert.Equal("", Assert.Single(Open(folder).Materials).SourcePath);
+    }
+
+    [Fact]
+    public async Task AMarkedScreen_IsKeptAsAPictureBesideTheNotes()
+    {
+        using var folder = new TempFolder();
+        var store = Open(folder); // without text recognition: the picture is kept all the same
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+        var first = await store.SavePictureAsync("Marked screen 2026-12-25 14.05", png);
+        var second = await store.SavePictureAsync("Marked screen 2026-12-25 14.05", png);
+        Assert.Equal(folder.File("Notes"), Path.GetDirectoryName(first));
+        Assert.Equal("Marked screen 2026-12-25 14.05.png", Path.GetFileName(first));
+        Assert.NotEqual(first, second); // never over another picture
+        Assert.Equal(png, File.ReadAllBytes(first));
+        Assert.Equal(2, store.Materials.Count(m => m.Kind == MaterialKind.Image && m.Subject == "Notes"));
+        Assert.Equal(2, Directory.GetFiles(folder.File("Notes")).Length);
+        Assert.Equal(2, Open(folder).Materials.Count); // still there the next time Thambi starts
+    }
+
+    /// <summary>A photo that is only read when the test lets it be.</summary>
+    private sealed class SlowReading : IOcrEngine
+    {
+        public readonly TaskCompletionSource<string?> Read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<string?> RecognizeImageFileAsync(string path, CancellationToken cancellationToken) => Read.Task;
+        public Task<string?> RecognizePdfPageAsync(string path, int pageNumber, CancellationToken cancellationToken) => Read.Task;
+    }
+
+    [Fact]
+    public async Task QuestionsDuringAnImport_AreAnsweredFromTheIndexOfBefore()
+    {
+        using var folder = new TempFolder();
+        var reading = new SlowReading();
+        var store = new StudyLibraryStore(folder.File("Library"), folder.File("Notes"), new MaterialReader(reading), () => []);
+        var known = folder.File("known.txt");
+        var fresh = folder.File("fresh.txt");
+        var photo = folder.File("photo.png");
+        await File.WriteAllTextAsync(known, "paging splits memory into fixed size frames");
+        await File.WriteAllTextAsync(fresh, "thrashing happens when pages swap constantly");
+        await File.WriteAllBytesAsync(photo, [0x89, 0x50]);
+        await store.AddFilesAsync([known], "OS", null, CancellationToken.None);
+        Assert.Single((await store.FindSourcesAsync("paging frames", null, 4, CancellationToken.None)).Sources);
+        Assert.Equal(1, store.IndexesMade);
+
+        var import = store.AddFilesAsync([fresh, photo], "OS", null, CancellationToken.None);
+        for (var tries = 0; store.Materials.Count < 2 && tries < 500; tries++) await Task.Delay(10);
+        Assert.Equal(2, store.Materials.Count); // the first file is in, the photo is still being read
+        Assert.Equal("known", (await store.FindSourcesAsync("paging frames", null, 4, CancellationToken.None)).Sources[0].MaterialTitle);
+        Assert.Equal(1, store.IndexesMade); // no new index for a question in between
+
+        reading.Read.SetResult("a semaphore counts the free places");
+        Assert.Equal(2, (await import).Added.Count);
+        Assert.Equal("fresh", (await store.FindSourcesAsync("thrashing", null, 4, CancellationToken.None)).Sources[0].MaterialTitle);
+        Assert.Equal("photo", (await store.FindSourcesAsync("semaphore", null, 4, CancellationToken.None)).Sources[0].MaterialTitle);
+        Assert.Equal(2, store.IndexesMade); // one for the whole import
+    }
+
+    [Fact]
+    public async Task AFileAddedAgainRightAfterTheStart_IsNotReplacedByWhatWasOnTheDisk()
+    {
+        using var folder = new TempFolder();
+        var file = folder.File("a.txt");
+        await File.WriteAllTextAsync(file, "first version about paging");
+        await Open(folder).AddFilesAsync([file], "OS", null, CancellationToken.None);
+        await File.WriteAllTextAsync(file, "second version about segmentation");
+
+        var reopened = Open(folder); // still reading its passages
+        Assert.Single(reopened.Materials); // the list is there at once
+        await reopened.AddFilesAsync([file], "OS", null, CancellationToken.None);
+        Assert.Contains("segmentation", Assert.Single(reopened.Passages(null, null)).Passage.Text);
+        Assert.Contains("segmentation", Assert.Single(Open(folder).Passages("OS", null)).Passage.Text);
+    }
 }
 
 public class StorageTests
 {
+    [Fact]
+    public async Task AFileThatIsOpenElsewhereForAMoment_IsStillRead()
+    {
+        using var folder = new TempFolder();
+        var file = folder.File("cards.json");
+        DataFiles.Write(file, "[]");
+        var other = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var reading = Task.Run(() => DataFiles.ReadText(file));
+        await Task.Delay(50);
+        other.Dispose();
+        Assert.Equal("[]", await reading);
+        Assert.Throws<FileNotFoundException>(() => DataFiles.ReadText(folder.File("gone.json")));
+    }
+
     [Fact]
     public void FileTextStore_SavesAtomicallyAndCreatesWithHeader()
     {

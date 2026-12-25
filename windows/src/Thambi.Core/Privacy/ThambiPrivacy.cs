@@ -19,6 +19,9 @@ public static class ThambiPrivacy
     /// <param name="acceptedVersion">What settings.json holds; 0 when nothing was ever agreed to.</param>
     public static bool HasAccepted(int acceptedVersion) => acceptedVersion >= CurrentVersion;
 
+    /// <summary>An earlier version was agreed to, so what is asked now is about what is new.</summary>
+    public static bool HasChanged(int acceptedVersion) => acceptedVersion > 0 && !HasAccepted(acceptedVersion);
+
     public static string Title(this LegalDocument document) => document switch
     {
         LegalDocument.Privacy => "Privacy Policy",
@@ -34,6 +37,8 @@ public static class ThambiPrivacy
     public const string MissingDocumentText = "This document is missing from the app. Read it in the project's Legal folder.";
 
     public const string ConsentTitle = "Before you start";
+    public const string ChangedTitle = "The privacy policy has changed";
+    public const string ChangedText = "You agreed to an earlier version. Read the new one, and agree again to go on. Until then Thambi sends nothing.";
     public const string ConsentFooter = "By continuing you agree to both.";
     public const string QuitTitle = "Quit";
     public const string AgreeTitle = "Agree and continue";
@@ -41,10 +46,11 @@ public static class ThambiPrivacy
     /// <summary>What the agreement says before the two documents, in the Mac's order and words for this PC.</summary>
     public static readonly IReadOnlyList<string> ConsentPoints =
     [
-        "Your materials, notes, flashcards and messages stay on this PC. Thambi has no analytics and no advertising.",
+        "Your materials, notes, flashcards and messages stay on this PC, unless you turn on \"Send to my phone\". Thambi has no analytics and no advertising.",
         "When you ask something, your question and the few passages it needs go through Thambi Cloud to the AI service. The server keeps only counts and cost.",
-        "A spoken question sends its audio to the speech service and one picture of your screen to the AI service. You can have questions heard on this PC instead.",
+        "A question you speak sends its audio to the speech service (AssemblyAI) and a picture of the screens it seems to be about to the AI service. You can have questions heard on this PC, and turn pictures off near the clock.",
         "Friends is off until you turn it on. On the same Wi-Fi it works directly between PCs. Online friends goes through the Thambi server, locked so that the server can't read your messages.",
+        "If Thambi crashes, a report without your questions, files or name goes to Sentry. You can turn that off in Settings.",
         "Answers come from an AI model and can be wrong. Check what matters, and follow your college's rules on your own work.",
     ];
 }

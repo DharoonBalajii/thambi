@@ -18,6 +18,12 @@ public sealed record ConversationMessage
     public string? SavedNotePath { get; init; }
     /// <summary>The model on a Mac that answered without the internet. Kept so a conversation from a Mac is written back whole.</summary>
     public string? LocalModel { get; init; }
+    /// <summary>With an answer that may be shown again when the same question is asked (<see cref="EarlierAnswer"/>).</summary>
+    public AskedWith? AskedWith { get; init; }
+    /// <summary>Shown again from an earlier conversation: when it was written.</summary>
+    public DateTimeOffset? WrittenAt { get; init; }
+    /// <summary>A sum that was worked out here.</summary>
+    public bool IsSum { get; init; }
 }
 
 /// <summary>

@@ -99,6 +99,7 @@ public class NetworkDoorTests
         Assert.Contains("What leaves this PC", Sentence(Refusal.SwitchedOff));
         DoorTables.AssertPlain(Sentence(Refusal.SwitchedOff));
         DoorTables.AssertPlain(Sentence(Refusal.WrongAddress));
+        DoorTables.AssertPlain(Sentence(Refusal.NotAgreed));
     }
 
     [Fact]

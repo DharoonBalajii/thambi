@@ -41,7 +41,8 @@ public static class NetworkDoor
     public enum Use
     {
         Normal,
-        /// <summary>Phone: the pairing code and the list of phones, when the student opens "Connect phone".</summary>
+        /// <summary>Phone: the pairing code, the list of phones and "Delete synced data", when the student
+        /// opens "Connect phone". Deleting works while sending is switched off.</summary>
         Pairing,
         /// <summary>Phone: notes and cards. Needs its own switch, off until the student turns it on.</summary>
         Sync,
@@ -177,12 +178,18 @@ public static class NetworkDoor
         WrongAddress,
         /// <summary>The student has it switched off, or private mode is on.</summary>
         SwitchedOff,
+        /// <summary>The privacy policy has not been agreed to. Then nothing goes, whatever it is for.
+        /// The door itself says so (NetworkGate): the rules here are about purposes.</summary>
+        NotAgreed,
     }
 
     /// <summary>What the student is told.</summary>
-    public static string Sentence(Refusal refusal) => refusal == Refusal.SwitchedOff
-        ? "This is switched off. You can change it in What leaves this PC."
-        : "Thambi stopped a connection to an address it doesn't use.";
+    public static string Sentence(Refusal refusal) => refusal switch
+    {
+        Refusal.SwitchedOff => "This is switched off. You can change it in What leaves this PC.",
+        Refusal.NotAgreed => "Thambi sends nothing before you have agreed to the privacy policy. Open Thambi to read it.",
+        _ => "Thambi stopped a connection to an address it doesn't use.",
+    };
 
     /// <summary>Null when the request may go. A wrong address is named first, whatever the switches say.</summary>
     public static Refusal? RefusalFor(Purpose purpose, Use use, Uri? uri, Switches switches, Places places)

@@ -12,7 +12,8 @@ namespace Thambi.Services.Library;
 /// the Conversations folder, in the Mac's format, so an explanation can be found again. On until the
 /// student turns it off in Settings.
 /// </summary>
-public sealed class ConversationStore(string directory, SettingsStore settings, IThambiLog? log = null)
+/// <param name="files">Seals them on the disk. Without it they are open files, and a file that can't be read stays where it is.</param>
+public sealed class ConversationStore(string directory, SettingsStore settings, IThambiLog? log = null, SealedFiles? files = null)
 {
     /// <summary>Sixty messages never come near this. Such a file is not read.</summary>
     private const long MaximumFileBytes = 10_000_000;
@@ -25,6 +26,9 @@ public sealed class ConversationStore(string directory, SettingsStore settings, 
     private Task? _loading;
     private bool _isLoaded;
     private bool _allDeleted;
+    private bool _canSave = true;
+    private bool _canOpen = true;
+    private IReadOnlyList<string> _setAside = [];
 
     /// <summary>Raised on the thread that made the change.</summary>
     public event Action? Changed;
@@ -39,26 +43,68 @@ public sealed class ConversationStore(string directory, SettingsStore settings, 
     /// <summary>Turned off, nothing more is kept. What is there stays until it is deleted.</summary>
     public void SetKeeping(bool keeps) => settings.Update(s => s with { KeepConversations = keeps });
 
-    /// <summary>Reads the folder in the background, once. Call it when the list is first needed.</summary>
+    /// <summary>Reads the folder in the background, once. Call it when the list is first needed. When some
+    /// could not be opened just then, the next call tries again.</summary>
     public Task LoadAsync()
     {
         lock (_gate) return _loading ??= Task.Run(Load);
     }
 
+    /// <summary>What the Ask page should say about saving and opening, or null.</summary>
+    public KeptConversationsNotice? Notice
+    {
+        get { lock (_gate) return KeptConversationsNotices.Choose(_canSave, _canOpen, _setAside, settings.Current.ConversationsSetAside); }
+    }
+
+    /// <summary>The student has read that some could not be opened. It is not said again for the same files.</summary>
+    public void DismissNotice()
+    {
+        IReadOnlyList<string> told;
+        lock (_gate) told = _setAside;
+        try { settings.Update(s => s with { ConversationsSetAside = told }); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _log.Warn($"A choice could not be saved: {error.GetType().Name}"); }
+        Changed?.Invoke();
+    }
+
+    /// <summary>For when the saved ones can't be opened any more, by the student's own choice: they stay in
+    /// Thambi's folder under other names, friends' messages too, and new ones are kept from now on.
+    /// False when that did not work, or when they can be opened after all.</summary>
+    public async Task<bool> StartAgainAsync()
+    {
+        if (files is null || !await Task.Run(files.StartAgain).ConfigureAwait(false)) return false;
+        lock (_gate) _canSave = true;
+        await LoadAsync().ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>Keeps a conversation, or its new state. Call it after each answer. Does nothing when keeping is off or nothing was said yet.</summary>
     public void Save(SavedConversation conversation)
     {
-        if (!IsKeeping || conversation.Messages.Count == 0) return;
+        if (IsKeeping && conversation.Messages.Count > 0) Write(conversation);
+    }
+
+    /// <summary>Puts back one that was just deleted, also when nothing new is kept.</summary>
+    public void PutBack(SavedConversation conversation) => Write(conversation);
+
+    private void Write(SavedConversation conversation)
+    {
         var kept = ConversationRules.Prepared(conversation);
         lock (_gate)
         {
             _conversations.RemoveAll(c => c.Id == kept.Id);
             _conversations.Insert(0, kept);
-            try { DataFiles.Write(FileOf(kept.Id), JsonSerializer.Serialize(StoredConversation.From(kept), StoredJson.Options)); }
+            var text = JsonSerializer.Serialize(StoredConversation.From(kept), StoredJson.Options);
+            try
+            {
+                if (files is null) DataFiles.Write(FileOf(kept.Id), text);
+                else _canSave = files.Save(FileOf(kept.Id), text);
+            }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 _log.Warn($"A conversation could not be saved: {error.GetType().Name}");
             }
+            // The key can be had again, so the older ones can be opened too.
+            if (_canSave && !_canOpen) _ = LoadAsync();
             // Before the folder is read it isn't known how many there are.
             if (_isLoaded)
                 foreach (var old in ConversationRules.Overflow(_conversations)) DeleteUnlocked(old.Id);
@@ -83,7 +129,10 @@ public sealed class ConversationStore(string directory, SettingsStore settings, 
         {
             _allDeleted = !_isLoaded;
             _conversations.Clear();
-            try
+            _setAside = [];
+            _canSave = _canOpen = true;
+            if (files is not null) isGone = files.DeleteAll(directory);
+            else try
             {
                 if (Directory.Exists(directory))
                     // With what a crash left half written.
@@ -102,7 +151,7 @@ public sealed class ConversationStore(string directory, SettingsStore settings, 
 
     private bool DeleteUnlocked(Guid id)
     {
-        if (!TryDelete(FileOf(id))) return false;
+        if (!(files?.Delete(FileOf(id)) ?? TryDelete(FileOf(id)))) return false;
         _conversations.RemoveAll(c => c.Id == id);
         if (!_isLoaded) _deleted.Add(id);
         return true;
@@ -130,7 +179,9 @@ public sealed class ConversationStore(string directory, SettingsStore settings, 
     {
         var loaded = new List<SavedConversation>();
         var unreadable = 0;
-        try
+        var isWhole = true;
+        if (files is not null) isWhole = LoadSealed(files, loaded);
+        else try
         {
             if (Directory.Exists(directory))
                 foreach (var file in Directory.GetFiles(directory, "*.json"))
@@ -150,9 +201,27 @@ public sealed class ConversationStore(string directory, SettingsStore settings, 
             // Anything saved while loading is newer than its file.
             if (!_allDeleted) _conversations.AddRange(loaded.Where(l => !_deleted.Contains(l.Id) && !_conversations.Exists(c => c.Id == l.Id)).ToArray());
             _deleted.Clear();
-            _isLoaded = true;
+            // With all of them deleted there is nothing left to open.
+            _isLoaded = _canOpen = isWhole || _allDeleted;
+            if (files is not null && !_allDeleted) _setAside = files.SetAsideNames(directory);
+            if (!_isLoaded) _loading = null;
         }
         Changed?.Invoke();
+    }
+
+    /// <summary>False when some can't be opened right now. They are still there.</summary>
+    private bool LoadSealed(SealedFiles sealedFiles, List<SavedConversation> loaded)
+    {
+        if (sealedFiles.Files(directory) is not { } paths) return false;
+        var isWhole = true;
+        foreach (var path in paths)
+        {
+            var file = sealedFiles.Load<SavedConversation>(path, text => text.Length > MaximumFileBytes ? null : Parsed(text, path));
+            if (file.Value is { } conversation) loaded.Add(conversation);
+            else if (file.State == SealedState.NotNow) isWhole = false;
+        }
+        if (!isWhole) _log.Warn("Some kept conversations can't be opened right now");
+        return isWhole;
     }
 
     /// <summary>Null when the file makes no sense, or is a copy under another name (its conversation is there already).</summary>
@@ -160,11 +229,15 @@ public sealed class ConversationStore(string directory, SettingsStore settings, 
     {
         try
         {
-            if (new FileInfo(file).Length > MaximumFileBytes) return null;
-            var conversation = JsonSerializer.Deserialize<StoredConversation>(File.ReadAllText(file), StoredJson.Options)?.ToConversation();
-            return conversation is not null && Guid.TryParse(Path.GetFileNameWithoutExtension(file), out var id) && id == conversation.Id ? conversation : null;
+            return new FileInfo(file).Length > MaximumFileBytes ? null : Parsed(File.ReadAllText(file), file);
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private static SavedConversation? Parsed(string text, string file)
+    {
+        var conversation = JsonSerializer.Deserialize<StoredConversation>(text, StoredJson.Options)?.ToConversation();
+        return conversation is not null && Guid.TryParse(Path.GetFileNameWithoutExtension(file), out var id) && id == conversation.Id ? conversation : null;
     }
 }
 
@@ -189,6 +262,22 @@ internal sealed class StoredConversation
         public double? CostRupees { get; set; }
         public string? SavedNotePath { get; set; }
         public string? LocalModel { get; set; }
+        public Asked? AskedWith { get; set; }
+        public double? WrittenAt { get; set; }
+        /// <summary>Only ever true, or left out.</summary>
+        public bool? IsSum { get; set; }
+    }
+
+    public sealed class Asked
+    {
+        public double At { get; set; } = double.NaN;
+        public string? Mode { get; set; }
+        public string? Language { get; set; }
+        public string? Materials { get; set; }
+
+        /// <summary>Null when a part is missing: then that answer is not shown again.</summary>
+        public AskedWith? ToAskedWith() =>
+            DataFiles.FromAppleSeconds(At) is { } at && Mode is not null && Language is not null && Materials is not null ? new AskedWith(at, Mode, Language, Materials) : null;
     }
 
     public sealed class Source
@@ -229,6 +318,10 @@ internal sealed class StoredConversation
             CostRupees = message.CostRupees is { } cost && double.IsFinite(cost) ? cost : null,
             SavedNotePath = message.SavedNotePath,
             LocalModel = message.LocalModel,
+            AskedWith = message.AskedWith is { } asked
+                ? new Asked { At = DataFiles.AppleSeconds(asked.At), Mode = asked.Mode, Language = asked.Language, Materials = asked.Materials } : null,
+            WrittenAt = message.WrittenAt is { } written ? DataFiles.AppleSeconds(written) : null,
+            IsSum = message.IsSum ? true : null,
         }).ToList(),
     };
 
@@ -249,6 +342,9 @@ internal sealed class StoredConversation
             CostRupees = message.CostRupees,
             SavedNotePath = message.SavedNotePath,
             LocalModel = message.LocalModel,
+            AskedWith = message.AskedWith?.ToAskedWith(),
+            WrittenAt = message.WrittenAt is { } written ? DataFiles.FromAppleSeconds(written) : null,
+            IsSum = message.IsSum == true,
         }).ToArray();
         return messages.Length == 0 ? null
             : ConversationRules.Prepared(new SavedConversation { Id = id, Subject = Subject, CreatedAt = createdAt, UpdatedAt = updatedAt, Messages = messages });

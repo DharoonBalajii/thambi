@@ -10,14 +10,16 @@ namespace Thambi.Services.Storage;
 internal static class DataFiles
 {
     /// <summary>Writes beside the file, then moves it into place. A full disk leaves the old file whole, and throws.</summary>
-    public static void Write(string path, string contents)
+    public static void Write(string path, string contents) => Write(path, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(contents));
+
+    public static void Write(string path, byte[] contents)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // A temporary name of its own, so two saves at once can't collide.
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(temporary, contents, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            WriteToDisk(temporary, contents);
             File.Move(temporary, path, overwrite: true);
         }
         finally
@@ -25,6 +27,36 @@ internal static class DataFiles
             if (File.Exists(temporary)) try { File.Delete(temporary); } catch (IOException) { }
         }
     }
+
+    /// <summary>
+    /// Writes a file and waits until it really is on the disk. Without that, a file that was just moved into
+    /// place can be full of zeros after the power went out: Windows keeps the new name before the new contents.
+    /// </summary>
+    public static void WriteToDisk(string file, byte[] contents)
+    {
+        using var stream = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None);
+        stream.Write(contents);
+        stream.Flush(flushToDisk: true);
+    }
+
+    /// <summary>The same with text, as UTF-8.</summary>
+    public static void WriteToDisk(string file, string contents) => WriteToDisk(file, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(contents));
+
+    /// <summary>
+    /// The text of a file. A virus scanner or a backup may have it open just now, so it is tried for almost
+    /// half a second before it throws: a store that began empty would look as if everything was gone.
+    /// </summary>
+    public static string ReadText(string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try { return File.ReadAllText(path); }
+            catch (Exception error) when (attempt < 5 && IsHeldByOthers(error)) { Thread.Sleep(100); }
+        }
+    }
+
+    private static bool IsHeldByOthers(Exception error) =>
+        error is IOException or UnauthorizedAccessException && error is not (FileNotFoundException or DirectoryNotFoundException);
 
     /// <summary>Renames a file that can't be read to <c>name.bad-yyyyMMdd-HHmmss</c>. False when it is still in its place.</summary>
     /// <param name="what">What the log calls it ("Study answers"). Never a file name of the student's.</param>

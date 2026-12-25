@@ -5,6 +5,7 @@ using Thambi.Core;
 using Thambi.Core.Audio;
 using Thambi.Core.Cloud;
 using Thambi.Core.ComputerControl;
+using Thambi.Core.Design;
 using Thambi.Core.Dictation;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
@@ -12,6 +13,7 @@ using Thambi.Core.Marks;
 using Thambi.Core.Privacy;
 using Thambi.Core.Routing;
 using Thambi.Core.Study;
+using Thambi.Core.Sync;
 
 namespace Thambi.Services.Storage;
 
@@ -38,7 +40,7 @@ public sealed class FileTextStore(string path, string header) : ITextFileStore
         var temporary = $"{Path}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(temporary, contents, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            DataFiles.WriteToDisk(temporary, contents);
             File.Move(temporary, Path, overwrite: true);
         }
         finally
@@ -95,6 +97,23 @@ public sealed record ThambiSettings
     public bool OnlineFriendsShowOnline { get; init; } = true;
     /// <summary>Send notes, flashcards and dates to the student's own phone. Off until turned on.</summary>
     public bool PhoneSyncEnabled { get; init; }
+    // Its three switches, and what it remembers (Cloud/PhoneSync.cs). The Mac has the same names.
+    public bool PhoneSyncNotes { get; init; } = true;
+    public bool PhoneSyncCards { get; init; } = true;
+    /// <summary>Exam plans, exam dates and study days.</summary>
+    public bool PhoneSyncPlans { get; init; } = true;
+    /// <summary>The student has read what is sent, with this account. Without it nothing is sent.</summary>
+    public bool PhoneSyncExplained { get; init; }
+    /// <summary>The username the synced data belongs to. Empty before the first run.</summary>
+    public string PhoneSyncAccount { get; init; } = "";
+    /// <summary>This PC's own 8 letters and digits, also in Sync/state.json. With new ones every study day would count twice.</summary>
+    public string PhoneSyncDevice { get; init; } = "";
+    /// <summary>Goes up on the server when the synced data is deleted. 0 is not known.</summary>
+    public int PhoneSyncEpoch { get; init; }
+    /// <summary>When the last run was finished, in milliseconds since 1970.</summary>
+    public long? PhoneSyncLastDone { get; init; }
+    /// <summary>Why it was switched off without the student (PhoneSyncRules.StoppedByName), until it is turned on again.</summary>
+    public string? PhoneSyncStoppedBy { get; init; }
     /// <summary>Private mode and what was open before it (Core/Privacy/PrivateMode.cs). Null is off.
     /// Something that is no text counts as text that can't be read, and that is private mode on.</summary>
     [JsonConverter(typeof(TextOrDamagedConverter))]
@@ -155,15 +174,32 @@ public sealed record ThambiSettings
     public StudyLanguage AnswerLanguage { get; init; } = StudyLanguage.SameAsQuestion;
     /// <summary>Keep Ask conversations on this PC, so an explanation can be found again.</summary>
     public bool KeepConversations { get; init; } = true;
+    /// <summary>Conversation files that could not be opened and that the student was told about: their names, nothing else.</summary>
+    public IReadOnlyList<string> ConversationsSetAside { get; init; } = [];
     /// <summary>One notification a day when something is due. Off until turned on.</summary>
     public bool StudyReminderOn { get; init; }
     /// <summary>When, in minutes after midnight.</summary>
     public int StudyReminderMinutes { get; init; } = StudyReminderPlan.DefaultMinutesOfDay;
     public MicrophoneChoice MicrophoneChoice { get; init; } = MicrophoneChoice.Automatic;
+    /// <summary>One microphone picked from the list, by Windows' id for it. Empty means none; while it
+    /// is unplugged <see cref="MicrophoneChoice"/> decides.</summary>
+    public string MicrophoneId { get; init; } = "";
+    /// <summary>"Interrupt by talking": the voice stops when the student starts to speak. Off until turned on.</summary>
+    public bool InterruptByTalking { get; init; }
     /// <summary>What the guided start on Today has seen the student do (StudyGuide).</summary>
     public bool GuideDidAsk { get; init; }
     public bool GuideDidQuiz { get; init; }
     public bool GuideHidden { get; init; }
+    /// <summary>Where the student put the notes box: left, top, width and height in pixels. Empty until it was moved.</summary>
+    public IReadOnlyList<int> NotesBoxPlace { get; init; } = [];
+
+    /// <summary>Light or dark for the study window.</summary>
+    public ThambiAppearance Appearance { get; init; } = ThambiAppearance.Auto;
+    /// <summary>Where the student is in the welcome. Null in settings from before there was one: those
+    /// PCs are only asked to agree (WelcomePath).</summary>
+    public WelcomeStep? WelcomeStep { get; init; }
+    /// <summary>The files last added to a question on the Ask page: where they are, nothing else.</summary>
+    public IReadOnlyList<string> RecentAskFiles { get; init; } = [];
 
     public ThambiSettings Normalized() => this with
     {
@@ -180,13 +216,25 @@ public sealed record ThambiSettings
         FriendsPageMode = FriendsPageMode is "wifi" ? "wifi" : "online",
         Marks = Marks,
         PrivateModeText = PrivateModeText is { Length: > 200 } ? "" : PrivateModeText,   // no text of Thambi's is that long
-        NeverCaptureApps = (NeverCaptureApps ?? []).Select(app => app.Trim().ToLowerInvariant()).Where(app => app.Length is > 0 and <= 260).Distinct().Take(200).ToList(),
+        PhoneSyncAccount = (PhoneSyncAccount ?? "").Trim() is { Length: <= 64 } account ? account : "",
+        PhoneSyncDevice = SyncId.IsDevice(PhoneSyncDevice ?? "") ? PhoneSyncDevice! : "",
+        PhoneSyncEpoch = Math.Max(0, PhoneSyncEpoch),
+        PhoneSyncLastDone = PhoneSyncLastDone is < 0 ? null : PhoneSyncLastDone,
+        PhoneSyncStoppedBy = PhoneSyncRules.StoppedByName(PhoneSyncRules.StoppedBy(PhoneSyncStoppedBy)),
+        NeverCaptureApps = (NeverCaptureApps ?? []).OfType<string>().Select(app => app.Trim().ToLowerInvariant()).Where(app => app.Length is > 0 and <= 260).Distinct().Take(200).ToList(),
+        MemorySubjects = (MemorySubjects ?? []).OfType<string>().ToList(),
         // Far too long to be a real one. It was still an "off".
         ScreenEyeUnsavedOff = ScreenEyeUnsavedOff is { Length: > 40 } ? ScreenEye.OffText : ScreenEyeUnsavedOff,
         AcceptedLegalVersion = Math.Max(0, AcceptedLegalVersion),
         AnswerLanguage = Enum.IsDefined(AnswerLanguage) ? AnswerLanguage : StudyLanguage.SameAsQuestion,
         StudyReminderMinutes = StudyReminderMinutes is >= 0 and < 24 * 60 ? StudyReminderMinutes : StudyReminderPlan.DefaultMinutesOfDay,
         MicrophoneChoice = Enum.IsDefined(MicrophoneChoice) ? MicrophoneChoice : MicrophoneChoice.Automatic,
+        NotesBoxPlace = NotesBoxPlace is { Count: 4 } ? NotesBoxPlace : [],
+        MicrophoneId = MicrophoneId is { Length: <= 300 } microphone ? microphone : "",
+        Appearance = Enum.IsDefined(Appearance) ? Appearance : ThambiAppearance.Auto,
+        WelcomeStep = WelcomeStep is { } step && !Enum.IsDefined(step) ? Thambi.Core.Privacy.WelcomeStep.About : WelcomeStep,
+        RecentAskFiles = RecentFiles.Cleaned(RecentAskFiles),
+        ConversationsSetAside = (ConversationsSetAside ?? []).OfType<string>().ToList(),
     };
 }
 
@@ -247,7 +295,7 @@ public sealed class SettingsStore : IAskSettings, IControlSettings
             var temporary = $"{_path}.{Guid.NewGuid():N}.tmp";
             try
             {
-                File.WriteAllText(temporary, JsonSerializer.Serialize(updated, Json));
+                DataFiles.WriteToDisk(temporary, JsonSerializer.Serialize(updated, Json));
                 File.Move(temporary, _path, overwrite: true);
             }
             finally
@@ -265,7 +313,8 @@ public sealed class SettingsStore : IAskSettings, IControlSettings
         {
             try
             {
-                if (!File.Exists(path)) return new ThambiSettings();
+                // No file: Thambi was never on this PC, so it opens with the welcome.
+                if (!File.Exists(path)) return new ThambiSettings { WelcomeStep = WelcomeStep.About };
                 return (JsonSerializer.Deserialize<ThambiSettings>(File.ReadAllText(path), Json) ?? throw new JsonException("Nothing in it")).Normalized();
             }
             // Another program (a virus scanner, a backup) may be reading it just now.

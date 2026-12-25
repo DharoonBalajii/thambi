@@ -4,9 +4,11 @@ using System.Text.Json.Nodes;
 using Thambi.Core;
 using Thambi.Core.Ai;
 using Thambi.Core.Cloud;
+using Thambi.Core.Privacy;
 using Thambi.Core.Routing;
 using Thambi.Services.Ai;
 using Thambi.Services.Cloud;
+using Thambi.Services.Net;
 
 namespace Thambi.Services.Tests;
 
@@ -41,6 +43,145 @@ public class CloudClientTests
         Assert.Equal("Bearer " + Token, request.Headers.Authorization!.ToString());
         Assert.Equal(ThambiCloud.HaikuModelId, JsonNode.Parse(body!)!["model"]!.GetValue<string>());   // the server chooses
         Assert.False(request.Headers.Contains("X-Title"));
+    }
+
+    [Theory]
+    [InlineData("max_tokens", true)]
+    [InlineData("end_turn", false)]
+    public async Task AnAnswerThatReachedItsLongestLength_SaysSo(string reason, bool wasCutOff)
+    {
+        var secrets = new MemorySecrets();
+        secrets.Write(SecretKind.ThambiCloud, Token);
+        using var model = new CloudAnswerModel(secrets, () => "thambi.example.com", new FakeHandler(_ => Sse(ThambiCloud.HaikuModelId,
+            """data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi."}}""",
+            $$$"""data: {"type":"message_delta","delta":{"stop_reason":"{{{reason}}}"},"usage":{"output_tokens":5}}""",
+            """data: {"type":"message_stop"}""")));
+        var result = await model.StreamAsync(new AnswerRequest { Model = "m", SystemPrompt = "s", UserPrompt = "q" }, null, CancellationToken.None);
+        Assert.Equal(wasCutOff, result.WasCutOff);
+    }
+
+    [Fact]
+    public async Task AnErrorBeforeTheFirstWord_IsAFailure_NotAnEmptyAnswer()
+    {
+        const string error = """data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}""";
+        var secrets = new MemorySecrets();
+        secrets.Write(SecretKind.ThambiCloud, Token);
+        var request = new AnswerRequest { Model = "m", SystemPrompt = "s", UserPrompt = "q" };
+        using var silent = new CloudAnswerModel(secrets, () => "thambi.example.com", new FakeHandler(_ => Sse(ThambiCloud.HaikuModelId, error)));
+        var thrown = await Assert.ThrowsAsync<CloudAnswerException>(() => silent.StreamAsync(request, null, CancellationToken.None));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, thrown.Status);
+        Assert.NotEmpty(thrown.UserMessage);
+        // What came before it is still an answer.
+        using var begun = new CloudAnswerModel(secrets, () => "thambi.example.com", new FakeHandler(_ => Sse(ThambiCloud.HaikuModelId,
+            """data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi."}}""", error)));
+        Assert.Equal("Hi.", (await begun.StreamAsync(request, null, CancellationToken.None)).Text);
+    }
+
+    /// <summary>A clock that is set by hand and only goes forward.</summary>
+    private sealed class Stopwatch : TimeProvider
+    {
+        public long Seconds { get; set; } = 1;
+        public override long TimestampFrequency => 1;
+        public override long GetTimestamp() => Seconds;
+    }
+
+    [Fact]
+    public async Task TheConnection_IsOpenedAhead_AtMostOnceAMinute_AndSaysNothingAboutTheStudent()
+    {
+        var secrets = new MemorySecrets();
+        var clock = new Stopwatch();
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") });
+        using var model = new CloudAnswerModel(secrets, () => "thambi.example.com", handler, time: clock);
+        await model.WarmUpAsync();
+        Assert.Empty(handler.Requests); // not signed in
+
+        secrets.Write(SecretKind.ThambiCloud, Token);
+        await model.WarmUpAsync();
+        clock.Seconds += 60;
+        await model.WarmUpAsync();
+        var (request, body) = Assert.Single(handler.Requests);
+        Assert.Equal("https://thambi.example.com/healthz", request.RequestUri!.ToString());
+        Assert.Null(request.Headers.Authorization);
+        Assert.Null(body);
+        clock.Seconds++;
+        await model.WarmUpAsync();
+        Assert.Equal(2, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task AQuestion_KeepsTheConnectionOpenToo()
+    {
+        var secrets = new MemorySecrets();
+        secrets.Write(SecretKind.ThambiCloud, Token);
+        var handler = new FakeHandler(_ => Sse(ThambiCloud.HaikuModelId, """data: {"type":"message_stop"}"""));
+        using var model = new CloudAnswerModel(secrets, () => "thambi.example.com", handler, time: new Stopwatch());
+        await model.StreamAsync(new AnswerRequest { Model = "m", SystemPrompt = "s", UserPrompt = "q" }, null, CancellationToken.None);
+        await model.WarmUpAsync();
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task BeforeTheAgreement_NoConnectionIsOpened()
+    {
+        var secrets = new MemorySecrets();
+        secrets.Write(SecretKind.ThambiCloud, Token);
+        var hasAgreed = false;
+        var places = new NetworkDoor.Places([NetworkDoor.Address.Https("thambi.example.com")]);
+        var gate = new NetworkGate(() => new NetworkDoor.Switches(), () => places, hasAgreed: () => hasAgreed);
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("ok") });
+        using var model = new CloudAnswerModel(secrets, () => "thambi.example.com", handler, gate: gate);
+        await model.WarmUpAsync();
+        Assert.Empty(handler.Requests);
+        hasAgreed = true;
+        await model.WarmUpAsync();
+        Assert.Single(handler.Requests);
+    }
+
+    /// <summary>An answer that comes a line at a time, with a wait before each. Null at the end: it never ends.</summary>
+    private sealed class SlowStream(TimeSpan wait, params string?[] lines) : Stream
+    {
+        private int _next;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_next == lines.Length) return 0;
+            if (lines[_next] is not { } line)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+                return 0;
+            }
+            _next++;
+            await Task.Delay(wait, cancellationToken);
+            return Encoding.UTF8.GetBytes(line + "\n", buffer.Span);
+        }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private static async Task<string> Slowly(TimeSpan idle, TimeSpan wait, params string?[] lines)
+    {
+        var secrets = new MemorySecrets();
+        secrets.Write(SecretKind.ThambiCloud, Token);
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new SlowStream(wait, lines)) });
+        using var model = new CloudAnswerModel(secrets, () => "thambi.example.com", handler) { IdleTimeout = idle };
+        return (await model.StreamAsync(new AnswerRequest { Model = "m", SystemPrompt = "s", UserPrompt = "q" }, null, CancellationToken.None)).Text;
+    }
+
+    [Fact]
+    public async Task OnlySilenceEndsAnAnswer_NotItsLength()
+    {
+        const string word = """data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"a"}}""";
+        // Longer in all than the longest silence, but never quiet for that long.
+        var lines = Enumerable.Repeat(word, 12).Append("""data: {"type":"message_stop"}""").ToArray();
+        Assert.Equal(new string('a', 12), await Slowly(TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(100), lines));
+        await Assert.ThrowsAsync<TimeoutException>(() => Slowly(TimeSpan.FromMilliseconds(300), TimeSpan.Zero, word, null));
     }
 
     [Fact]

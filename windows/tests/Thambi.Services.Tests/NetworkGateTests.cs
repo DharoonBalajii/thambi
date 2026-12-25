@@ -293,8 +293,52 @@ public sealed class NetworkGateTests : IDisposable
         _switches = new NetworkDoor.Switches();
         await transcriber.PrefetchTokenAsync();
         Assert.Single(handler.Requests);
+        // Each one counts against a daily allowance, so one that is still good is not replaced.
+        await transcriber.PrefetchTokenAsync();
+        Assert.Single(handler.Requests);
         // A pass carries nothing the student said.
         Assert.Empty(_used);
+    }
+
+    // ---- Before the privacy policy is agreed to ----
+
+    [Fact]
+    public async Task BeforeTheStudentAgrees_NothingGoes_WhateverItIsFor()
+    {
+        var hasAgreed = false;
+        _switches = new NetworkDoor.Switches { OnlineFriends = true, WifiFriends = true, CrashReports = true, PhoneSync = true };
+        var places = new NetworkDoor.Places([new NetworkDoor.Address("http", "127.0.0.1", _cloud.Port)]);
+        var gate = new NetworkGate(() => _switches, () => places, _used.Add, () => hasAgreed);
+        foreach (var purpose in NetworkDoor.Purposes) Assert.False(gate.IsOpen(purpose), purpose.ToString());
+        using var answers = NetworkGate.Client(gate, NetworkDoor.Purpose.Answers, Limits);
+        Assert.Equal(NetworkDoor.Refusal.NotAgreed, await RefusalOf(() => answers.GetAsync(_cloud.At("/"))));
+        Assert.Equal(NetworkDoor.Refusal.NotAgreed, await RefusalOf(() => gate.OpenWebSocketAsync(NetworkDoor.Purpose.Speech, new Uri("wss://" + NetworkDoor.SpeechHost + "/v3/ws"), CancellationToken.None)));
+
+        var opened = 0;
+        var reply = await CloudAccount.SignInAsync("https://chat.example.test", null, null, null, new MemorySecrets(), _ => opened++, gate: gate);
+        Assert.Equal(NetworkDoor.Sentence(NetworkDoor.Refusal.NotAgreed), Assert.IsType<ThambiCloud.AccountReply.Problem>(reply).Message);
+        Assert.Equal(0, opened);
+        Assert.Empty(_used);
+
+        // From the next request on, without starting Thambi again.
+        hasAgreed = true;
+        using var answer = await answers.GetAsync(_cloud.At("/"));
+        Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        Assert.Equal([NetworkDoor.Purpose.Answers], _used);
+    }
+
+    [Fact]
+    public void TheAppsDoor_OpensWithTheAgreementInTheSettings()
+    {
+        using var folder = new TempFolder();
+        var settings = new SettingsStore(folder.File("settings.json"));
+        var gate = NetworkGate.ForApp(settings, new NetworkUseLog(folder.File("uses.json")));
+        Assert.False(gate.HasAgreed);
+        Assert.False(gate.IsOpen(NetworkDoor.Purpose.CrashReports));
+        settings.Update(s => s with { AcceptedLegalVersion = ThambiPrivacy.CurrentVersion - 1 });
+        Assert.False(gate.HasAgreed);
+        settings.Update(s => s with { AcceptedLegalVersion = ThambiPrivacy.CurrentVersion });
+        Assert.True(gate.IsOpen(NetworkDoor.Purpose.CrashReports));
     }
 
     // ---- Signing in ----
@@ -394,6 +438,42 @@ public sealed class NetworkGateTests : IDisposable
         store.SetEnabled(true);
         Assert.Equal(1, transport.Started);
         Assert.Equal([NetworkDoor.Purpose.LocalNetwork], _used);
+        store.SetEnabled(false);
+        store.StartIfOn();
+        Assert.Equal(1, transport.Started);
+    }
+
+    [Fact]
+    public void FriendsOnTheSameWifi_StartOnceTheStudentHasAgreed()
+    {
+        using var folder = new TempFolder();
+        var hasAgreed = false;
+        var transport = new CountingTransport();
+        var gate = new NetworkGate(() => new NetworkDoor.Switches { WifiFriends = true }, () => new NetworkDoor.Places([]), _used.Add, () => hasAgreed);
+        using var store = new FriendsStore(folder.File("Friends"), transport, () => true, _ => { }, "Asha", gate: gate);
+        Assert.Equal(0, transport.Started);
+        hasAgreed = true;
+        store.StartIfOn();
+        Assert.Equal(1, transport.Started);
+    }
+
+    [Fact]
+    public void FriendsOnTheSameWifi_CanStartAfterTheWindow_ButNotAfterTheyWereSwitchedOffOrClosed()
+    {
+        using var folder = new TempFolder();
+        var isEnabled = true;
+        var transport = new CountingTransport();
+        var store = new FriendsStore(folder.File("Friends"), transport, () => isEnabled, value => isEnabled = value, "Asha", startsLater: true);
+        Assert.Equal(0, transport.Started);
+        store.StartIfOn();
+        Assert.Equal(1, transport.Started);
+        store.SetEnabled(false);
+        store.StartIfOn();
+        Assert.Equal(1, transport.Started);
+        isEnabled = true;
+        store.Dispose();
+        store.StartIfOn();
+        Assert.Equal(1, transport.Started);
     }
 }
 

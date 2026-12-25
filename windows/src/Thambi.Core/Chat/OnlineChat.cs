@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -24,6 +25,8 @@ public static class OnlineChat
     public const byte ProtocolVersion = 1;
     private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static readonly byte[] Info = Encoding.UTF8.GetBytes("thambi-chat-v1");
+    // A Tamil or Hindi letter takes three bytes, as on the Mac. As a \u code it takes six, and a long message would not fit in a box.
+    private static readonly JsonSerializerOptions ReadableJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     // ---- Friend codes and words ----
 
@@ -96,7 +99,7 @@ public static class OnlineChat
         if (trimmed.Length == 0) throw new ChatException("empty");
         if (TextElements(trimmed) > MaximumTextLength) throw new ChatException("tooLong");
         var json = new JsonObject { ["v"] = 1, ["type"] = "text", ["id"] = id, ["text"] = trimmed, ["at"] = at.ToUnixTimeMilliseconds() / 1000.0 };
-        var plain = Encoding.UTF8.GetBytes(json.ToJsonString());
+        var plain = Encoding.UTF8.GetBytes(json.ToJsonString(ReadableJson));
         // Pad to a multiple of 128 bytes so the box's size says little about the message's length.
         var padded = new byte[plain.Length + (128 - plain.Length % 128) % 128];
         plain.CopyTo(padded, 0);

@@ -106,6 +106,8 @@ public class ChatCryptoTests
         Assert.Equal(Convert.FromBase64String(box).Length, Convert.FromBase64String(longer).Length);
         Assert.Throws<OnlineChat.ChatException>(() => OnlineChat.Seal("   ", "x", DateTimeOffset.UtcNow, asha, "A", X25519.PublicKey(bala), "B"));
         Assert.Throws<OnlineChat.ChatException>(() => OnlineChat.Seal(new string('x', 2001), "x", DateTimeOffset.UtcNow, asha, "A", X25519.PublicKey(bala), "B"));
+        var tamil = new string('அ', 2000);
+        Assert.Equal(tamil, OnlineChat.Open(OnlineChat.Seal(tamil, "pc-3", DateTimeOffset.UtcNow, asha, "K7QM-2XPA", X25519.PublicKey(bala), "AAAA-BBBB"), bala, "AAAA-BBBB", X25519.PublicKey(asha), "K7QM-2XPA").Text);
         Assert.Throws<OnlineChat.ChatException>(() => OnlineChat.Open("not a box", bala, "AAAA-BBBB", X25519.PublicKey(asha), "K7QM-2XPA"));
     }
 }

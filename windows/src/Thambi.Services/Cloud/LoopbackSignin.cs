@@ -65,6 +65,13 @@ public sealed class LoopbackSignin : IDisposable
                 await slots.WaitAsync(stop.Token).ConfigureAwait(false);
                 TcpClient client;
                 try { client = await AcceptAsync(session.Task, stop.Token).ConfigureAwait(false) ?? throw new OperationCanceledException(); }
+                catch (SocketException)
+                {
+                    // A browser that hung up before it was let in. The sign-in itself can still come.
+                    slots.Release();
+                    await Task.Delay(50, stop.Token).ConfigureAwait(false);
+                    continue;
+                }
                 catch { slots.Release(); throw; }
                 handlers.RemoveAll(task => task.IsCompleted);
                 handlers.Add(Task.Run(async () =>
