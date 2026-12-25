@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android redraws it every half hour at most, which is enough for days and due cards. -->
+<!-- Android redraws it every half hour at most, which is enough for days and due cards. Two rows of
+     the home screen at least: in one row the last line would be cut off. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:description="@string/widget_description"
     android:initialLayout="@layout/thambi_widget"
+    android:previewLayout="@layout/thambi_widget"
     android:minWidth="110dp"
-    android:minHeight="70dp"
+    android:minHeight="110dp"
     android:minResizeWidth="110dp"
-    android:minResizeHeight="70dp"
+    android:minResizeHeight="100dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:widgetCategory="home_screen" />

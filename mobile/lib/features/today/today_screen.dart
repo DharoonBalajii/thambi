@@ -122,7 +122,7 @@ class _NextExamCard extends StatelessWidget {
               Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
                 RollingNumber(days, style: TextStyle(fontFamily: monoFamily, fontSize: 44, fontWeight: FontWeight.w600, color: soon ? c.accentText : c.textPrimary, height: 1)),
                 const SizedBox(width: Space.sm),
-                Text(days == 1 ? 'day to go' : 'days to go', style: context.text.bodyLarge?.copyWith(color: c.textSecondary)),
+                Flexible(child: Text(days == 1 ? 'day to go' : 'days to go', style: context.text.bodyLarge?.copyWith(color: c.textSecondary))),
               ]),
           ]),
         ),

@@ -23,7 +23,7 @@ class Notices {
   final void Function(String location) onOpen;
 
   static const _exams = AndroidNotificationChannel('exams', 'Exam reminders', description: 'Reminders as your exams get close.', importance: Importance.high);
-  static const _study = AndroidNotificationChannel('study', 'Study reminder', description: 'Once a day, when flashcards are due.', importance: Importance.defaultImportance);
+  static const _study = AndroidNotificationChannel('study', 'Study reminder', description: 'Once a day, when flashcards are due, and at the end of a focus session.', importance: Importance.defaultImportance);
 
   final _plugin = FlutterLocalNotificationsPlugin();
   Future<bool>? _starting;
@@ -51,7 +51,7 @@ class Notices {
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
 
-  static final _known = RegExp(r'^/(practice|exams/[A-Za-z0-9._-]{1,80})$');
+  static final _known = RegExp(r'^/(practice|focus|exams/[A-Za-z0-9._-]{1,80})$');
 
   void open(String? location) {
     if (location != null && _known.hasMatch(location)) onOpen(location);

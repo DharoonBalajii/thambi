@@ -45,8 +45,10 @@ class ThambiWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_exam, context.getString(R.string.widget_no_exam))
             } else {
                 views.setViewVisibility(R.id.widget_number, View.VISIBLE)
-                views.setTextViewText(R.id.widget_number, days.toString())
-                views.setTextViewText(R.id.widget_unit, context.resources.getQuantityString(R.plurals.widget_days, days.toInt()))
+                // On the day itself "0 days to go" would say it badly.
+                val isToday = days == 0L
+                views.setTextViewText(R.id.widget_number, if (isToday) context.getString(R.string.widget_today) else days.toString())
+                views.setTextViewText(R.id.widget_unit, if (isToday) "" else context.resources.getQuantityString(R.plurals.widget_days, days.toInt()))
                 views.setTextViewText(R.id.widget_exam, exam)
             }
             val now = System.currentTimeMillis()

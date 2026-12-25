@@ -2,6 +2,7 @@
 <resources>
     <string name="explain_with_thambi">Explain with Thambi</string>
     <string name="widget_description">Days to your next exam and flashcards due</string>
+    <string name="widget_today">Today</string>
     <string name="widget_no_exam">No exam saved yet</string>
     <string name="widget_no_cards">No cards due</string>
     <plurals name="widget_days">
