@@ -23,7 +23,9 @@ public static class SpeechChunker
     /// Turns segments into speakable chunks. Each segment's action rides on its first chunk; a
     /// segment with no text carries its action over to the next chunk so it still fires.
     /// </summary>
-    public static IReadOnlyList<SpeechChunk> MakeChunks(IReadOnlyList<SpokenSegment> segments)
+    /// <param name="isFirstPart">False for the rest of an answer that is being spoken already.</param>
+    /// <param name="isLastPart">False while more of the answer is still to come.</param>
+    public static IReadOnlyList<SpeechChunk> MakeChunks(IReadOnlyList<SpokenSegment> segments, bool isFirstPart = true, bool isLastPart = true)
     {
         var chunks = new List<SpeechChunk>();
         var carried = new List<Action>();
@@ -33,7 +35,7 @@ public static class SpeechChunker
             var segment = segments[segmentIndex];
             if (segment.OnStartedSpeaking is { } action) carried.Add(action);
 
-            var segmentChunks = SplitIntoChunks(segment.Text, splitLongFirstSentence: segmentIndex == 0);
+            var segmentChunks = SplitIntoChunks(segment.Text, splitLongFirstSentence: isFirstPart && segmentIndex == 0);
             if (segmentChunks.Count == 0) continue;
 
             if (carried.Count > 0)
@@ -48,7 +50,7 @@ public static class SpeechChunker
         // Pause between segments like between sentences; nothing after the very last chunk.
         for (var i = 0; i < chunks.Count; i++)
         {
-            if (i == chunks.Count - 1) chunks[i] = chunks[i] with { GapAfterSeconds = 0 };
+            if (isLastPart && i == chunks.Count - 1) chunks[i] = chunks[i] with { GapAfterSeconds = 0 };
             else if (chunks[i].GapAfterSeconds == 0) chunks[i] = chunks[i] with { GapAfterSeconds = GapAfterSentenceSeconds };
         }
         return chunks;

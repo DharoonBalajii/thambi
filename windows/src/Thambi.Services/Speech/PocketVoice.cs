@@ -3,60 +3,72 @@ using Thambi.Core;
 
 namespace Thambi.Services.Speech;
 
+/// <summary>What turns a sentence into sound. The real one is native code, so the tests bring their own.</summary>
+internal interface IVoiceEngine : IDisposable
+{
+    /// <param name="goesOn">Asked after every piece of sound. False stops there.</param>
+    (float[] Samples, int SampleRate) Speak(string text, float speed, Func<bool> goesOn);
+}
+
 /// <summary>
 /// Thambi's voice, made on this computer by Kyutai's Pocket TTS (through sherpa-onnx). It speaks
 /// like the short reference recording it is given: a CC0 voice from Kyutai's voice-donation
 /// project, shipped with Thambi. Runs on the CPU; nothing is sent anywhere.
+///
+/// The model is in memory only while Thambi is used (<see cref="IdleModel{T}"/>).
 /// </summary>
 public sealed class PocketVoice : IDisposable
 {
-    private readonly string _modelFolder;
-    private readonly string _referenceWav;
-    private readonly IThambiLog _log;
-    private readonly object _gate = new();
-    private OfflineTts? _tts;
-    private (float[] Samples, int SampleRate)? _reference;
-    private bool _disposed;
+    private readonly IdleModel<IVoiceEngine> _model;
 
     public PocketVoice(string modelFolder, string referenceWav, IThambiLog? log = null)
-    {
-        _modelFolder = modelFolder;
-        _referenceWav = referenceWav;
-        _log = log ?? NullLog.Instance;
-    }
+        : this(() => new PocketVoiceEngine(modelFolder, referenceWav), TimeProvider.System, log) { }
+
+    /// <summary>For the tests, which bring their own voice and clock.</summary>
+    internal PocketVoice(Func<IVoiceEngine> load, TimeProvider clock, IThambiLog? log = null) =>
+        _model = new IdleModel<IVoiceEngine>("voice", load, clock, log);
 
     /// <summary>Loads the model now (about a second) so the first answer does not wait.</summary>
-    public void WarmUp()
-    {
-        lock (_gate) Load();
-    }
+    public void WarmUp() => _model.WarmUp();
 
-    /// <summary>One sentence as a 16-bit mono WAV file. <paramref name="speed"/> 1 is normal.</summary>
-    public byte[] SpeakWav(string text, double speed)
+    /// <summary>One sentence as a 16-bit mono WAV file. <paramref name="speed"/> 1 is normal. A sentence that
+    /// is cancelled while it waits for its turn is never made; one that is being made stops at its next
+    /// piece of sound. Both throw <see cref="OperationCanceledException"/>.</summary>
+    public byte[] SpeakWav(string text, double speed, CancellationToken cancellationToken = default)
     {
-        lock (_gate)
+        cancellationToken.ThrowIfCancellationRequested();
+        return _model.Use(engine =>
         {
-            var tts = Load();
-            var reference = _reference!.Value;
-            var config = new OfflineTtsGenerationConfig
-            {
-                Speed = (float)Math.Clamp(speed, 0.5, 2.0),
-                ReferenceAudio = reference.Samples,
-                ReferenceSampleRate = reference.SampleRate,
-            };
-            config.Extra["max_reference_audio_len"] = 12;
-            var audio = tts.GenerateWithConfig(text, config, (_, _, _, _) => 1);
-            try { return Wav.FromFloats(Wav.Leveled(audio.Samples, targetRms: 0.1f, peakLimit: 0.9f), audio.SampleRate); }
-            finally { audio.Dispose(); }   // it has Dispose but is not IDisposable
-        }
+            // The sentence before this one may have taken a while.
+            cancellationToken.ThrowIfCancellationRequested();
+            var (samples, sampleRate) = engine.Speak(text, (float)Math.Clamp(speed, 0.5, 2.0),
+                () => !cancellationToken.IsCancellationRequested && !_model.IsClosed);
+            cancellationToken.ThrowIfCancellationRequested();
+            return Wav.FromFloats(Wav.Leveled(samples, targetRms: 0.1f, peakLimit: 0.9f), sampleRate);
+        });
     }
 
-    private OfflineTts Load()
+    /// <summary>Waits at most half a second for a sentence that is being made.</summary>
+    public void Dispose() => _model.Dispose();
+}
+
+/// <summary>Pocket TTS itself, with the voice it imitates.</summary>
+internal sealed class PocketVoiceEngine : IVoiceEngine
+{
+    private readonly OfflineTts _tts;
+    private readonly float[] _reference;
+    private readonly int _referenceRate;
+
+    public PocketVoiceEngine(string modelFolder, string referenceWav)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_tts is not null) return _tts;
+        string File(string name)
+        {
+            var path = Path.Combine(modelFolder, name);
+            // Native code would end the whole app over a file that has gone since Thambi started.
+            if (!System.IO.File.Exists(path)) throw new FileNotFoundException("A file of the voice model is missing.");
+            return path;
+        }
         var config = new OfflineTtsConfig();
-        string File(string name) => Path.Combine(_modelFolder, name);
         config.Model.Pocket.LmFlow = File("lm_flow.int8.onnx");
         config.Model.Pocket.LmMain = File("lm_main.int8.onnx");
         config.Model.Pocket.Encoder = File("encoder.onnx");
@@ -66,24 +78,31 @@ public sealed class PocketVoice : IDisposable
         config.Model.Pocket.TokenScoresJson = File("token_scores.json");
         config.Model.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
         config.Model.Provider = "cpu";
-        var (samples, sampleRate) = Wav.ReadMono(System.IO.File.ReadAllBytes(_referenceWav));
+        var (samples, sampleRate) = Wav.ReadMono(System.IO.File.ReadAllBytes(referenceWav));
         // Pocket TTS copies the loudness of the recording it imitates, and a quiet recording gives a
         // voice too faint to hear or understand, so the recording is brought to a normal level first.
-        _reference = (Wav.Leveled(samples, targetRms: 0.1f, peakLimit: 0.95f), sampleRate);
+        _reference = Wav.Leveled(samples, targetRms: 0.1f, peakLimit: 0.95f);
+        _referenceRate = sampleRate;
         _tts = new OfflineTts(config);
-        _log.Info("Thambi's voice is loaded.");
-        return _tts;
     }
 
-    public void Dispose()
+    public (float[] Samples, int SampleRate) Speak(string text, float speed, Func<bool> goesOn)
     {
-        lock (_gate)
+        var config = new OfflineTtsGenerationConfig
         {
-            _disposed = true;
-            _tts?.Dispose();
-            _tts = null;
-        }
+            Speed = speed,
+            ReferenceAudio = _reference,
+            ReferenceSampleRate = _referenceRate,
+        };
+        config.Extra["max_reference_audio_len"] = 12;
+        // The engine first thinks about a whole sentence and then makes its sound in pieces. It asks
+        // after every piece, so a stop is not heard while it still thinks.
+        var audio = _tts.GenerateWithConfig(text, config, (_, _, _, _) => goesOn() ? 1 : 0);
+        try { return (audio.Samples, audio.SampleRate); }
+        finally { audio.Dispose(); }   // it has Dispose but is not IDisposable
     }
+
+    public void Dispose() => _tts.Dispose();
 }
 
 /// <summary>Plain PCM WAV reading and writing, enough for Thambi's own files.</summary>

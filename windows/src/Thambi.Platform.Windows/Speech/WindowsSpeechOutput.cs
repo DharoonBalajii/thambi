@@ -12,15 +12,21 @@ namespace Thambi.Platform.Windows.Speech;
 /// Thambi's voice: Pocket TTS on this PC once its model has been fetched (it is fetched by itself
 /// the first time Thambi runs), otherwise the Windows voice (SpeechSynthesizer, free, on-device).
 /// Chunks play one after another; each chunk's action (point, mark) fires as it starts, and the
-/// next chunk is synthesised while the current one plays so there is no gap.
+/// next chunk is synthesised while the current one plays so there is no gap (<see cref="SpeechPlayback"/>).
 /// </summary>
 public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
 {
     private readonly Func<PocketVoice?> _voice;
     private readonly Func<double> _speed;
     private readonly IThambiLog _log;
-    private readonly SpeechSynthesizer _synthesizer = new();
-    private readonly MediaPlayer _player = new() { AutoPlay = false };
+    /// <summary>Made when they are first needed, so that Thambi starts without waiting for them.</summary>
+    private readonly Lazy<SpeechSynthesizer> _synthesizer = new(() => new SpeechSynthesizer());
+    private readonly Lazy<MediaPlayer> _player = new(() =>
+    {
+        var player = new MediaPlayer { AutoPlay = false };
+        player.CommandManager.IsEnabled = false; // not a media session: no media keys, no lock-screen tile
+        return player;
+    });
     private readonly object _gate = new();
     private CancellationTokenSource? _current;
     private bool _voiceFailed;
@@ -30,7 +36,6 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
         _voice = voice;
         _speed = speed;
         _log = log ?? NullLog.Instance;
-        _player.CommandManager.IsEnabled = false; // not a media session: no media keys, no lock-screen tile
     }
 
     public event Action<string?>? CaptionChanged;
@@ -38,10 +43,11 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
     /// <summary>Loads the voice while the student is still talking.</summary>
     public void WarmUp()
     {
-        if (_voice() is not { } voice || _voiceFailed) return;
+        if (_voiceFailed) return;
         _ = Task.Run(() =>
         {
-            try { voice.WarmUp(); }
+            // Asking for the voice looks at files, and the first time at the engine, so not on the caller's thread.
+            try { _voice()?.WarmUp(); }
             catch (Exception error) { _voiceFailed = true; _log.Warn($"Thambi's voice could not load, using the Windows voice: {error.GetType().Name}"); }
         });
     }
@@ -53,43 +59,36 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
             _current?.Cancel();
             _current = null;
         }
-        try { _player.Pause(); } catch (Exception) { }
+        try { if (_player.IsValueCreated) _player.Value.Pause(); } catch (Exception) { }
         CaptionChanged?.Invoke(null);
     }
 
-    public async Task SpeakAsync(IReadOnlyList<SpeechChunk> chunks, CancellationToken cancellationToken)
+    public Task SpeakAsync(IReadOnlyList<SpeechChunk> chunks, CancellationToken cancellationToken) =>
+        chunks.Count == 0 ? Task.CompletedTask : SpeakAsItComesAsync(SpeechPlayback.Whole(chunks), cancellationToken);
+
+    public async Task SpeakAsItComesAsync(IAsyncEnumerable<SpeechChunk> chunks, CancellationToken cancellationToken)
     {
-        if (chunks.Count == 0) return;
         CancellationTokenSource source;
         lock (_gate)
         {
             _current?.Cancel();
             _current = source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         }
-        var token = source.Token;
         try
         {
-            var next = SynthesizeAsync(chunks[0].Text, token);
-            for (var i = 0; i < chunks.Count; i++)
-            {
-                var stream = await next.ConfigureAwait(false);
-                if (i + 1 < chunks.Count) next = SynthesizeAsync(chunks[i + 1].Text, token);
-                token.ThrowIfCancellationRequested();
-
-                chunks[i].OnStartedSpeaking?.Invoke();
-                CaptionChanged?.Invoke(chunks[i].DisplayText);
-                await PlayAsync(stream, token).ConfigureAwait(false);
-                if (chunks[i].GapAfterSeconds > 0) await Task.Delay(TimeSpan.FromSeconds(chunks[i].GapAfterSeconds), token).ConfigureAwait(false);
-            }
+            await SpeechPlayback.RunAsync(chunks, SynthesizeAsync, PlayAsync, chunk => CaptionChanged?.Invoke(chunk.DisplayText), source.Token).ConfigureAwait(false);
         }
         finally
         {
+            bool isReplaced;
             lock (_gate)
             {
+                isReplaced = _current is not null && _current != source;
                 if (_current == source) _current = null;
             }
             source.Dispose();
-            CaptionChanged?.Invoke(null);
+            // A newer answer shows its own sentences, and must not lose them because an older one ended.
+            if (!isReplaced) CaptionChanged?.Invoke(null);
         }
     }
 
@@ -100,7 +99,7 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
             try
             {
                 // Speed is applied when playing (pitch kept), the same for both voices.
-                var wav = await Task.Run(() => voice.SpeakWav(text, 1.0), token).ConfigureAwait(false);
+                var wav = await Task.Run(() => voice.SpeakWav(text, 1.0, token), token).ConfigureAwait(false);
                 return await ToStreamAsync(wav).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
@@ -110,7 +109,7 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
                 _log.Warn($"Thambi's voice failed, using the Windows voice: {error.GetType().Name}");
             }
         }
-        return await _synthesizer.SynthesizeTextToStreamAsync(text).AsTask(token).ConfigureAwait(false);
+        return await _synthesizer.Value.SynthesizeTextToStreamAsync(text).AsTask(token).ConfigureAwait(false);
     }
 
     private static async Task<IRandomAccessStream> ToStreamAsync(byte[] bytes)
@@ -129,32 +128,32 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
 
     private async Task PlayAsync(IRandomAccessStream stream, CancellationToken token)
     {
+        var player = _player.Value;
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnEnded(MediaPlayer sender, object args) => finished.TrySetResult();
         void OnFailed(MediaPlayer sender, MediaPlayerFailedEventArgs args) => finished.TrySetException(new InvalidOperationException($"Playback failed: {args.Error}"));
-        _player.MediaEnded += OnEnded;
-        _player.MediaFailed += OnFailed;
+        player.MediaEnded += OnEnded;
+        player.MediaFailed += OnFailed;
         try
         {
             var contentType = stream is SpeechSynthesisStream synthesized ? synthesized.ContentType : "audio/wav";
-            _player.Source = MediaSource.CreateFromStream(stream, contentType);
-            _player.PlaybackSession.PlaybackRate = Math.Clamp(_speed(), 0.5, 1.5);
-            _player.Play();
+            player.Source = MediaSource.CreateFromStream(stream, contentType);
+            player.PlaybackSession.PlaybackRate = Math.Clamp(_speed(), 0.5, 1.5);
+            player.Play();
             using (token.Register(() => finished.TrySetCanceled(token)))
                 await finished.Task.ConfigureAwait(false);
         }
         finally
         {
-            _player.MediaEnded -= OnEnded;
-            _player.MediaFailed -= OnFailed;
-            stream.Dispose();
+            player.MediaEnded -= OnEnded;
+            player.MediaFailed -= OnFailed;
         }
     }
 
     public void Dispose()
     {
         Stop();
-        _player.Dispose();
-        _synthesizer.Dispose();
+        if (_player.IsValueCreated) _player.Value.Dispose();
+        if (_synthesizer.IsValueCreated) _synthesizer.Value.Dispose();
     }
 }

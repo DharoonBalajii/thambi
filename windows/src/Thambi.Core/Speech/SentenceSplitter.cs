@@ -59,6 +59,14 @@ public static class SentenceSplitter
         return sentences;
     }
 
+    /// <summary>True when a sentence from <see cref="Sentences"/> ends as one does, not only because the text ended.</summary>
+    public static bool IsFinished(string sentence)
+    {
+        var end = sentence.Length - 1;
+        while (end >= 0 && ClosingCharactersThatStayWithSentence.Contains(sentence[end])) end--;
+        return end >= 0 && SentenceEndingCharacters.Contains(sentence[end]) && !EndsWithAbbreviation(sentence);
+    }
+
     private static bool EndsWithAbbreviation(string sentenceSoFar)
     {
         var words = sentenceSoFar.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);

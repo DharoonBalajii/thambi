@@ -66,6 +66,8 @@ public sealed class WindowsSpeechTranscriber(Func<bool> mayListen, Action listen
 
         public void SendAudio(byte[] pcm) { } // the recogniser reads the microphone itself
 
+        public string HeardSoFar { get { lock (_text) return _text.ToString(); } }
+
         public async Task<string> FinishAsync(CancellationToken cancellationToken)
         {
             // StopAsync lets the last phrase finish; Completed fires after its result.
@@ -101,7 +103,7 @@ public sealed class TranscriberSelector(ITranscriber cloud, Func<bool> cloudIsUs
         if (cloudIsUsable())
         {
             try { return await cloud.OpenAsync(keyterms, cancellationToken).ConfigureAwait(false); }
-            catch (OperationCanceledException) { throw; }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception error) { _log.Warn($"AssemblyAI unavailable, using Windows speech recognition: {error.GetType().Name}"); }
         }
         return await onDevice.OpenAsync(keyterms, cancellationToken).ConfigureAwait(false);

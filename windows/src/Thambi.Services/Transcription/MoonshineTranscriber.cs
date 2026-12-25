@@ -1,95 +1,79 @@
 using SherpaOnnx;
 using Thambi.Core;
+using Thambi.Services.Speech;
 
 namespace Thambi.Services.Transcription;
+
+/// <summary>What turns sound into words. The real one is native code, so the tests bring their own.</summary>
+internal interface IHearingEngine : IDisposable
+{
+    /// <param name="samples">16,000 a second, from -1 to 1.</param>
+    string Read(float[] samples);
+}
 
 /// <summary>
 /// Speech to text on this computer with Moonshine v2 Base (English, MIT), through sherpa-onnx.
 /// Nothing leaves the PC and no Windows setting is needed. The words are worked out when the keys
 /// are let go: Moonshine reads a whole question at once, which takes a fraction of a second.
+///
+/// The model is in memory only while it is needed (<see cref="IdleModel{T}"/>): it loads while the student
+/// is still talking, and stays for as long as something is being listened to.
 /// </summary>
 public sealed class MoonshineTranscriber : ITranscriber, IDisposable
 {
     /// <summary>Longest stretch kept: dictation can run on, and memory must not.</summary>
     private const int MaximumSeconds = 5 * 60;
-    private const int SampleRate = 16_000;
+    internal const int SampleRate = 16_000;
 
     private readonly Func<string?> _modelFolder;
+    private readonly IdleModel<IHearingEngine> _model;
     private readonly IThambiLog _log;
-    private readonly object _gate = new();
-    private OfflineRecognizer? _recognizer;
-    private string? _loadedFrom;
-    private bool _disposed;
 
     public MoonshineTranscriber(Func<string?> modelFolder, IThambiLog? log = null)
+        : this(modelFolder, folder => new MoonshineEngine(folder), TimeProvider.System, log) { }
+
+    /// <summary>For the tests, which bring their own ears and clock.</summary>
+    internal MoonshineTranscriber(Func<string?> modelFolder, Func<string, IHearingEngine> load, TimeProvider clock, IThambiLog? log = null)
     {
         _modelFolder = modelFolder;
         _log = log ?? NullLog.Instance;
+        _model = new IdleModel<IHearingEngine>("speech recognition",
+            () => load(modelFolder() ?? throw new InvalidOperationException("The speech model is still being fetched.")), clock, _log);
     }
 
     /// <summary>The model is on this computer.</summary>
     public bool IsReady => _modelFolder() is not null;
 
+    /// <summary>Starts listening, and loads the model meanwhile. This is only asked for when the words will
+    /// really be worked out here: "Hear questions on this PC" is on, or the cloud can't listen.</summary>
     public Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken)
     {
         if (_modelFolder() is null) throw new InvalidOperationException("The speech model is still being fetched.");
-        return Task.FromResult<ITranscriptionSession>(new Session(this));
-    }
-
-    /// <summary>Loads the model now so the first question does not wait for it.</summary>
-    public void WarmUp()
-    {
-        lock (_gate) Load();
-    }
-
-    internal string Transcribe(float[] samples)
-    {
-        if (samples.Length < SampleRate / 10) return "";
-        lock (_gate)
+        var session = new Session(this);
+        _ = Task.Run(() =>
         {
-            var recognizer = Load();
-            using var stream = recognizer.CreateStream();
-            stream.AcceptWaveform(SampleRate, samples);
-            recognizer.Decode(stream);
-            return (stream.Result.Text ?? "").Trim();
-        }
+            try { _model.WarmUp(); }
+            // The same thing happens again when the words are wanted, and is told to the student then.
+            catch (Exception error) { _log.Warn($"The speech recognition model could not be loaded early: {error.GetType().Name}"); }
+        }, CancellationToken.None);
+        return Task.FromResult<ITranscriptionSession>(session);
     }
 
-    private OfflineRecognizer Load()
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        var folder = _modelFolder() ?? throw new InvalidOperationException("The speech model is still being fetched.");
-        if (_recognizer is not null && _loadedFrom == folder) return _recognizer;
-        _recognizer?.Dispose();
-        var config = new OfflineRecognizerConfig();
-        config.FeatConfig.SampleRate = SampleRate;
-        config.FeatConfig.FeatureDim = 80;
-        config.ModelConfig.Moonshine.Encoder = Path.Combine(folder, "encoder_model.ort");
-        config.ModelConfig.Moonshine.MergedDecoder = Path.Combine(folder, "decoder_model_merged.ort");
-        config.ModelConfig.Tokens = Path.Combine(folder, "tokens.txt");
-        config.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
-        config.ModelConfig.Provider = "cpu";
-        config.DecodingMethod = "greedy_search";
-        _recognizer = new OfflineRecognizer(config);
-        _loadedFrom = folder;
-        _log.Info("The speech recognition model is loaded.");
-        return _recognizer;
-    }
+    /// <summary>Keeps the model in memory, once it is there, until what this gives back is disposed: for a
+    /// lecture, which can be silent or paused for longer than an unused model stays.</summary>
+    public IDisposable Keep() => _model.Keep();
 
-    public void Dispose()
-    {
-        lock (_gate)
-        {
-            _disposed = true;
-            _recognizer?.Dispose();
-            _recognizer = null;
-        }
-    }
+    internal string Transcribe(float[] samples) =>
+        samples.Length < SampleRate / 10 ? "" : _model.Use(engine => engine.Read(samples)).Trim();
+
+    /// <summary>Waits at most half a second for words that are being worked out.</summary>
+    public void Dispose() => _model.Dispose();
 
     private sealed class Session(MoonshineTranscriber owner) : ITranscriptionSession
     {
         private readonly MemoryStream _audio = new();
         private readonly object _gate = new();
+        private readonly IDisposable _kept = owner._model.Keep();
 
         public void SendAudio(byte[] pcm)
         {
@@ -110,6 +94,7 @@ public sealed class MoonshineTranscriber : ITranscriber, IDisposable
         public ValueTask DisposeAsync()
         {
             lock (_gate) _audio.Dispose();
+            _kept.Dispose();
             return ValueTask.CompletedTask;
         }
     }
@@ -120,4 +105,41 @@ public sealed class MoonshineTranscriber : ITranscriber, IDisposable
         for (var i = 0; i < samples.Length; i++) samples[i] = (short)(pcm[i * 2] | (pcm[i * 2 + 1] << 8)) / 32768f;
         return samples;
     }
+}
+
+/// <summary>Moonshine itself.</summary>
+internal sealed class MoonshineEngine : IHearingEngine
+{
+    private readonly OfflineRecognizer _recognizer;
+
+    public MoonshineEngine(string folder)
+    {
+        string File(string name)
+        {
+            var path = Path.Combine(folder, name);
+            // Native code would end the whole app over a file that has gone since Thambi started.
+            if (!System.IO.File.Exists(path)) throw new FileNotFoundException("A file of the speech recognition model is missing.");
+            return path;
+        }
+        var config = new OfflineRecognizerConfig();
+        config.FeatConfig.SampleRate = MoonshineTranscriber.SampleRate;
+        config.FeatConfig.FeatureDim = 80;
+        config.ModelConfig.Moonshine.Encoder = File("encoder_model.ort");
+        config.ModelConfig.Moonshine.MergedDecoder = File("decoder_model_merged.ort");
+        config.ModelConfig.Tokens = File("tokens.txt");
+        config.ModelConfig.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4);
+        config.ModelConfig.Provider = "cpu";
+        config.DecodingMethod = "greedy_search";
+        _recognizer = new OfflineRecognizer(config);
+    }
+
+    public string Read(float[] samples)
+    {
+        using var stream = _recognizer.CreateStream();
+        stream.AcceptWaveform(MoonshineTranscriber.SampleRate, samples);
+        _recognizer.Decode(stream);
+        return stream.Result.Text ?? "";
+    }
+
+    public void Dispose() => _recognizer.Dispose();
 }

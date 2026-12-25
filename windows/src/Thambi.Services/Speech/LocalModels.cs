@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Thambi.Core;
 using Thambi.Core.Privacy;
+using Thambi.Core.Speech;
 using Thambi.Services.Net;
 
 namespace Thambi.Services.Speech;
@@ -88,7 +89,8 @@ public sealed class SystemTarExtractor : IArchiveExtractor
 
 /// <summary>
 /// Keeps the models in one folder (…\Thambi\Models). A model is "ready" only when every file it
-/// needs is there; a half-finished download never counts. One download per model at a time.
+/// needs is there; a half-finished download never counts. One download per model at a time. A download
+/// that goes quiet is ended and tried again later (<see cref="DownloadPatience"/>).
 /// </summary>
 public sealed class LocalModelStore : IDisposable
 {
@@ -96,12 +98,17 @@ public sealed class LocalModelStore : IDisposable
     private readonly IThambiLog _log;
     private readonly HttpClient _http;
     private readonly IArchiveExtractor _extractor;
+    private readonly TimeProvider _clock;
+    private readonly CancellationTokenSource _closing = new();
     private readonly Dictionary<string, Task<string?>> _running = [];
+    /// <summary>Models that came whole but were not what was expected. The same file would only come again.</summary>
+    private readonly HashSet<string> _spoiled = [];
     private readonly object _gate = new();
 
-    public LocalModelStore(string root, IThambiLog? log = null, HttpMessageHandler? handler = null, IArchiveExtractor? extractor = null, NetworkGate? gate = null)
+    public LocalModelStore(string root, IThambiLog? log = null, HttpMessageHandler? handler = null, IArchiveExtractor? extractor = null, NetworkGate? gate = null, TimeProvider? clock = null)
     {
         _root = root;
+        _clock = clock ?? TimeProvider.System;
         _log = log ?? NullLog.Instance;
         // GitHub sends a release download on to its file servers; the door checks each step.
         _http = NetworkGate.Client(gate, NetworkDoor.Purpose.VoiceModel, new NetworkLimits(TimeSpan.FromMinutes(30)) { Redirects = 5 }, handler: handler);
@@ -110,6 +117,13 @@ public sealed class LocalModelStore : IDisposable
 
     /// <summary>Raised as a model downloads: (model, fraction 0 to 1).</summary>
     public event Action<LocalModel, double>? Progress;
+    /// <summary>A download is over, well or badly: <see cref="ReadyPath"/> knows. From any thread.</summary>
+    public event Action<LocalModel>? Ended;
+
+    /// <summary>Shorter in the tests.</summary>
+    internal TimeSpan LongestSilence { get; init; } = DownloadPatience.LongestSilence;
+
+    private string WorkFolder => Path.Combine(_root, ".download");
 
     /// <summary>The model's folder when every file is there, otherwise null.</summary>
     public string? ReadyPath(LocalModel model)
@@ -125,16 +139,66 @@ public sealed class LocalModelStore : IDisposable
         lock (_gate)
         {
             if (_running.TryGetValue(model.FolderName, out var running)) return running;
-            var task = FetchAsync(model, cancellationToken);
-            _running[model.FolderName] = task;
-            _ = task.ContinueWith(_ => { lock (_gate) _running.Remove(model.FolderName); }, TaskScheduler.Default);
-            return task;
+            // It may have become ready between the first look and this one.
+            if (ReadyPath(model) is { } justReady) return Task.FromResult<string?>(justReady);
+            if (_closing.IsCancellationRequested) return Task.FromResult<string?>(null);
+            return _running[model.FolderName] = Task.Run(() => FetchOnceAsync(model, cancellationToken), CancellationToken.None);
+        }
+    }
+
+    /// <summary>Fetches these models one after the other, and tries again later what could not be had. Ends
+    /// when all are here, after the last try, or when Thambi closes.</summary>
+    public async Task FetchAllAsync(IReadOnlyList<LocalModel> models)
+    {
+        lock (_gate) Sweep();
+        var missing = models.ToList();
+        for (var tries = 1; ; tries++)
+        {
+            foreach (var model in missing.ToList())
+            {
+                var isHere = await EnsureAsync(model).ConfigureAwait(false) is not null;
+                lock (_gate) if (isHere || _spoiled.Contains(model.FolderName)) missing.Remove(model);
+            }
+            if (missing.Count == 0 || DownloadPatience.PauseAfter(tries) is not { } pause) return;
+            try { await Task.Delay(pause, _clock, _closing.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>What a crash or a power cut left of earlier downloads, except what is being fetched now.
+    /// Call with <see cref="_gate"/> held.</summary>
+    private void Sweep()
+    {
+        try
+        {
+            if (!Directory.Exists(WorkFolder)) return;
+            foreach (var entry in new DirectoryInfo(WorkFolder).EnumerateFileSystemInfos().ToList())
+            {
+                if (_running.Keys.Any(name => entry.Name.StartsWith(name, StringComparison.Ordinal))) continue;
+                if (entry is DirectoryInfo folder) TryDeleteFolder(folder.FullName);
+                else TryDelete(entry.FullName);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _log.Warn($"Old downloads could not be removed: {error.GetType().Name}"); }
+    }
+
+    private async Task<string?> FetchOnceAsync(LocalModel model, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var ending = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _closing.Token);
+            return await FetchAsync(model, ending.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_gate) _running.Remove(model.FolderName);
+            Ended?.Invoke(model);
         }
     }
 
     private async Task<string?> FetchAsync(LocalModel model, CancellationToken cancellationToken)
     {
-        var work = Path.Combine(_root, ".download");
+        var work = WorkFolder;
         var archive = Path.Combine(work, model.FolderName + ".tar.bz2");
         var staging = Path.Combine(work, model.FolderName + "-" + Guid.NewGuid().ToString("N"));
         try
@@ -156,19 +220,30 @@ public sealed class LocalModelStore : IDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return null; }
         catch (Exception error)
         {
+            if (error is InvalidDataException) lock (_gate) _spoiled.Add(model.FolderName);
             _log.Warn($"The {model.Name} model could not be fetched: {error.GetType().Name}");
             return null;
         }
         finally
         {
             TryDelete(archive);
-            if (Directory.Exists(staging)) { try { Directory.Delete(staging, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            TryDeleteFolder(staging);
         }
     }
 
     private async Task DownloadAsync(LocalModel model, string path, CancellationToken cancellationToken)
     {
-        using var response = await _http.GetAsync(model.Source, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        // One timer for the whole download, set again before every piece. A connection that is there but
+        // brings nothing would otherwise be waited for until the PC is switched off.
+        using var silence = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try { await DownloadAsync(model, path, silence, cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new TimeoutException("The model download went quiet."); }
+    }
+
+    private async Task DownloadAsync(LocalModel model, string path, CancellationTokenSource silence, CancellationToken cancellationToken)
+    {
+        silence.CancelAfter(LongestSilence);
+        using var response = await _http.GetAsync(model.Source, HttpCompletionOption.ResponseHeadersRead, silence.Token).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         if (response.RequestMessage?.RequestUri is { Scheme: not "https" }) throw new InvalidDataException("The model was not served over HTTPS.");
         await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -178,9 +253,11 @@ public sealed class LocalModelStore : IDisposable
             var buffer = new byte[1 << 16];
             long total = 0;
             var lastReported = -1;
-            int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            while (true)
             {
+                silence.CancelAfter(LongestSilence);
+                var read = await source.ReadAsync(buffer, silence.Token).ConfigureAwait(false);
+                if (read == 0) break;
                 total += read;
                 if (total > model.Bytes) throw new InvalidDataException("The model download was larger than expected.");
                 hash.AppendData(buffer, 0, read);
@@ -188,7 +265,7 @@ public sealed class LocalModelStore : IDisposable
                 var percent = (int)(total * 100 / model.Bytes);
                 if (percent != lastReported) { lastReported = percent; Progress?.Invoke(model, total / (double)model.Bytes); }
             }
-            if (total != model.Bytes) throw new InvalidDataException("The model download was cut short.");
+            if (total != model.Bytes) throw new IOException("The model download was cut short.");
         }
         if (!Convert.ToHexStringLower(hash.GetHashAndReset()).Equals(model.Sha256, StringComparison.Ordinal))
             throw new InvalidDataException("The model download did not match its checksum.");
@@ -199,5 +276,15 @@ public sealed class LocalModelStore : IDisposable
         try { if (File.Exists(path)) File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    public void Dispose() => _http.Dispose();
+    private static void TryDeleteFolder(string path)
+    {
+        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    public void Dispose()
+    {
+        // Ends a download, tar while it unpacks, and the wait for the next try.
+        _closing.Cancel();
+        _http.Dispose();
+    }
 }

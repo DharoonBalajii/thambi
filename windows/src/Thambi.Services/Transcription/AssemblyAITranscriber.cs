@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Thambi.Core;
+using Thambi.Core.Ask;
 using Thambi.Core.Cloud;
 using Thambi.Core.Privacy;
 using Thambi.Core.Transcription;
@@ -48,10 +49,14 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
         string.IsNullOrWhiteSpace(_secrets.Read(SecretKind.ThambiCloud)) ? null : ThambiCloud.EndpointUri(_cloudServer(), "/v1/speech/token");
 
     /// <summary>Gets a token now so the next key press can use it. Not while questions are heard on
-    /// this PC: it would never be used.</summary>
+    /// this PC: it would never be used. Each one counts against a daily allowance, so one that is still
+    /// good is not replaced.</summary>
     public async Task PrefetchTokenAsync(CancellationToken cancellationToken = default)
     {
         if (_door is not null && !_door.IsOpen(NetworkDoor.Purpose.Speech)) return;
+        double? age;
+        lock (_gate) age = _prefetched is { } ready ? (DateTimeOffset.UtcNow - ready.FetchedAt).TotalSeconds : null;
+        if (!AheadOfTime.IsSpeechPassDue(age)) return;
         try
         {
             var (token, slot) = await FetchTokenAsync(cancellationToken).ConfigureAwait(false);
@@ -127,26 +132,33 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
             if (_prefetched is { } cached && DateTimeOffset.UtcNow - cached.FetchedAt < TokenFreshFor) token = (cached.Token, cached.Slot);
             _prefetched = null; // tokens are single-use
         }
-        token ??= await FetchTokenAsync(cancellationToken).ConfigureAwait(false);
-        var slot = token.Value.Slot;
-
-        ClientWebSocket socket;
+        Session? session = null;
         // A stalled connect must not leave the buddy on "Thinking": after ConnectTimeout it fails
         // with TimeoutException, and TranscriberSelector falls back to on-device speech.
         using (var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
-            connectTimeout.CancelAfter(ConnectTimeout);
             try
             {
-                socket = await _door.OpenWebSocketAsync(NetworkDoor.Purpose.Speech, TurnTranscriptAssembler.WebsocketUri(token.Value.Token, keyterms), connectTimeout.Token).ConfigureAwait(false);
+                var (pass, slot) = token ?? await FetchTokenAsync(cancellationToken).ConfigureAwait(false);
+                connectTimeout.CancelAfter(ConnectTimeout);
+                var socket = await _door.OpenWebSocketAsync(NetworkDoor.Purpose.Speech, TurnTranscriptAssembler.WebsocketUri(pass, keyterms), connectTimeout.Token).ConfigureAwait(false);
+                session = new Session(socket, _log, () => NoteRefused(slot));
+                session.StartReceiving();
+                // An account is turned away only after the connection was made: until the service says that it
+                // begins, this PC can still hear the question instead.
+                if (!await session.HasBegun.WaitAsync(connectTimeout.Token).ConfigureAwait(false))
+                    throw new InvalidOperationException("The speech service turned the connection away.");
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (Exception error)
             {
-                throw new TimeoutException("The speech service didn't answer in time.");
+                // Nobody waits for it to close.
+                if (session is not null) _ = session.DisposeAsync().AsTask();
+                // Too slow, also with the pass: to a caller a cancelled task would mean that the student let go.
+                if (error is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+                    throw new TimeoutException("The speech service didn't answer in time.");
+                throw;
             }
         }
-        var session = new Session(socket, _log, () => NoteRefused(slot));
-        session.StartReceiving();
         _ = PrefetchTokenAsync(CancellationToken.None); // keep one warm for the next press
         return session;
     }
@@ -166,7 +178,14 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
         private readonly MemoryStream _pendingAudio = new();
         private readonly object _gate = new();
         private TaskCompletionSource _turnEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<bool> _hasBegun = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private Task? _receiving;
+        private volatile string _heard = "";
+
+        public string HeardSoFar => _heard;
+
+        /// <summary>True once the service listens, false when it ended the connection before that.</summary>
+        public Task<bool> HasBegun => _hasBegun.Task;
 
         public void StartReceiving() => _receiving = Task.Run(ReceiveLoopAsync);
 
@@ -219,8 +238,10 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
                     if (!result.EndOfMessage) continue;
                     var json = Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
                     message.SetLength(0);
-                    if (_assembler.Feed(json) && _assembler.LastMessageEndedTurn)
-                        _turnEnded.TrySetResult();
+                    if (IsBeginning(json)) _hasBegun.TrySetResult(true);
+                    if (!_assembler.Feed(json)) continue;
+                    _heard = _assembler.Transcript;
+                    if (_assembler.LastMessageEndedTurn) _turnEnded.TrySetResult();
                 }
             }
             catch (Exception error) when (error is WebSocketException or OperationCanceledException or ObjectDisposedException)
@@ -229,6 +250,7 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
             }
             finally
             {
+                _hasBegun.TrySetResult(false);
                 _turnEnded.TrySetResult();
             }
         }
@@ -266,6 +288,18 @@ public sealed class AssemblyAITranscriber : ITranscriber, IDisposable
             socket.Dispose();
             _lifetime.Dispose();
         }
+    }
+
+    /// <summary>Whether this message says that the service listens from now on.</summary>
+    internal static bool IsBeginning(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("type", out var type)
+                && type.ValueKind == JsonValueKind.String && string.Equals(type.GetString(), "Begin", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JsonException) { return false; }
     }
 
     /// <summary>Words AssemblyAI uses when the account itself is the problem, not a passing limit.</summary>

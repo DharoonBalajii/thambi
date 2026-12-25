@@ -17,7 +17,14 @@ public sealed class OnDeviceTranscriber(MoonshineTranscriber moonshine, ITranscr
         if (!moonshine.IsReady) return await windows.OpenAsync(keyterms, cancellationToken).ConfigureAwait(false);
         var session = await moonshine.OpenAsync(keyterms, cancellationToken).ConfigureAwait(false);
         // Dictation has no one feeding it sound (Windows' recogniser used to listen by itself), so it gets its own microphone.
-        return microphone is null ? session : new MicrophoneFedSession(session, microphone, _log);
+        if (microphone is null) return session;
+        try { return new MicrophoneFedSession(session, microphone, _log); }
+        catch
+        {
+            // Without this the speech model would be kept in memory for a session that never was.
+            await session.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     private sealed class MicrophoneFedSession : ITranscriptionSession
@@ -41,6 +48,7 @@ public sealed class OnDeviceTranscriber(MoonshineTranscriber moonshine, ITranscr
         }
 
         public void SendAudio(byte[] pcm) => _inner.SendAudio(pcm);
+        public string HeardSoFar => _inner.HeardSoFar;
 
         public async Task<string> FinishAsync(CancellationToken cancellationToken)
         {

@@ -88,6 +88,129 @@ public sealed class LocalModelStoreTests : IDisposable
         Assert.Null(await store.EnsureAsync(model));
     }
 
+    /// <summary>Gives some bytes and then nothing, without ever ending: a connection that hangs.</summary>
+    private sealed class HangingStream(byte[] first) : Stream
+    {
+        private int _position;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_position >= first.Length) await Task.Delay(Timeout.Infinite, cancellationToken);
+            var count = Math.Min(buffer.Length, first.Length - _position);
+            first.AsSpan(_position, count).CopyTo(buffer.Span);
+            _position += count;
+            return count;
+        }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private string DownloadFolder => Path.Combine(_folder.Path, ".download");
+
+    [Fact]
+    public async Task AConnectionThatGoesQuiet_EndsTheAttempt()
+    {
+        var (model, archive) = TinyModel();
+        var ended = 0;
+        var handler = new FakeHandler(request => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new HangingStream(archive[..100])), RequestMessage = request });
+        using var store = new LocalModelStore(_folder.Path, handler: handler, extractor: new FakeExtractor(model)) { LongestSilence = TimeSpan.FromMilliseconds(200) };
+        store.Ended += _ => ended++;
+        Assert.Null(await store.EnsureAsync(model).WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.Equal(1, ended);
+        Assert.False(Directory.EnumerateFileSystemEntries(DownloadFolder).Any());
+    }
+
+    [Fact]
+    public async Task TwoWhoWantTheSameModel_ShareOneDownload()
+    {
+        var (model, archive) = TinyModel();
+        using var mayAnswer = new ManualResetEventSlim();
+        var handler = new FakeHandler(request =>
+        {
+            mayAnswer.Wait(TimeSpan.FromSeconds(20));
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(archive), RequestMessage = request };
+        });
+        using var store = new LocalModelStore(_folder.Path, handler: handler, extractor: new FakeExtractor(model));
+        var first = store.EnsureAsync(model);
+        var second = store.EnsureAsync(model);
+        mayAnswer.Set();
+        Assert.NotNull(await first);
+        Assert.Equal(await first, await second);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task ADownloadThatFailed_IsTriedAgainLater_AndTheOtherModelDoesNotWait()
+    {
+        var (voice, voiceArchive) = TinyModel("voice");
+        var (hearing, hearingArchive) = TinyModel("hearing");
+        var isOnline = false;
+        var handler = new FakeHandler(request =>
+        {
+            var isVoice = request.RequestUri!.AbsolutePath.Contains("voice");
+            if (isVoice && !isOnline) throw new HttpRequestException("offline");
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(isVoice ? voiceArchive : hearingArchive), RequestMessage = request };
+        });
+        var clock = new StepClock(new DateTimeOffset(2026, 11, 23, 9, 0, 0, TimeSpan.Zero));
+        using var store = new LocalModelStore(_folder.Path, handler: handler, extractor: new AnyExtractor(voice, hearing), clock: clock);
+        // Half a download of a day when the power went out.
+        Directory.CreateDirectory(Path.Combine(DownloadFolder, "old-folder-123"));
+        File.WriteAllText(Path.Combine(DownloadFolder, "old-folder.tar.bz2"), "half");
+
+        var fetching = store.FetchAllAsync([voice, hearing]);
+        Assert.True(SpinWait.SpinUntil(() => store.ReadyPath(hearing) is not null && clock.NextIn is not null, TimeSpan.FromSeconds(20)));
+        Assert.Null(store.ReadyPath(voice));
+        Assert.False(Directory.EnumerateFileSystemEntries(DownloadFolder).Any());
+        Assert.Equal(TimeSpan.FromMinutes(1), clock.NextIn);
+
+        clock.Pass(TimeSpan.FromMinutes(1));
+        Assert.True(SpinWait.SpinUntil(() => clock.NextIn is not null, TimeSpan.FromSeconds(20)));
+        Assert.Equal(TimeSpan.FromMinutes(5), clock.NextIn);
+        Assert.Equal(3, handler.Requests.Count);
+
+        isOnline = true;
+        clock.Pass(TimeSpan.FromMinutes(5));
+        await fetching.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.NotNull(store.ReadyPath(voice));
+        Assert.Equal(4, handler.Requests.Count);
+    }
+
+    /// <summary>For more than one model: unpacks the one the archive is named after.</summary>
+    private sealed class AnyExtractor(params LocalModel[] models) : IArchiveExtractor
+    {
+        public Task ExtractAsync(string archive, string destination, CancellationToken cancellationToken) =>
+            new FakeExtractor(models.Single(model => Path.GetFileName(archive).StartsWith(model.FolderName, StringComparison.Ordinal))).ExtractAsync(archive, destination, cancellationToken);
+    }
+
+    [Fact]
+    public async Task AFileThatIsNotTheRightOne_IsNotFetchedAgainAndAgain()
+    {
+        var (model, archive) = TinyModel();
+        archive[10] ^= 0xFF;
+        var handler = Serving(archive);
+        using var store = new LocalModelStore(_folder.Path, handler: handler, extractor: new FakeExtractor(model));
+        await store.FetchAllAsync([model]).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Closing_EndsTheWaitForTheNextTry()
+    {
+        var (model, _) = TinyModel();
+        var store = new LocalModelStore(_folder.Path, handler: new FakeHandler(_ => throw new HttpRequestException("offline")), extractor: new FakeExtractor(model));
+        var fetching = store.FetchAllAsync([model]);
+        store.Dispose();
+        await fetching.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Null(await store.EnsureAsync(model));
+    }
+
     [Fact]
     public void TheEngine_IsPresentInTheAppleSiliconTestBuild()
     {

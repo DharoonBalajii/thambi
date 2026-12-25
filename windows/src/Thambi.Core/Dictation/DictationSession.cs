@@ -53,6 +53,9 @@ public sealed class DictationSession
     /// <summary>A short line about what happened ("Typed 12 words").</summary>
     public event Action<string>? Status;
 
+    /// <summary>The keys are held.</summary>
+    public bool IsListening { get { lock (_gate) return _utterance is not null; } }
+
     public Task Handle(ShortcutSignal signal) => signal switch
     {
         ShortcutSignal.Pressed => BeginAsync(),
@@ -135,8 +138,13 @@ public sealed class DictationSession
             await session.DisposeAsync().ConfigureAwait(false);
             utterance.Dispose();
         }
-        await TypeAsync(transcript).ConfigureAwait(false);
-        Rest();
+        try { await TypeAsync(transcript).ConfigureAwait(false); }
+        catch (Exception error)
+        {
+            _log.Warn($"Dictation could not type: {error.GetType().Name}");
+            Status?.Invoke("Couldn't type there");
+        }
+        finally { Rest(); }
     }
 
     private async Task CancelAsync()

@@ -68,7 +68,13 @@ public class DictationTests
         public readonly List<string> Typed = [];
         public bool IsPasswordFocused { get; set; }
         public TypingOutcome Outcome { get; set; } = TypingOutcome.Typed;
-        public Task<TypingOutcome> TypeAsync(string text, CancellationToken cancellationToken) { Typed.Add(text); return Task.FromResult(Outcome); }
+        public Exception? Failure { get; set; }
+        public Task<TypingOutcome> TypeAsync(string text, CancellationToken cancellationToken)
+        {
+            if (Failure is { } failure) return Task.FromException<TypingOutcome>(failure);
+            Typed.Add(text);
+            return Task.FromResult(Outcome);
+        }
     }
 
     private sealed class Heard(string text) : ITranscriber
@@ -157,6 +163,15 @@ public class DictationTests
         _typer.Outcome = TypingOutcome.CouldNotType;
         await Hold(Session(new Heard("hello"), DictationCleanupMode.Off));
         Assert.Equal(["Stopped typing: that is a password field", "Stopped typing: you moved to another app", "Couldn't type there"], _status);
+    }
+
+    [Fact]
+    public async Task Typing_ThatFails_LeavesTheBuddyAtRest()
+    {
+        _typer.Failure = new InvalidOperationException();
+        await Hold(Session(new Heard("hello"), DictationCleanupMode.Off));
+        Assert.Equal(["Couldn't type there"], _status);
+        Assert.Equal(BuddyStatus.Idle, _fakes.Overlay.Status);
     }
 
     // ------------------------------------------------------------ looking again while typing
