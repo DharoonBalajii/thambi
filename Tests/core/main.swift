@@ -329,6 +329,25 @@ check(ScreenPrivacy.isLeftOut(bundleID: "com.1password.1password", userList: [])
 check(ScreenPrivacy.isLeftOut(bundleID: "com.hdfc.bank", userList: ["com.hdfc.bank"]) && !ScreenPrivacy.isLeftOut(bundleID: "com.apple.Safari", userList: ["com.hdfc.bank"]) && !ScreenPrivacy.isLeftOut(bundleID: nil, userList: []), "the student's list")
 check(ScreenPrivacy.isPrivateBrowserWindow(bundleID: "org.mozilla.firefox", title: "Gmail — Mozilla Firefox Private Browsing") && ScreenPrivacy.isPrivateBrowserWindow(bundleID: "com.microsoft.edgemac", title: "New tab - [InPrivate]"), "private browser windows")
 check(!ScreenPrivacy.isPrivateBrowserWindow(bundleID: "com.apple.TextEdit", title: "Private notes") && !ScreenPrivacy.isPrivateBrowserWindow(bundleID: "org.mozilla.firefox", title: "Lecture 4 slides"), "ordinary windows kept")
+// Safari names its private windows for screen readers, in the language it runs in.
+let safari = "com.apple.Safari"
+for name in ["Start Page, Private Browsing", "Net Banking, private browsing", "Private Browsing", "Startseite, „Privates Surfen“", "Privates Surfen", "हिन्दी समाचार, गोपनीय ब्राउज़िंग",
+             "Página de inicio con navegación privada", "スタートページ、プライベートブラウズ", "起始页，无痕浏览", "起始頁面，「私密瀏覽」", "私密瀏覽", "\u{200F}صفحة البداية، التصفح الخاص", "\u{200F}התחלה, בגלישה פרטית",
+             "ท่องเว็บแบบส่วนตัวเรื่องหน้าเริ่มต้น", "Início, Navegação Privada", "\u{200F}تصفح خاص", "גלישה פרטית", "Start Page, Private Browsing\u{200E}"] {
+    check(ScreenPrivacy.isPrivateBrowserWindow(bundleID: safari, title: name), "a private Safari window: \(name)")
+}
+for name in ["", "Start Page", "Private Browsing in Safari - Apple Support", "What is private browsing", "Private notes", "Privat, Wikipedia", "Browsing", ","] {
+    check(!ScreenPrivacy.isPrivateBrowserWindow(bundleID: safari, title: name), "an ordinary Safari window: \(name)")
+}
+check(!ScreenPrivacy.isPrivateBrowserWindow(bundleID: "com.apple.Notes", title: "Tips, Private Browsing") && !ScreenPrivacy.isPrivateBrowserWindow(bundleID: safari, title: nil), "only Safari's own windows")
+let left = CGRect(x: 0, y: 25, width: 700, height: 800), right = CGRect(x: 700, y: 25, width: 700, height: 800), list = CGRect(x: 800, y: 80, width: 400, height: 300)
+func leftOut(_ windows: [(UInt32, String?, CGRect)], _ named: [CGRect]) -> Set<UInt32> { ScreenPrivacy.privateSafariWindows(windows.map { .init(id: $0.0, title: $0.1, frame: $0.2) }, named: named) }
+check(leftOut([(1, "Lecture 4", left), (2, "My bank", right), (3, nil, list)], []).isEmpty, "without a sign nothing is left out")
+check(leftOut([(1, "Lecture 4", left), (2, "My bank", right), (3, nil, list)], [right.offsetBy(dx: 1, dy: 0)]) == [2, 3], "the window with that name, and the list that belongs to it")
+check(leftOut([(1, "Lecture 4", left), (2, "My bank, Private Browsing", right), (3, "", list), (4, "Notes", list)], []) == [2, 3], "a name in the title is enough, and another window over it stays")
+for other in [right.offsetBy(dx: 30, dy: 0), right.offsetBy(dx: 0, dy: 30), CGRect(x: 700, y: 25, width: 600, height: 800), CGRect(x: 700, y: 25, width: 700, height: 600)] {
+    check(leftOut([(1, "Lecture 4", left), (2, "My bank", right)], [other]).isEmpty, "a name at another place is not this window: \(other)")
+}
 check(ScreenPrivacy.leftOutNote(count: 0).isEmpty && ScreenPrivacy.leftOutNote(count: 2).contains("2 private windows were left out") && !ScreenPrivacy.leftOutNote(count: 1).contains("—"), "left-out note")
 
 // Thambi's voice: the model is pinned, and WAV levelling and reading are exact
@@ -364,6 +383,33 @@ check(ThambiCrashScrub.keptExceptionValue("EXC_BREAKPOINT > Fatal error: the ans
 check(ThambiCrashScrub.keptExceptionValue("EXC_BAD_ACCESS > KERN_INVALID_ADDRESS at 0x10", mechanism: "mach") == "EXC_BAD_ACCESS > KERN_INVALID_ADDRESS at 0x10", "system crash words kept")
 check(ThambiCrashScrub.keptExceptionValue("Fatal error: the answer was photosynthesis", mechanism: "NSException") == nil && ThambiCrashScrub.keptExceptionValue("x", mechanism: nil) == nil, "other crash words dropped")
 
+// MARK: The voice leaves the memory (the same rules as IdleModelTests.cs)
+let tenMinutes = IdleModelRule.idleSeconds
+check(tenMinutes == 600, "ten minutes, as on Windows")
+var idle = IdleModelRule()
+idle.began()
+check(idle.ended(at: 0) == nil && idle.look(at: 9_999) == .nothing, "nothing is planned for a model that never loaded")
+idle.began(); idle.loaded()
+check(idle.ended(at: 100) == tenMinutes, "ten minutes after its last use somebody looks")
+idle.began()
+check(idle.ended(at: 400) == nil, "one look at a time")
+check(idle.look(at: 100 + tenMinutes) == .again(inSeconds: 300), "each use starts the ten minutes again, and so does a key press")
+check(idle.look(at: 400 + tenMinutes - 1) == .again(inSeconds: 1) && idle.look(at: 400 + tenMinutes) == .letGo, "then it goes")
+idle.began()
+check(idle.ended(at: 2_000) == nil && idle.look(at: 9_999) == .nothing, "it is gone until it is loaded again")
+idle.began(); idle.loaded()
+check(idle.ended(at: 10_000) == tenMinutes, "and then the ten minutes count again")
+
+var spoken = IdleModelRule()
+spoken.began()                          // An answer or a revision with many sentences...
+spoken.began(); spoken.loaded()         // ...of which the first is made.
+check(spoken.ended(at: 0) == nil && spoken.look(at: 7_200) == .nothing, "never while more sentences wait, however long")
+spoken.began()
+check(spoken.ended(at: 7_300) == nil && spoken.ended(at: 7_400) == tenMinutes, "the ten minutes begin with the last word")
+spoken.began()                          // A sentence that is being made when somebody looks.
+check(spoken.look(at: 7_400 + tenMinutes) == .nothing, "never while a sentence is being made")
+check(spoken.ended(at: 8_100) == tenMinutes && spoken.look(at: 8_100 + tenMinutes) == .letGo, "after it the ten minutes begin again")
+
 // MARK: Saved files
 let savedFolder = FileManager.default.temporaryDirectory.appendingPathComponent("thambi-files-\(UUID().uuidString)")
 let savedFile = savedFolder.appendingPathComponent("cards.json")
@@ -375,6 +421,59 @@ let asideFiles = (try? FileManager.default.contentsOfDirectory(atPath: savedFold
 check(asideFiles.count == 1 && asideFiles[0].hasPrefix("cards.json.corrupt-"), "damaged file kept beside it for recovery")
 check(ThambiFiles.load([String].self, from: savedFolder.appendingPathComponent("missing.json")) == nil && ((try? FileManager.default.contentsOfDirectory(atPath: savedFolder.path)) ?? []).count == 1, "a missing file is just empty")
 try? FileManager.default.removeItem(at: savedFolder)
+
+// MARK: A disk that takes no more
+let fullFolder = FileManager.default.temporaryDirectory.appendingPathComponent("thambi-full-\(UUID().uuidString)/Practice")
+let fullCards = fullFolder.appendingPathComponent("cards.json"), fullPlans = fullFolder.appendingPathComponent("plans.json")
+func fill(_ isFull: Bool) { try! FileManager.default.setAttributes([.posixPermissions: isFull ? 0o500 : 0o700], ofItemAtPath: fullFolder.path) }
+func afterSecondTry() { RunLoop.main.run(until: Date().addingTimeInterval(1.3)) }
+var toldKinds: [ThambiFiles.Kind?] = []
+let teller = NotificationCenter.default.addObserver(forName: ThambiFiles.lastSaveErrorChanged, object: nil, queue: nil) { toldKinds.append($0.object as? ThambiFiles.Kind) }
+try! FileManager.default.createDirectory(at: fullFolder, withIntermediateDirectories: true)
+fill(true)
+ThambiFiles.write(["1"], to: fullCards)
+ThambiFiles.waitForWrites()
+check(ThambiFiles.lastSaveError == nil, "one failed save says nothing yet")
+fill(false)
+afterSecondTry()
+check(ThambiFiles.lastSaveError == nil && toldKinds.isEmpty && ThambiFiles.read([String].self, from: fullCards) == ["1"], "it is tried once more by itself")
+fill(true)
+ThambiFiles.write(["1", "2"], to: fullCards)
+ThambiFiles.write(["p"], to: fullPlans)
+afterSecondTry()
+check(ThambiFiles.lastSaveError == .plans && toldKinds.contains(.cards), "then it is said which kind could not be saved")
+check(!ThambiFiles.finishWrites() && ThambiFiles.lastSaveError != nil, "trying again on a full disk changes nothing")
+fill(false)
+ThambiFiles.write(["1", "2", "3"], to: fullCards)
+ThambiFiles.waitForWrites()
+check(ThambiFiles.lastSaveError == nil && ThambiFiles.read([String].self, from: fullPlans) == ["p"] && ThambiFiles.read([String].self, from: fullCards) == ["1", "2", "3"], "the next save that works brings the others along, and nothing is said any more")
+RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+check(toldKinds.last == .some(nil), "and the window is told")
+fill(true)
+ThambiFiles.write(["back"], to: fullPlans)
+ThambiFiles.forgetUnsaved()
+fill(false)
+afterSecondTry()
+check(ThambiFiles.finishWrites() && ThambiFiles.read([String].self, from: fullPlans) == ["p"], "what is erased is not saved again")
+NotificationCenter.default.removeObserver(teller)
+try? FileManager.default.removeItem(at: fullFolder.deletingLastPathComponent())
+let kindFolder = URL(fileURLWithPath: "/T")
+check(["Library/materials.json", "Practice/cards.json", "Practice/attempts.json", "Revisions/revisions.json", "Notes/Cells.md"].map { ThambiFiles.Kind(of: kindFolder.appendingPathComponent($0)) }
+    == [.library, .cards, .mistakes, .other, .other], "a kind of file, never its name")
+
+// MARK: Quitting for good
+// Only harmless commands are run here: never pkill or tccutil.
+func harmless(_ path: String, _ arguments: [String] = []) -> ThambiShutdown.Command { .init(description: path, executablePath: path, arguments: arguments) }
+var quitStart = Date()
+let quitSteps = await ThambiShutdown.run([harmless("/usr/bin/true"), harmless("/usr/bin/false"), harmless("/nowhere/none")] + (0..<4).map { _ in harmless("/bin/sleep", ["0.2"]) }, within: 5)
+check(quitSteps.map(\.outcome) == [.succeeded, .failed, .failed] + Array(repeating: .succeeded, count: 4), "each command says how it went")
+check(Date().timeIntervalSince(quitStart) < 0.7, "they run side by side: four of 0.2 s don't take 0.8 s")
+quitStart = Date()
+let slowSteps = await ThambiShutdown.run([harmless("/bin/sleep", ["2"]), harmless("/usr/bin/true")])
+check(slowSteps.map(\.outcome) == [.stillRunning, .succeeded], "a slow one is left to finish by itself")
+check((0.45..<0.9).contains(Date().timeIntervalSince(quitStart)), "all together get half a second")
+check(ThambiShutdown.permissionCommands(forBundleIdentifier: "a.b").allSatisfy { $0.executablePath == "/usr/bin/tccutil" && $0.arguments.count == 3 && $0.arguments[0] == "reset" && $0.arguments[2] == "a.b" }, "only Thambi's own permissions are removed")
+check(ThambiShutdown.helperCommands(matching: ["/a b/(c)"]).map(\.arguments) == [["-TERM", "-f", #"\/a b\/\(c\)"#]], "a path is matched literally")
 
 // MARK: Connect phone
 check(ThambiPhone.pairCodeURL(server: "https://api.dhelix.site")?.absoluteString == "https://api.dhelix.site/v1/devices/pair-code", "pair-code address")
@@ -697,6 +796,17 @@ for function in lookingFunctions {
     let refusal = function.range(of: "try ScreenEyeControl.shared.requireOpen()"), look = function.range(of: "SCShareableContent")
     check(refusal != nil && look != nil && refusal!.lowerBound < look!.lowerBound, "\(function.prefix(while: { $0 != "(" })) asks the switch before it looks")
 }
+
+// MARK: What goes along with a question (Tests/core/ask.swift)
+checkAnthropicRequest()
+checkAskHistory()
+checkAskScreens()
+checkAskPassages()
+checkCutOffAnswers()
+checkAheadOfTime()
+checkAnswerOpening()
+
+checkLocalAnswers()
 
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

@@ -126,7 +126,8 @@ actor PocketVoiceDownloader {
     }
 }
 
-/// Makes speech. One sentence at a time, off the main thread; the model loads on first use.
+/// Makes speech. One sentence at a time, off the main thread. The model loads on first use and leaves
+/// the memory after ten minutes without one: most of the day nobody talks to Thambi.
 nonisolated final class PocketVoiceEngine: @unchecked Sendable {
     nonisolated static let shared = PocketVoiceEngine()
 
@@ -136,6 +137,9 @@ nonisolated final class PocketVoiceEngine: @unchecked Sendable {
     /// Bumped when playback stops, so sentences queued for an answer that was cut off are skipped.
     private let generationLock = NSLock()
     private var generation = 0
+    /// Only used under `ruleLock`, which is never held for longer than a moment.
+    private var rule = IdleModelRule()
+    private let ruleLock = NSLock()
     #if canImport(SherpaOnnxC)
     private var tts: OpaquePointer?
     private var reference: (samples: [Float], sampleRate: Int32)?
@@ -143,7 +147,42 @@ nonisolated final class PocketVoiceEngine: @unchecked Sendable {
 
     /// Loads the model now, so the first answer does not wait for it.
     nonisolated func warmUp() {
-        queue.async { [self] in _ = try? loadIfNeeded() }
+        beginUse()
+        queue.async { [self] in
+            defer { endUse() }
+            _ = try? loadIfNeeded()
+        }
+    }
+
+    /// The model stays until the matching `endUse`. An answer or a revision says so for as long as it is
+    /// spoken, because only its next sentence is made ahead; the later ones wait outside this queue.
+    nonisolated func beginUse() { ruleLock.withLock { rule.began() } }
+
+    nonisolated func endUse() {
+        if let seconds = ruleLock.withLock({ rule.ended(at: Self.now) }) { lookLater(inSeconds: seconds) }
+    }
+
+    /// Seconds that also pass while the Mac sleeps, and that setting the clock does not change.
+    private static var now: Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1_000_000_000 }
+
+    /// Looks on `queue`, where the model is loaded and used: so it is never taken away from under a sentence.
+    private func lookLater(inSeconds seconds: Double) {
+        queue.asyncAfter(wallDeadline: .now() + seconds) { [self] in
+            switch ruleLock.withLock({ rule.look(at: Self.now) }) {
+            case .letGo: letGo()
+            case .again(let left): lookLater(inSeconds: left)
+            case .nothing: break
+            }
+        }
+    }
+
+    private func letGo() {
+        #if canImport(SherpaOnnxC)
+        if let tts { SherpaOnnxDestroyOfflineTts(tts) }
+        tts = nil
+        reference = nil
+        print("🔊 Thambi's voice left the memory after ten minutes without use")
+        #endif
     }
 
     /// Drops every sentence still waiting to be made (the student stopped or asked something new).
@@ -159,8 +198,10 @@ nonisolated final class PocketVoiceEngine: @unchecked Sendable {
     /// One sentence as a 16-bit mono WAV, ready for AVAudioPlayer.
     nonisolated func wav(for text: String) async throws -> Data {
         let requested = currentGeneration()
+        beginUse()
         return try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
+                defer { endUse() }
                 guard currentGeneration() == requested else { return continuation.resume(throwing: CancellationError()) }
                 continuation.resume(with: Result { try synthesize(text) })
             }
@@ -235,6 +276,7 @@ nonisolated final class PocketVoiceEngine: @unchecked Sendable {
         config.silence_scale = 0.2
         guard let handle = SherpaOnnxCreateOfflineTts(&config) else { throw Unavailable() }
         tts = handle
+        ruleLock.withLock { rule.loaded() }
         print("🔊 Thambi's voice is loaded")
         return handle
     }

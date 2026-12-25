@@ -85,13 +85,16 @@ final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider
     /// Tokens are valid for 480 s (own key) or 600 s (Thambi Cloud); refresh well before that.
     private static let maximumPrefetchedTokenAgeSeconds: TimeInterval = 300
     private static let keepReadyAfterUseSeconds: TimeInterval = 20 * 60
+    /// Two of these pass before a ready token is replaced (`AheadOfTime.speechPassLasts`), which is
+    /// still before it gets too old.
+    private static let lookAgainSeconds: TimeInterval = 140
 
     init() {
         Task { [weak self] in
             // Keep one warm token ready for the next key press, refreshed every few minutes.
             while let self {
                 if self.shouldKeepTokenReady() { await self.prefetchTemporaryToken() }
-                try? await Task.sleep(for: .seconds(Self.maximumPrefetchedTokenAgeSeconds - 30))
+                try? await Task.sleep(for: .seconds(Self.lookAgainSeconds))
             }
         }
     }
@@ -144,7 +147,15 @@ final class AssemblyAIStreamingTranscriptionProvider: BuddyTranscriptionProvider
         return slot
     }
 
+    private func ageOfReadyToken() -> Double? {
+        prefetchedTokenLock.lock()
+        defer { prefetchedTokenLock.unlock() }
+        return prefetchedToken.map { Date().timeIntervalSince($0.fetchedAt) }
+    }
+
+    /// Each token counts against a daily allowance, so one that is still good is not replaced.
     private func prefetchTemporaryToken() async {
+        guard AheadOfTime.isSpeechPassDue(age: ageOfReadyToken()) else { return }
         if let token = try? await fetchTemporaryToken() {
             storePrefetchedToken(token)
         }
@@ -304,6 +315,9 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
     /// A server that upgrades the socket and then says nothing must not leave `open()` waiting forever.
     private static let openTimeoutSeconds: TimeInterval = 8
     private var hasResolvedReadyContinuation = false
+    /// The service took the connection. Until then `open()` throws what goes wrong, and only that: the
+    /// question is then heard on this Mac, which a second report of the same error would end.
+    private var isOpen = false
     private var hasDeliveredFinalTranscript = false
     private var isAwaitingExplicitFinalTranscript = false
     private var latestTranscriptText = ""
@@ -311,6 +325,9 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
     private var activeTurnTranscriptText = ""
     private var storedTurnTranscriptsByOrder: [Int: StoredTurnTranscript] = [:]
     private var explicitFinalTranscriptDeadlineWorkItem: DispatchWorkItem?
+    /// Nobody is waiting for this session any more: whatever still arrives is dropped. Closing the
+    /// socket itself comes back as an error.
+    private var isCancelled = false
 
     init(
         apiKey: String?,
@@ -392,6 +409,7 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
 
     func cancel() {
         stateQueue.async {
+            self.isCancelled = true
             self.explicitFinalTranscriptDeadlineWorkItem?.cancel()
             self.explicitFinalTranscriptDeadlineWorkItem = nil
         }
@@ -472,6 +490,7 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 
         stateQueue.async {
+            guard !self.isCancelled else { return }
             let turnOrder = turnMessage.turn_order
                 ?? self.activeTurnOrder
                 ?? ((self.storedTurnTranscriptsByOrder.keys.max() ?? -1) + 1)
@@ -562,7 +581,7 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
     }
 
     private func deliverFinalTranscriptIfNeeded(_ transcriptText: String) {
-        guard !hasDeliveredFinalTranscript else { return }
+        guard !hasDeliveredFinalTranscript, !isCancelled else { return }
         hasDeliveredFinalTranscript = true
         explicitFinalTranscriptDeadlineWorkItem?.cancel()
         explicitFinalTranscriptDeadlineWorkItem = nil
@@ -589,6 +608,7 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
     private func failSession(with error: Error) {
         resolveReadyContinuationIfNeeded(with: .failure(error))
         stateQueue.async {
+            guard !self.isCancelled, self.isOpen else { return }
             let latestTranscriptText = self.bestAvailableTranscriptText()
 
             if self.isAwaitingExplicitFinalTranscript
@@ -619,6 +639,7 @@ private final class AssemblyAIStreamingTranscriptionSession: NSObject, BuddyStre
         stateQueue.async {
             guard !self.hasResolvedReadyContinuation else { return }
             self.hasResolvedReadyContinuation = true
+            if case .success = result { self.isOpen = true }
             guard let readyContinuation = self.readyContinuation else {
                 // open() hasn't stored its continuation yet; it picks this up when it does.
                 self.earlyReadyResult = result

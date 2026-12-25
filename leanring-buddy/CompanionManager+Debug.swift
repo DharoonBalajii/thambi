@@ -133,6 +133,7 @@ extension CompanionManager {
                 }
                 // With a test library, the library step runs exactly as in a real spoken question.
                 var debugSubjectMemory: String?
+                var debugPassages: String?
                 if UserDefaults.standard.string(forKey: "ThambiDebugLibraryDirectory") != nil {
                     StudyLibraryStore.shared.loadIfNeeded()
                     while StudyLibraryStore.shared.materials.isEmpty { try? await Task.sleep(nanoseconds: 100_000_000) }
@@ -140,19 +141,19 @@ extension CompanionManager {
                     if let modeName = UserDefaults.standard.string(forKey: "ThambiDebugMode"), let mode = StudyMode(rawValue: modeName) { ThambiSettings.studyMode = mode }
                     let context = await Self.libraryContextForSpokenQuestion(debugQuestion, mode: ThambiSettings.studyMode)
                     debugSubjectMemory = context.subjectMemory
-                    if let section = context.section { debugDocumentText = [debugDocumentText, section].compactMap { $0 }.joined(separator: "\n\n") }
+                    debugPassages = context.section
                 }
                 let debugWantsDrawing = ThambiDrawing.userAskedToDraw(debugQuestion) && !SpeechTimedTags.userAskedToDrawOnScreen(debugQuestion)
                 var answer = (try? await claudeAPI.analyzeImageStreaming(
                     images: [(data: debugImageData, label: label)],
-                    systemPrompt: Self.companionVoiceResponseSystemPrompt
-                        + SpeechTimedTags.markPromptSection
-                        + (UserDefaults.standard.bool(forKey: "ThambiDebugControlOn") ? Self.controlPromptSection(canOperate: true, isSwitchedOn: true) : "")
+                    systemPrompt: Self.companionVoiceResponseSystemPrompt + SpeechTimedTags.markPromptSection,
+                    personalInstructions: (UserDefaults.standard.bool(forKey: "ThambiDebugControlOn") ? Self.controlPromptSection(canOperate: true, isSwitchedOn: true) : "")
                         + ThambiMemory.promptSection(for: debugMemoryText),
                     subjectMemoryText: debugSubjectMemory,
                     documentText: debugDocumentText,
                     extraInstructions: debugWantsDrawing ? ThambiDrawing.promptSection
                         : (SpeechTimedTags.userAskedToMark(debugQuestion) ? SpeechTimedTags.markRequestSection : nil),
+                    passagesText: debugPassages,
                     userPrompt: debugQuestion,
                     onTextChunk: { _ in }
                 ).text) ?? "ERROR: request failed"
@@ -259,7 +260,7 @@ extension CompanionManager {
                         report += "tokens for the whole task: input \(totalInputTokens), output \(totalOutputTokens)\noutcome: \(outcome)\nlog:\n" + self.computerControlAgent.stepLog.joined(separator: "\n") + "\n"
                         Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 1_200_000_000)
-                            if let stepsDirectory, let finalCapture = try? await CompanionScreenCaptureUtility.captureAllScreensAsJPEG().first(where: \.isCursorScreen) {
+                            if let stepsDirectory, let finalCapture = try? await CompanionScreenCaptureUtility.captureScreensAsJPEG().first(where: \.isCursorScreen) {
                                 try? finalCapture.imageData.write(to: URL(fileURLWithPath: stepsDirectory).appendingPathComponent("final.jpg"))
                             }
                             try? report.write(toFile: debugOutputPath, atomically: true, encoding: .utf8)

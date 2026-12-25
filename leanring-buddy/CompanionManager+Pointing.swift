@@ -16,7 +16,7 @@ extension CompanionManager {
     // MARK: - Point Tag Parsing
 
     /// One element Claude wants to point at (LOCAL: Claude may now return several, in order).
-    struct PointTarget {
+    struct PointTarget: Equatable {
         let coordinate: CGPoint
         let label: String?
         /// Which screen the coordinate refers to (1-based), or nil to default to cursor screen.
@@ -211,46 +211,28 @@ extension CompanionManager {
 
     /// Converts a point target (screenshot pixel space, top-left origin) into global AppKit screen
     /// coordinates, picking the screen Claude named or falling back to the cursor's screen.
-    static func resolvePointTarget(
-        _ pointTarget: PointTarget,
-        screenCaptures: [CompanionScreenCapture],
-        busynessMaps: [ScreenBusynessMap?]
-    ) -> ResolvedPointTarget? {
-        let targetScreenIndex: Int? = {
-            if let screenNumber = pointTarget.screenNumber,
-               screenNumber >= 1 && screenNumber <= screenCaptures.count {
-                return screenNumber - 1
-            }
-            return screenCaptures.firstIndex(where: { $0.isCursorScreen })
-        }()
-        guard let targetScreenIndex else { return nil }
-        let targetScreenCapture = screenCaptures[targetScreenIndex]
-        let layoutMap = targetScreenIndex < busynessMaps.count ? busynessMaps[targetScreenIndex] : nil
+    /// `screens` are the pictures that were sent, in that order: Claude counts screens there.
+    static func resolvePointTarget(_ pointTarget: PointTarget, on screens: [MarkScreen]) -> ResolvedPointTarget? {
+        // Without a number it is the one with the pointer. When that was not sent (its picture was
+        // one too many today), it is the first, as for marks.
+        guard let screen = MarkPlacing.screen(pointTarget.screenNumber, in: screens), screen.pixelSize.width > 0, screen.pixelSize.height > 0 else { return nil }
+        let displayFrame = screen.displayFrame
 
         // Claude's coordinates are in the screenshot's pixel space (top-left origin, e.g. 1280x831).
         // Scale to the display's point space (e.g. 1512x982), then convert to AppKit global coords.
-        let screenshotWidth = CGFloat(targetScreenCapture.screenshotWidthInPixels)
-        let screenshotHeight = CGFloat(targetScreenCapture.screenshotHeightInPixels)
-        let displayWidth = CGFloat(targetScreenCapture.displayWidthInPoints)
-        let displayHeight = CGFloat(targetScreenCapture.displayHeightInPoints)
-        let displayFrame = targetScreenCapture.displayFrame
-
-        // Clamp to screenshot coordinate space
-        let clampedX = max(0, min(pointTarget.coordinate.x, screenshotWidth))
-        let clampedY = max(0, min(pointTarget.coordinate.y, screenshotHeight))
-
-        // Scale from screenshot pixels to display points
-        let displayLocalX = clampedX * (displayWidth / screenshotWidth)
-        let displayLocalY = clampedY * (displayHeight / screenshotHeight)
+        let clampedX = max(0, min(pointTarget.coordinate.x, screen.pixelSize.width))
+        let clampedY = max(0, min(pointTarget.coordinate.y, screen.pixelSize.height))
+        let displayLocalX = clampedX * (displayFrame.width / screen.pixelSize.width)
+        let displayLocalY = clampedY * (displayFrame.height / screen.pixelSize.height)
 
         // Convert from top-left origin (screenshot) to bottom-left origin (AppKit)
-        let appKitY = displayHeight - displayLocalY
+        let appKitY = displayFrame.height - displayLocalY
 
         return ResolvedPointTarget(
             globalLocation: CGPoint(x: displayLocalX + displayFrame.origin.x, y: appKitY + displayFrame.origin.y),
             displayFrame: displayFrame,
             label: pointTarget.label,
-            layoutMap: layoutMap
+            layoutMap: screen.layoutMap
         )
     }
 }

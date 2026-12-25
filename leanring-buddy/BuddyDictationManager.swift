@@ -131,6 +131,14 @@ enum BuddyPushToTalkShortcut {
     static var pushToTalkDisplayText: String { currentShortcutOption.displayText }
     static var pushToTalkTooltipText: String { "push to talk (\(pushToTalkDisplayText))" }
 
+    /// Whether the ask keys are down, from what the keyboard says now rather than from an event.
+    static func isShortcutHeld(modifierFlagsRawValue: UInt64, isSpaceDown: Bool, option: ShortcutOption = currentShortcutOption) -> Bool {
+        let heldFlags = NSEvent.ModifierFlags(rawValue: UInt(modifierFlagsRawValue))
+        if let wantedFlags = option.modifierOnlyFlags { return heldFlags.contains(wantedFlags) }
+        // With Space in it, a recording goes on until Space comes up, whatever the other keys do.
+        return isSpaceDown
+    }
+
     // MARK: - Type anywhere by voice
 
     /// The keys you hold to dictate into the app in front. Always includes Command, which the
@@ -495,9 +503,13 @@ final class BuddyDictationManager: NSObject, ObservableObject {
     private static let sessionStillConnectingFallbackDelaySeconds: TimeInterval = 10
     private var activeTranscriptionSession: (any BuddyStreamingTranscriptionSession)?
     private var activeStartSource: BuddyDictationStartSource?
+    /// Which recording is going on. What an older one still reports is not taken for this one's.
+    private var currentRecording: UUID?
     private var draftCallbacks: BuddyDictationDraftCallbacks?
     private var draftTextBeforeCurrentDictation = ""
     private var latestRecognizedText = ""
+    /// What the live transcript has of the question being spoken. The final words may still differ.
+    var wordsHeardSoFar: String { latestRecognizedText.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var shouldAutomaticallySubmitFinalDraft = false
     private var hasFinishedCurrentDictationSession = false
     private var finalizeFallbackWorkItem: DispatchWorkItem?
@@ -679,6 +691,8 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             submitDraftText: submitDraftText
         )
         activeStartSource = startSource
+        let recording = UUID()
+        currentRecording = recording
         shouldAutomaticallySubmitFinalDraft = shouldAutomaticallySubmitFinalDraftOnStop
         hasFinishedCurrentDictationSession = false
         isFinalizingTranscript = false
@@ -700,9 +714,9 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         }
 
         do {
-            try await startRecognitionSession()
+            try await startRecognitionSession(for: recording)
             // The session was reset while it was still connecting (e.g. fallback timer fired); nothing more to do.
-            guard activeStartSource != nil else { return }
+            guard currentRecording == recording else { return }
             // LOCAL FIX: releasing the shortcut cancels this task. That used to throw away the
             // recording; now only a genuine accidental tap (< 0.3s of audio) is discarded.
             let recordedSecondsBeforeRelease = (captureStoppedAt ?? Date()).timeIntervalSince(captureStartedAt ?? Date())
@@ -720,6 +734,8 @@ final class BuddyDictationManager: NSObject, ObservableObject {
             isPreparingToRecord = false
             print("🎙️ BuddyDictationManager: recognition session started")
         } catch {
+            // This recording was given up while it was connecting: a newer one is not its business.
+            guard currentRecording == recording else { return }
             isPreparingToRecord = false
             lastErrorMessage = userFacingErrorMessage(
                 from: error,
@@ -769,7 +785,7 @@ final class BuddyDictationManager: NSObject, ObservableObject {
         )
     }
 
-    private func startRecognitionSession() async throws {
+    private func startRecognitionSession(for recording: UUID) async throws {
         activeTranscriptionSession?.cancel()
         activeTranscriptionSession = nil
 
@@ -809,12 +825,14 @@ final class BuddyDictationManager: NSObject, ObservableObject {
                     keyterms: transcriptionKeyterms,
                     onTranscriptUpdate: { [weak self] transcriptText in
                         Task { @MainActor in
-                            self?.latestRecognizedText = transcriptText
+                            // An older recording that is still closing must not put its words here.
+                            guard let self, self.currentRecording == recording else { return }
+                            self.latestRecognizedText = transcriptText
                         }
                     },
                     onFinalTranscriptReady: { [weak self] transcriptText in
                         Task { @MainActor in
-                            guard let self else { return }
+                            guard let self, self.currentRecording == recording else { return }
                             self.latestRecognizedText = transcriptText
 
                             if self.isFinalizingTranscript {
@@ -826,7 +844,8 @@ final class BuddyDictationManager: NSObject, ObservableObject {
                     },
                     onError: { [weak self] error in
                         Task { @MainActor in
-                            self?.handleRecognitionError(error)
+                            guard let self, self.currentRecording == recording else { return }
+                            self.handleRecognitionError(error)
                         }
                     }
                 )
@@ -845,17 +864,19 @@ final class BuddyDictationManager: NSObject, ObservableObject {
                 print("🎙️ AssemblyAI unavailable (\(error.localizedDescription)); Apple speech hears this question")
                 openedTranscriptionSession = fallbackSession
             } else {
-                audioEngine.stop()
-                audioEngine.inputNode.removeTap(onBus: 0)
-                microphoneAudioHandoff.reset()
+                if currentRecording == recording {
+                    audioEngine.stop()
+                    audioEngine.inputNode.removeTap(onBus: 0)
+                    microphoneAudioHandoff.reset()
+                }
                 throw error
             }
         }
 
-        // The session may have been reset (fallback timer / cancel) while it was connecting.
-        guard activeStartSource != nil else {
+        // The session may have been reset (fallback timer / cancel) while it was connecting, and the
+        // next one begun: the sound being held is then for that one.
+        guard currentRecording == recording else {
             openedTranscriptionSession.cancel()
-            microphoneAudioHandoff.reset()
             return
         }
 
@@ -1007,6 +1028,10 @@ final class BuddyDictationManager: NSObject, ObservableObject {
 
     private func resetSessionState() {
         pendingStartRequestIdentifier = UUID()
+        currentRecording = nil
+        // Left running, it would end the next recording early.
+        finalizeFallbackWorkItem?.cancel()
+        finalizeFallbackWorkItem = nil
         microphoneWatchdogWorkItem?.cancel()
         microphoneWatchdogWorkItem = nil
         transcriptionProviderForCurrentSession = nil

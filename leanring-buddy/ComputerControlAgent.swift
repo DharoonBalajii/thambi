@@ -211,7 +211,7 @@ final class ComputerControlAgent: ObservableObject {
             // 1. Look.
             let screenCapture: CompanionScreenCapture
             do {
-                let screenCaptures = try await CompanionScreenCaptureUtility.captureAllScreensAsJPEG(maxDimension: ThambiSettings.controlScreenshotMaxDimension)
+                let screenCaptures = try await CompanionScreenCaptureUtility.captureScreensAsJPEG(maxDimension: ThambiSettings.controlScreenshotMaxDimension)
                 // The whole task stays on the screen it started on.
                 guard let chosen = screenCaptures.first(where: { $0.displayFrame == taskDisplayFrame })
                         ?? screenCaptures.first(where: \.isCursorScreen) ?? screenCaptures.first else {

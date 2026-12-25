@@ -43,6 +43,8 @@ struct AskPage: View {
                 }
             }
 
+            if let notice = conversations.notice { keptNotice(notice) }
+
             if chat.messages.isEmpty {
                 askEmptyState
             } else {
@@ -50,7 +52,10 @@ struct AskPage: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 22) {
                             ForEach(chat.messages) { message in
-                                ChatMessageView(message: message, chat: chat, library: library)
+                                ChatMessageView(message: message, mayWrite: chat.mode.mayWrite, hasMaterials: !library.materials.isEmpty,
+                                                isRepeatable: message.id == chat.messages.last?.id && !chat.isAnswering,
+                                                answerFormat: chat.answerFormat, chat: chat, library: library)
+                                    .equatable()
                                     .id(message.id)
                                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: DS.Motion.rise)))
                             }
@@ -81,8 +86,11 @@ struct AskPage: View {
             isComposerFocused = true
             conversations.loadIfNeeded()
             if ThambiFeatures.answersOnThisMac { Task { await localAnswers.refresh() } }
+            // A skill that was just picked goes before what was left here.
+            if chat.suggestedQuestion == nil { question = chat.draft }
             takeSuggestion()
         }
+        .onChange(of: question) { chat.draft = question }
         .onChange(of: chat.suggestedQuestion) { takeSuggestion() }
         .onChange(of: chat.isAnswering) { _, isAnswering in
             // The answer appears word by word, so VoiceOver is told once when it is whole.
@@ -120,6 +128,20 @@ struct AskPage: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, DS.Layout.pageGutter)
         .dsArrival()
+    }
+
+    private func keptNotice(_ notice: KeptConversationsNotice) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(notice.words)
+                .font(DS.font(12))
+                .foregroundColor(DS.Colors.warningText)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if notice.canBeDismissed { WindowButton(title: "OK", prominence: .plain, action: conversations.dismissNotice) }
+        }
+        .padding(.horizontal, DS.Layout.pageGutter)
+        .padding(.vertical, 8)
+        .background(DS.Colors.surface2)
     }
 
     /// A skill or the guided start puts its words in the question box.
@@ -292,10 +314,24 @@ struct AskPage: View {
     }
 }
 
-struct ChatMessageView: View {
+/// One message. It is given plain values and watches nothing, so while an answer is being written only
+/// that one is drawn again. What the body shows has to come in as a value that `==` compares.
+struct ChatMessageView: View, Equatable {
     let message: StudyChatMessage
-    @ObservedObject var chat: StudyChatModel
-    @ObservedObject var library: StudyLibraryStore
+    let mayWrite: Bool
+    let hasMaterials: Bool
+    /// The last answer, and nothing is being written: it can be asked for again.
+    let isRepeatable: Bool
+    /// The marks the next answer is written for.
+    let answerFormat: StudyAnswerFormat
+    /// Only for what the buttons do.
+    let chat: StudyChatModel
+    let library: StudyLibraryStore
+
+    static func == (one: ChatMessageView, other: ChatMessageView) -> Bool {
+        one.message == other.message && one.mayWrite == other.mayWrite && one.hasMaterials == other.hasMaterials
+            && one.isRepeatable == other.isRepeatable && one.answerFormat == other.answerFormat
+    }
 
     @State private var openSourceNumber: Int?
     @State private var pageSource: StudySource?
@@ -324,8 +360,9 @@ struct ChatMessageView: View {
                     if message.text.isEmpty && message.isStreaming {
                         BreathingText(text: message.sources.isEmpty ? "Looking through your materials" : "Reading \(message.sources.count) passages")
                     } else {
-                        AnswerTextView(text: message.text)
+                        AnswerTextView(text: message.text, isGrowing: message.isStreaming).equatable()
                     }
+                    if message.wasCutOff { cutOffLine }
                     if let errorText = message.errorText {
                         Text(errorText)
                             .font(DS.font(13))
@@ -333,6 +370,7 @@ struct ChatMessageView: View {
                     }
                     if !message.isStreaming && message.errorText == nil {
                         sourcesList
+                        if let hereLine = message.hereLine { answeredHere(hereLine) }
                         actions
                     }
                 }
@@ -340,6 +378,18 @@ struct ChatMessageView: View {
             }
             .sheet(item: $pageSource) { source in
                 SourcePageSheet(source: source, library: library) { pageSource = nil }
+            }
+        }
+    }
+
+    private var cutOffLine: some View {
+        HStack(spacing: 8) {
+            Text(CutOffAnswer.line)
+                .font(DS.font(12))
+                .foregroundColor(DS.Colors.textTertiary)
+            if isRepeatable {
+                WindowButton(title: CutOffAnswer.buttonTitle, prominence: .plain) { chat.goOn(after: message.id) }
+                    .help("Ask Thambi to continue this answer")
             }
         }
     }
@@ -368,10 +418,22 @@ struct ChatMessageView: View {
                 .clipShape(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: DS.CornerRadius.medium, style: .continuous).strokeBorder(DS.Colors.borderSubtle, lineWidth: 1))
             }
-        } else if !library.materials.isEmpty {
+        } else if hasMaterials, !message.isSum {
             Text(message.sources.isEmpty ? "Nothing in your materials matched this question." : "This answer didn't use your materials.")
                 .font(DS.font(12))
                 .foregroundColor(DS.Colors.textTertiary)
+        }
+    }
+
+    private func answeredHere(_ line: String) -> some View {
+        HStack(spacing: 8) {
+            Text(line)
+                .font(DS.font(12))
+                .foregroundColor(DS.Colors.textTertiary)
+            if message.writtenAt != nil, isRepeatable {
+                WindowButton(title: "Ask again", prominence: .plain) { chat.regenerate(message.id) }
+                    .help("Get a new answer. It uses one of today's questions.")
+            }
         }
     }
 
@@ -386,7 +448,7 @@ struct ChatMessageView: View {
                 Text("Saved to My notes")
                     .font(DS.font(12))
                     .foregroundColor(DS.Colors.success)
-            } else if chat.mode.mayWrite {
+            } else if mayWrite {
                 WindowButton(title: "Save as note", systemImage: "square.and.arrow.down", prominence: .plain) { chat.saveAsNote(message.id) }
             } else {
                 Text("Switch to Write mode to save answers")
@@ -394,13 +456,15 @@ struct ChatMessageView: View {
                     .padding(.horizontal, 6)
                     .foregroundColor(DS.Colors.textTertiary)
             }
-            if message.id == chat.messages.last?.id, !chat.isAnswering {
+            if isRepeatable, message.hereLine == nil {
                 WindowButton(title: "Again", systemImage: "arrow.clockwise", prominence: .plain) { chat.regenerate(message.id) }
-                    .help("Write this answer again\(chat.answerFormat == .normal ? "" : " for \(chat.answerFormat.title)")")
+                    .help("Write this answer again\(answerFormat == .normal ? "" : " for \(answerFormat.title)")")
             }
             Spacer()
             if let localModel = message.localModel {
                 Text("On this Mac, free").font(DS.font(11)).foregroundColor(DS.Colors.textTertiary).help("Written by \(localModel)")
+            } else if message.hereLine != nil {
+                Text("Free").font(DS.font(11)).foregroundColor(DS.Colors.textTertiary)
             } else if let cost = message.costRupees {
                 Text(StudyCost.label(rupees: cost))
                     .font(DS.mono(11))
@@ -483,60 +547,26 @@ struct SourceRow: View {
     }
 }
 
-/// Markdown answer: paragraphs, lists, tables and fenced code blocks.
-struct AnswerTextView: View {
+/// Markdown answer: paragraphs, lists, tables and fenced code blocks. Use it with `.equatable()`:
+/// the same text is not drawn again.
+struct AnswerTextView: View, Equatable {
     let text: String
-
-    private enum Segment: Hashable {
-        case markdown(String)
-        case formula(String)
-        case code(String)
-    }
-
-    /// Text with its formulas set apart.
-    private func withFormulas(_ markdown: String) -> [Segment] {
-        StudyMath.pieces(of: markdown).map { piece in
-            switch piece {
-            case .text(let text): return .markdown(text)
-            case .formula(let latex): return .formula(latex)
-            }
-        }
-    }
-
-    private var segments: [Segment] {
-        var result: [Segment] = []
-        var buffer: [String] = []
-        var isInCode = false
-        for line in text.components(separatedBy: "\n") {
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                let joined = buffer.joined(separator: "\n")
-                if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    result.append(contentsOf: isInCode ? [.code(joined)] : withFormulas(joined))
-                }
-                buffer = []
-                isInCode.toggle()
-                continue
-            }
-            buffer.append(line)
-        }
-        let rest = buffer.joined(separator: "\n")
-        if !rest.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { result.append(contentsOf: isInCode ? [.code(rest)] : withFormulas(rest)) }
-        return result
-    }
+    /// The answer is still being written.
+    var isGrowing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
-                switch segment {
-                case .markdown(let markdown):
+            ForEach(Array(AnswerParts.of(text, isGrowing: isGrowing).enumerated()), id: \.offset) { _, part in
+                switch part {
+                case .lines(let lines):
                     VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(NotesMarkdown.lines(from: markdown).enumerated()), id: \.offset) { _, line in
-                            NotesLineView(line: line)
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                            NotesLineView(line: line).equatable()
                         }
                     }
                     .foregroundColor(DS.Colors.textPrimary)
                 case .formula(let latex):
-                    FormulaView(latex: latex)
+                    FormulaView(latex: latex).equatable()
                 case .code(let code):
                     ScrollView(.horizontal, showsIndicators: false) {
                         Text(code)

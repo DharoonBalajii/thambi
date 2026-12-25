@@ -72,6 +72,8 @@ final class CompanionManager: ObservableObject {
     /// Circles and lines the student drew while holding the talk keys (Draw while talking).
     @Published var studentSketches: [StudentSketch] = []
     let studentSketchController = StudentSketchController()
+    /// Pictures taken as the talk keys were let go, for the answer that follows.
+    var earlyLook: EarlyLook?
     var studentSketchesClearTask: Task<Void, Never>?
 
     func clearStudentSketches() {
@@ -97,13 +99,8 @@ final class CompanionManager: ObservableObject {
         }
     }
 
-    /// A mark from screenshot pixels to the real screen, exactly as pointing converts a point.
+    /// The screens as the rules for marks and pointing see them (`MarkPlacing`, `MarkBoard`).
     /// `layoutMaps` are the busyness maps of the same pictures, in the same order.
-    static func resolveScreenMark(_ tag: SpeechTimedTags.MarkTag, screenCaptures: [CompanionScreenCapture], layoutMaps: [ScreenBusynessMap?] = []) -> ScreenMark? {
-        MarkPlacing.place(tag, on: markScreens(screenCaptures, layoutMaps: layoutMaps))
-    }
-
-    /// The screens as the rules for marks see them (`MarkPlacing`, `MarkBoard`).
     static func markScreens(_ screenCaptures: [CompanionScreenCapture], layoutMaps: [ScreenBusynessMap?] = []) -> [MarkScreen] {
         screenCaptures.enumerated().map { index, capture in
             MarkScreen(
@@ -125,6 +122,7 @@ final class CompanionManager: ObservableObject {
     lazy var systemSpeechTTSClient: SystemSpeechTTSClient = {
         let client = SystemSpeechTTSClient()
         client.onCaptionChanged = { [weak self] captionText in
+            if captionText != nil { TimingStore.reached(.firstSound) }
             self?.showCaption(captionText)
         }
         return client
@@ -140,6 +138,8 @@ final class CompanionManager: ObservableObject {
     /// True from the moment a question is sent until its answer has been fully spoken (or stopped).
     /// The panel shows a Stop button while this is true, and Escape stops the answer.
     @Published var isAnswerInProgress = false
+    /// Why the last answer stopped after its first sentence. Shown in the panel until the next question.
+    @Published var answerProblem: String?
 
     /// How fast the voice talks, 0.5x to 1.5x.
     @Published private(set) var voiceSpeed: Double = ThambiSettings.voiceSpeed
@@ -295,8 +295,9 @@ final class CompanionManager: ObservableObject {
     @Published var isControlTaskRunning = false
 
     /// Conversation history so Claude remembers prior exchanges within a session.
-    /// Each entry is the user's transcript and Claude's response.
-    var conversationHistory: [(userTranscript: String, assistantResponse: String)] = []
+    /// Each entry is the user's transcript, Claude's response and when it was answered (on a clock
+    /// that runs on while the Mac sleeps). Added to only by `rememberExchange`.
+    var conversationHistory: [(userTranscript: String, assistantResponse: String, answeredAt: ContinuousClock.Instant)] = []
 
     /// The currently running AI response task, if any. Cancelled when the user
     /// speaks again so a new response can begin immediately.
@@ -306,12 +307,14 @@ final class CompanionManager: ObservableObject {
     var controlPhaseCancellable: AnyCancellable?
     var escapeKeyCancellable: AnyCancellable?
     var markKeysCancellables: Set<AnyCancellable> = []
+    private var revisionCancellables: Set<AnyCancellable> = []
     var typeQuestionShortcutCancellable: AnyCancellable?
     var dictationShortcutCancellable: AnyCancellable?
     var pendingTypeAnywhereStartTask: Task<Void, Never>?
     var voiceStateCancellable: AnyCancellable?
     var audioPowerCancellable: AnyCancellable?
     var accessibilityCheckTimer: Timer?
+    private var becameActiveCancellable: AnyCancellable?
     var screenEyeCancellable: AnyCancellable?
     var pendingKeyboardShortcutStartTask: Task<Void, Never>?
     /// Scheduled hide for transient cursor mode — cancelled if the user
@@ -374,6 +377,7 @@ final class CompanionManager: ObservableObject {
             self.hideTransientOverlay()
         }
         bindScreenEye()
+        bindRevision()
         refreshMemoryEntryCount()
         refreshDictionaryEntryCount()
         // Eagerly touch the Claude API so its TLS warmup handshake completes
@@ -425,6 +429,7 @@ final class CompanionManager: ObservableObject {
 
         currentResponseTask?.cancel()
         currentResponseTask = nil
+        systemSpeechTTSClient.stopPlayback()
         shortcutTransitionCancellable?.cancel()
         escapeKeyCancellable?.cancel()
         markKeysCancellables = []
@@ -442,50 +447,33 @@ final class CompanionManager: ObservableObject {
         screenEyeCancellable?.cancel()
         accessibilityCheckTimer?.invalidate()
         accessibilityCheckTimer = nil
+        becameActiveCancellable = nil
     }
 
+    /// Looks at the permissions. Only what changed is published: every view that watches the manager
+    /// draws itself again for each thing that is.
     func refreshAllPermissions() {
-        let previouslyHadAccessibility = hasAccessibilityPermission
-        let previouslyHadScreenRecording = hasScreenRecordingPermission
-        let previouslyHadMicrophone = hasMicrophonePermission
-        let previouslyHadAll = allPermissionsGranted
-
-        let currentlyHasAccessibility = WindowPositionManager.hasAccessibilityPermission()
-        hasAccessibilityPermission = currentlyHasAccessibility
-
-        if currentlyHasAccessibility {
+        let hasAccessibility = WindowPositionManager.hasAccessibilityPermission()
+        if hasAccessibility {
             globalPushToTalkShortcutMonitor.start()
         } else {
             globalPushToTalkShortcutMonitor.stop()
         }
+        let hasScreenRecording = WindowPositionManager.hasScreenRecordingPermission()
+        let hasMicrophone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
 
-        hasScreenRecordingPermission = WindowPositionManager.hasScreenRecordingPermission()
-
-        let micAuthStatus = AVCaptureDevice.authorizationStatus(for: .audio)
-        hasMicrophonePermission = micAuthStatus == .authorized
-
-        // Debug: log permission state on changes
-        if previouslyHadAccessibility != hasAccessibilityPermission
-            || previouslyHadScreenRecording != hasScreenRecordingPermission
-            || previouslyHadMicrophone != hasMicrophonePermission {
+        if hasAccessibility != hasAccessibilityPermission || hasScreenRecording != hasScreenRecordingPermission || hasMicrophone != hasMicrophonePermission {
+            if hasAccessibility != hasAccessibilityPermission { hasAccessibilityPermission = hasAccessibility }
+            if hasScreenRecording != hasScreenRecordingPermission { hasScreenRecordingPermission = hasScreenRecording }
+            if hasMicrophone != hasMicrophonePermission { hasMicrophonePermission = hasMicrophone }
             print("🔑 Permissions — accessibility: \(hasAccessibilityPermission), screen: \(hasScreenRecordingPermission), mic: \(hasMicrophonePermission), screenContent: \(hasScreenContentPermission)")
-        }
-
-        // Track individual permission grants as they happen
-        if !previouslyHadAccessibility && hasAccessibilityPermission {
-        }
-        if !previouslyHadScreenRecording && hasScreenRecordingPermission {
-        }
-        if !previouslyHadMicrophone && hasMicrophonePermission {
         }
         // Screen content permission is persisted — once the user has approved the
         // macOS picker, we don't need to re-check it.
-        if !hasScreenContentPermission {
-            hasScreenContentPermission = UserDefaults.standard.bool(forKey: "hasScreenContentPermission")
+        if !hasScreenContentPermission, UserDefaults.standard.bool(forKey: "hasScreenContentPermission") {
+            hasScreenContentPermission = true
         }
-
-        if !previouslyHadAll && allPermissionsGranted {
-        }
+        if accessibilityCheckTimer != nil { schedulePermissionCheck() }
     }
 
     /// Triggers the macOS screen content picker by performing a dummy
@@ -532,11 +520,24 @@ final class CompanionManager: ObservableObject {
     /// user grants them in System Settings. Screen Recording is the exception —
     /// macOS requires an app restart for that one to take effect.
     func startPermissionPolling() {
-        accessibilityCheckTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+        schedulePermissionCheck()
+        // Coming back from System Settings.
+        becameActiveCancellable = NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in self?.refreshAllPermissions() }
+    }
+
+    /// Often while something is missing, or the talk keys can't be heard yet. Once all is there it only
+    /// has to notice that something was taken away.
+    private func schedulePermissionCheck() {
+        let seconds: TimeInterval = allPermissionsGranted && globalPushToTalkShortcutMonitor.isListening ? 10 : 1.5
+        guard accessibilityCheckTimer?.timeInterval != seconds else { return }
+        accessibilityCheckTimer?.invalidate()
+        accessibilityCheckTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.refreshAllPermissions()
             }
         }
+        accessibilityCheckTimer?.tolerance = seconds / 10
     }
 
     func bindAudioPowerLevel() {
@@ -574,7 +575,7 @@ final class CompanionManager: ObservableObject {
                     // Only do this when no response is in flight, otherwise
                     // the brief idle gap between recording and processing
                     // would prematurely hide the overlay.
-                    if self.currentResponseTask == nil {
+                    if !self.isAnswerInProgress {
                         self.scheduleTransientHideIfNeeded()
                     }
                 }
@@ -641,6 +642,19 @@ final class CompanionManager: ObservableObject {
             .store(in: &markKeysCancellables)
     }
 
+    /// One voice at a time, and none while the microphone listens: a revision waits, and an answer
+    /// ends when the student goes on with a revision.
+    private func bindRevision() {
+        let revisions = RevisionStore.shared
+        revisions.beforeReading = { [weak self] in if self?.isAnswerInProgress == true { self?.stopAnswer() } }
+        revisions.isBusy = { [weak self] in self?.isAnswerInProgress == true || self?.buddyDictationManager.isDictationInProgress == true }
+        $isAnswerInProgress
+            .merge(with: buddyDictationManager.$isPreparingToRecord, LectureRecorder.shared.$phase.map { $0 == .recording || $0 == .finishing })
+            .filter { $0 }
+            .sink { _ in revisions.pause() }
+            .store(in: &revisionCancellables)
+    }
+
     // MARK: - Stop, and typed questions
 
     /// Stops the answer right away: the request, the voice, the pointing and the captions.
@@ -650,6 +664,7 @@ final class CompanionManager: ObservableObject {
 
     func stopAnswer() {
         stopComputerControl()
+        TimingStore.forget()
         currentResponseTask?.cancel()
         currentResponseTask = nil
         systemSpeechTTSClient.stopPlayback()
@@ -674,6 +689,7 @@ final class CompanionManager: ObservableObject {
         pendingKeyboardShortcutStartTask?.cancel()
         pendingKeyboardShortcutStartTask = nil
         studentSketchController.end()
+        dropEarlyLook()
         clearStudentSketches()
         buddyDictationManager.cancelCurrentDictation(preserveDraftText: false)
         globalPushToTalkShortcutMonitor.resetPressedState()
@@ -682,6 +698,7 @@ final class CompanionManager: ObservableObject {
     /// Control + Option + T: opens the panel with the typing box ready.
     func openTypeQuestionBox() {
         dropHalfStartedRecording()
+        claudeAPI.warmUpConnection()
 
         NotificationCenter.default.post(name: .thambiShowTypeQuestion, object: nil)
         typeQuestionFocusRequestCount += 1
@@ -705,11 +722,14 @@ final class CompanionManager: ObservableObject {
         NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
 
         buddyDictationManager.cancelCurrentDictation(preserveDraftText: false)
+        dropEarlyLook()
         clearDetectedElementLocation()
         SystemSpeechTTSClient.warmUpNeuralVoice()
 
+        TimingStore.began(.typed)
         lastTranscript = question
         print("⌨️ Companion received typed question (\(question.count) chars)")
+        if answerLocallyIfPossible(question) { return true }
         if !startComputerControlIfAsked(transcript: question) {
             sendTranscriptToClaudeWithScreenshot(transcript: question)
         }
@@ -726,6 +746,7 @@ final class CompanionManager: ObservableObject {
             bargeInMonitor.stop()
             // An apology still being spoken would be picked up by the microphone as the question.
             stopErrorSpeech()
+            RevisionStore.shared.pause()
             // Talking to Thambi again always stops whatever it was doing on the Mac.
             stopComputerControl()
 
@@ -758,9 +779,13 @@ final class CompanionManager: ObservableObject {
             systemSpeechTTSClient.stopPlayback()
             clearDetectedElementLocation()
             marks.answerInterrupted()
+            // Before the recording starts, or its "listening" would be held back by the old answer.
+            voiceDidFinish()
             isAnswerInProgress = false
             // If the voice model was unloaded while idle, start loading it now, while the user talks.
             SystemSpeechTTSClient.warmUpNeuralVoice()
+            claudeAPI.warmUpConnection()
+            dropEarlyLook()
 
             // Dismiss the onboarding prompt if it's showing
             if showOnboardingPrompt {
@@ -783,12 +808,13 @@ final class CompanionManager: ObservableObject {
                         // Partial transcripts are hidden (waveform-only UI)
                     },
                     submitDraftText: { [weak self] heardTranscript in
+                        TimingStore.reached(.transcript)
                         // The learned dictionary fixes names and course terms the recogniser got wrong.
                         let finalTranscript = ThambiDictionary.applying(ThambiDictionary.load(), to: heardTranscript)
                         self?.lastTranscript = finalTranscript
                         // The words themselves are never logged.
                         print("🗣️ Question heard (\(finalTranscript.count) chars)")
-                        guard let self else { return }
+                        guard let self, !self.answerLocallyIfPossible(finalTranscript) else { return }
                         if !self.startComputerControlIfAsked(transcript: finalTranscript) {
                             self.sendTranscriptToClaudeWithScreenshot(transcript: finalTranscript)
                         }
@@ -809,6 +835,9 @@ final class CompanionManager: ObservableObject {
             pendingKeyboardShortcutStartTask?.cancel()
             pendingKeyboardShortcutStartTask = nil
             studentSketchController.end()
+            TimingStore.began(.spoken)
+            // Before the recording ends: what was heard so far decides whether to look at all.
+            lookBeforeTheLastWords()
             buddyDictationManager.stopPushToTalkFromKeyboardShortcut()
         case .none:
             break
@@ -822,19 +851,24 @@ final class CompanionManager: ObservableObject {
     /// and quits. Afterwards nothing of Thambi is running or allowed to see or hear anything; the next
     /// launch asks for the permissions again.
     func shutDownCompletelyAndRemovePermissions() {
+        guard !isShuttingDown else { return }
+        isShuttingDown = true
+        NotificationCenter.default.post(name: .thambiDismissPanel, object: nil)
         notesPanelController.close()
         drawingPanelController.close()
-        currentResponseTask?.cancel()
         systemSpeechTTSClient.stopPlayback()
-
-        let helperResults = ThambiShutdown.stopHelperProcesses(matching: ThambiShutdown.defaultHelperProcessPatterns())
-        let permissionResults = ThambiShutdown.removePermissions(forBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.dharoon.thambi")
-        for result in helperResults + permissionResults {
-            print("🔒 Shutdown: \(result.description) — \(result.succeeded ? "ok" : "FAILED")")
+        // Nothing listens, looks or asks for a permission again while they are taken away.
+        stop()
+        Task {
+            let commands = ThambiShutdown.helperCommands() + ThambiShutdown.permissionCommands(forBundleIdentifier: Bundle.main.bundleIdentifier ?? "com.dharoon.thambi")
+            for result in await ThambiShutdown.run(commands) {
+                print("🔒 Shutdown: \(result.description) — \(result.outcome.rawValue)")
+            }
+            NSApp.terminate(nil)
         }
-
-        NSApp.terminate(nil)
     }
+
+    private var isShuttingDown = false
 
     /// How many targets of the answer being spoken have not been pointed at yet. While this is above
     /// zero the overlay stays on the current target (instead of flying back) until the voice reaches the next one.

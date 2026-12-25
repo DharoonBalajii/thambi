@@ -24,6 +24,8 @@ nonisolated struct StudyChatMessage: Identifiable, Equatable, Sendable {
     var citedNumbers: [Int] = []
     var isStreaming = false
     var errorText: String?
+    /// It reached the most it may write and stops in the middle.
+    var wasCutOff = false
     var savedNotePath: String?
     var modeUsed: StudyMode = .write
     var subjectScope: String?
@@ -32,6 +34,15 @@ nonisolated struct StudyChatMessage: Identifiable, Equatable, Sendable {
     var costRupees: Double?
     /// The model on this Mac that wrote it; nil when it came from the cloud.
     var localModel: String?
+    /// With an answer that may be shown again when the same question is asked (EarlierAnswer.swift).
+    var askedWith: EarlierAnswer.AskedWith?
+    /// Shown again from an earlier conversation: when it was written.
+    var writtenAt: Date?
+    /// A sum that was worked out on this Mac.
+    var isSum = false
+
+    /// The quiet line under an answer that no AI was asked for.
+    var hereLine: String? { isSum ? "Worked out on this Mac." : writtenAt.map { EarlierAnswer.line(for: $0) } }
 }
 
 @MainActor
@@ -46,6 +57,9 @@ final class StudyChatModel: ObservableObject {
     @Published var answerFormat: StudyAnswerFormat = .normal
     /// Put in the question box when Ask opens (the guided start).
     var suggestedQuestion: String?
+    /// What is typed in the question box and not sent, so that it is there again when the page or the
+    /// window was closed.
+    var draft = ""
     /// The language answers are written in, shared with quizzes and cards.
     @Published var answerLanguage: StudyLanguage = .current { didSet { StudyLanguage.current = answerLanguage } }
     /// Token counts of the last answer (counts only), for the log and cost checks.
@@ -90,41 +104,51 @@ final class StudyChatModel: ObservableObject {
     - if something is ambiguous, answer the most likely meaning and say what you assumed.
     """
 
-    func ask(_ rawQuestion: String) {
+    /// - Parameter asksTheAI: The student pressed "Again" or "Ask again".
+    func ask(_ rawQuestion: String, asksTheAI: Bool = false) {
         let question = rawQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !isAnswering else { return }
+        if !asksTheAI, answerHere(question) { return }
+        let askedWith = messages.isEmpty ? askedWithNow() : nil
         let modeForThisQuestion = mode
         let scope = subjectScope
-        let format = StudyAnswerFormat.detected(in: question) ?? answerFormat
+        // "Go on" sends the end of the last answer, so the next one can continue from there. The
+        // rest of a long answer gets as much room as its beginning had.
+        let goesOn = GoOn.isAsked(question)
+        let format = StudyAnswerFormat.detected(in: question) ?? (goesOn ? messages.last?.format : nil) ?? answerFormat
         messages.append(StudyChatMessage(role: .student, text: question, modeUsed: modeForThisQuestion, subjectScope: scope))
         let answer = StudyChatMessage(role: .thambi, text: "", isStreaming: true, modeUsed: modeForThisQuestion, subjectScope: scope, format: format)
         messages.append(answer)
         let answerID = answer.id
         isAnswering = true
         currentAnswerID = answerID
+        let askedIn = conversationID
         StudyGuide.didAsk = true
 
         // Earlier turns ride along (shortened) so follow-ups like "give an example" work.
-        let history: [(userPlaceholder: String, assistantResponse: String)] = messages.dropLast(2).pairsForHistory()
+        let earlier = messages.dropLast(2)
+        let history = earlier.pairsForHistory(keepsTheEndOfTheLast: goesOn)
 
         answerTask = Task { [weak self] in
             guard let self else { return }
             // A stopped answer finishing late must not mark a newer one as done.
             defer {
                 if self.currentAnswerID == answerID { self.isAnswering = false }
-                self.keepConversation()
+                // An earlier conversation that was opened meanwhile was not asked anything.
+                if self.conversationID == askedIn { self.keepConversation() }
             }
+            // "Go on" is about the same passages as the question before it.
+            var searchText = GoOn.searchQuestion(question, earlier: earlier.filter { $0.role == .student }.map(\.text))
             // English notes can't be searched with Tamil or Hindi words, so those become English
             // search words first (one tiny call, well under a paisa). If that fails, search as typed.
-            var searchText = question
             let place = AnswerEngine.current.place(isOnline: ThambiNetwork.shared.isOnline, hasLocalModel: true)
-            if place == .cloud, StudyLanguage.isMostlyIndianScript(question), !library.materials.isEmpty,
-               let translated = try? await StudyAI.complete(system: StudyLanguage.searchTranslationPrompt, document: nil, prompt: question, maximumOutputTokens: 60),
+            if place == .cloud, StudyLanguage.isMostlyIndianScript(searchText), !library.materials.isEmpty,
+               let translated = try? await StudyAI.complete(system: StudyLanguage.searchTranslationPrompt, document: nil, prompt: searchText, maximumOutputTokens: 60),
                !translated.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                searchText = question + " " + translated.text
+                searchText += " " + translated.text
             }
             guard !Task.isCancelled else { return }
-            let found = await library.sources(for: searchText, subject: scope)
+            let found = await library.sources(for: searchText, subject: scope, dropsWeakOnes: !modeForThisQuestion.usesOnlyMaterials)
             self.update(answerID) { $0.sources = found.sources }
 
             guard let place else {
@@ -132,7 +156,7 @@ final class StudyChatModel: ObservableObject {
                 return
             }
             if place == .thisMac {
-                await self.answerOnThisMac(answerID, question: question, format: format, mode: modeForThisQuestion, found: found.sources, history: history)
+                await self.answerOnThisMac(answerID, question: question, format: format, mode: modeForThisQuestion, found: found.sources, history: earlier.pairsForHistory())
                 return
             }
             let modelDecision = ThambiModelRouter.serverChosen
@@ -140,7 +164,8 @@ final class StudyChatModel: ObservableObject {
             let writeRule = modeForThisQuestion.mayWrite
                 ? ""
                 : "\n- the student's study mode does not let you write for them: don't produce essays, full assignment answers or code to submit. explain and guide instead."
-            let system = Self.systemPrompt + StudyLanguage.current.instruction(answeringStudent: true) + writeRule + ThambiMemory.promptSection(for: ThambiMemory.load())
+            // What differs between students stays out of the instructions everyone shares.
+            let personal = StudyLanguage.current.instruction(answeringStudent: true) + writeRule + ThambiMemory.promptSection(for: ThambiMemory.load())
             // A subject kept in memory rides along whole, in its own block cached for an hour. The
             // passages are then only needed to cite pages, so three are enough.
             let memorySubject = library.memorySubject(scope: scope, sources: found.sources)
@@ -152,17 +177,18 @@ final class StudyChatModel: ObservableObject {
                 : StudyLibrary.promptSection(sources: sources, mode: modeForThisQuestion, isSpoken: false)
 
             do {
-                let (fullText, _) = try await claudeAPI.analyzeImageStreaming(
+                let (fullText, _, wasCutOff) = try await claudeAPI.analyzeImageStreaming(
                     images: [],
-                    systemPrompt: system,
+                    systemPrompt: Self.systemPrompt,
+                    personalInstructions: personal,
                     subjectMemoryText: subjectMemory?.text,
-                    documentText: sourcesSection,
-                    cachesDocumentText: false,
+                    passagesText: sourcesSection,
                     maximumOutputTokens: format.maximumOutputTokens,
                     conversationHistory: history,
-                    userPrompt: format.instruction.map { "\(question)\n\n(\($0))" } ?? question,
+                    // The rest of an answer is not a second full answer of the chosen length.
+                    userPrompt: (goesOn ? nil : format.instruction).map { "\(question)\n\n(\($0))" } ?? question,
                     onTextChunk: { [weak self] partial in
-                        self?.update(answerID) { $0.text = partial }
+                        self?.showPartial(partial, of: answerID)
                     }
                 )
                 let cleaned = StudyLibrary.withoutUnknownCitations(SpeechTimedTags.withoutLeakedReasoning(fullText), sourceCount: sources.count)
@@ -172,7 +198,9 @@ final class StudyChatModel: ObservableObject {
                     $0.text = cleaned
                     $0.citedNumbers = cited
                     $0.isStreaming = false
+                    $0.wasCutOff = wasCutOff
                     $0.costRupees = usage.rupees
+                    $0.askedWith = cleaned.isEmpty || wasCutOff ? nil : askedWith
                 }
                 lastTokenSummary = claudeAPI.lastTokenUsage.summary
                 print("📚 Ask: \(sources.count) sources, cited \(cited.count)\(memorySubject == nil ? "" : ", subject kept in memory") — tokens \(claudeAPI.lastTokenUsage.summary)")
@@ -187,7 +215,7 @@ final class StudyChatModel: ObservableObject {
                 // The cloud can't be reached: this Mac answers instead, when it can.
                 if !isCancelled, AnswerEngine.current == .automatic, (error as NSError).domain == NSURLErrorDomain || (error as NSError).code == 401,
                    messages.first(where: { $0.id == answerID })?.text.isEmpty == true, await LocalAnswers.shared.refresh() != nil {
-                    await answerOnThisMac(answerID, question: question, format: format, mode: modeForThisQuestion, found: found.sources, history: history)
+                    await answerOnThisMac(answerID, question: question, format: format, mode: modeForThisQuestion, found: found.sources, history: earlier.pairsForHistory())
                     return
                 }
                 print("📚 Ask failed: \((error as NSError).code)")
@@ -199,6 +227,37 @@ final class StudyChatModel: ObservableObject {
                 }
             }
         }
+    }
+
+    /// A sum, or a question with an answer from before: shown at once and nothing is sent. False when the
+    /// AI has to answer. Commands are for the voice and the menu bar panel: here "open" may be a question.
+    private func answerHere(_ question: String) -> Bool {
+        guard ThambiPrivacy.hasAcceptedCurrentVersion else { return false }
+        var answer = StudyChatMessage(role: .thambi, text: "", modeUsed: mode, subjectScope: subjectScope)
+        // Restricted promises answers from the materials only.
+        if !mode.usesOnlyMaterials, let sum = LocalSum.parse(question) {
+            answer.text = sum.page
+            answer.isSum = true
+        } else if messages.isEmpty, let earlier = EarlierAnswer.find(question, subject: subjectScope, format: StudyAnswerFormat.detected(in: question) ?? answerFormat,
+                                                                     asked: askedWithNow(), in: conversations.conversations) {
+            answer.text = earlier.text
+            answer.sources = earlier.sources
+            answer.citedNumbers = earlier.citedNumbers
+            answer.format = earlier.format ?? .normal
+            answer.savedNotePath = earlier.savedNotePath.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil }
+            answer.writtenAt = earlier.askedWith?.at
+        } else {
+            return false
+        }
+        messages += [StudyChatMessage(role: .student, text: question, modeUsed: mode, subjectScope: subjectScope), answer]
+        keepConversation()
+        print("⚡️ Ask: answered here, nothing was sent")
+        return true
+    }
+
+    private func askedWithNow() -> EarlierAnswer.AskedWith {
+        let materials = library.materials.filter { subjectScope == nil || $0.subject == subjectScope }
+        return .init(at: Date(), mode: mode.rawValue, language: answerLanguage.rawValue, materials: EarlierAnswer.fingerprint(materials.map { ($0.id, $0.passageCount) }))
     }
 
     /// The same question answered by a model on this Mac: free, private and slower, with fewer
@@ -221,7 +280,7 @@ final class StudyChatModel: ObservableObject {
             let text = try await local.answer(
                 system: LocalAnswerRules.systemPrompt + StudyLanguage.current.instruction(answeringStudent: true) + writeRule, history: history, document: section,
                 prompt: "Question: \(question)" + (format.instruction.map { "\n(\($0))" } ?? ""), maximumOutputTokens: format.maximumOutputTokens
-            ) { [weak self] partial in self?.update(answerID) { $0.text = partial } }
+            ) { [weak self] partial in self?.showPartial(partial, of: answerID) }
             guard !Task.isCancelled else { return }
             let cleaned = StudyLibrary.withoutUnknownCitations(text, sourceCount: sources.count)
             update(answerID) {
@@ -244,6 +303,7 @@ final class StudyChatModel: ObservableObject {
     }
 
     func stop() {
+        showWhatWaits()
         answerTask?.cancel()
         answerTask = nil
         currentAnswerID = nil
@@ -258,17 +318,26 @@ final class StudyChatModel: ObservableObject {
         conversationStartedAt = Date()
     }
 
+    /// "Clear conversation" on the Usage page: from the screen, and from the list of earlier ones.
+    func deleteConversation() {
+        let id = conversationID
+        clear()
+        conversations.delete(id)
+    }
+
     // MARK: Kept conversations
 
     private func keepConversation() {
         let kept = messages.filter { !$0.isStreaming && $0.errorText == nil && !$0.text.isEmpty }
-        // A question that failed on its own isn't worth keeping.
-        guard kept.contains(where: { $0.role == .thambi }) else { return }
+        // A question that failed on its own isn't worth keeping, nor are sums, nor an answer that is
+        // in the list already.
+        guard kept.contains(where: { $0.role == .thambi && $0.hereLine == nil }) else { return }
         conversations.save(SavedConversation(
             id: conversationID, subject: kept.last(where: { $0.role == .student })?.subjectScope, createdAt: conversationStartedAt, updatedAt: Date(),
             messages: kept.map {
                 SavedConversation.Message(isStudent: $0.role == .student, text: $0.text, sources: $0.sources, citedNumbers: $0.citedNumbers,
-                                          subject: $0.subjectScope, format: $0.format, costRupees: $0.costRupees, savedNotePath: $0.savedNotePath, localModel: $0.localModel)
+                                          subject: $0.subjectScope, format: $0.format, costRupees: $0.costRupees, savedNotePath: $0.savedNotePath, localModel: $0.localModel,
+                                          askedWith: $0.askedWith, writtenAt: $0.writtenAt, isSum: $0.isSum ? true : nil)
             }))
     }
 
@@ -282,7 +351,8 @@ final class StudyChatModel: ObservableObject {
         messages = conversation.messages.map { message in
             StudyChatMessage(role: message.isStudent ? .student : .thambi, text: message.text, sources: message.sources, citedNumbers: message.citedNumbers,
                              savedNotePath: message.savedNotePath.flatMap { FileManager.default.fileExists(atPath: $0) ? $0 : nil },
-                             subjectScope: message.subject, format: message.format ?? .normal, costRupees: message.costRupees, localModel: message.localModel)
+                             subjectScope: message.subject, format: message.format ?? .normal, costRupees: message.costRupees, localModel: message.localModel,
+                             askedWith: message.askedWith, writtenAt: message.writtenAt, isSum: message.isSum ?? false)
         }
     }
 
@@ -295,7 +365,14 @@ final class StudyChatModel: ObservableObject {
         let scope = messages[answerIndex].subjectScope
         messages.removeSubrange((answerIndex - 1)...)
         subjectScope = scope
-        ask(question)
+        ask(question, asksTheAI: true)
+    }
+
+    /// The button under an answer that was cut off: the rest of it, from the same materials.
+    func goOn(after answerID: UUID) {
+        guard !isAnswering, let answer = messages.last, answer.id == answerID else { return }
+        subjectScope = answer.subjectScope
+        ask(GoOn.question)
     }
 
     /// Only Write mode lets Thambi save. The title is the student's question.
@@ -303,7 +380,8 @@ final class StudyChatModel: ObservableObject {
         guard mode.mayWrite || messages.first(where: { $0.id == answerID })?.modeUsed.mayWrite == true,
               let answerIndex = messages.firstIndex(where: { $0.id == answerID }), answerIndex > 0 else { return }
         let answer = messages[answerIndex]
-        let question = messages[answerIndex - 1].text
+        // The rest of an answer is filed under the question it continues, not under "go on".
+        let question = GoOn.searchQuestion(messages[answerIndex - 1].text, earlier: messages[..<(answerIndex - 1)].filter { $0.role == .student }.map(\.text))
         var markdown = "# \(question.prefix(80))\n\n" + answer.text
         let cited = answer.sources.filter { answer.citedNumbers.contains($0.number) }
         if !cited.isEmpty {
@@ -315,7 +393,42 @@ final class StudyChatModel: ObservableObject {
         }
     }
 
+    // MARK: The answer as it arrives
+
+    private var gathering: (answerID: UUID, pieces: StreamGathering)?
+
+    /// The answer so far. The page is drawn for it at most twelve times a second.
+    private func showPartial(_ text: String, of answerID: UUID) {
+        if gathering?.answerID != answerID {
+            showWhatWaits()
+            gathering = (answerID, StreamGathering())
+        }
+        switch gathering?.pieces.add(text, at: ProcessInfo.processInfo.systemUptime) {
+        case .show(let latest): setText(latest, of: answerID)
+        case .wait(let seconds):
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                // The answer may have ended, and another begun, since.
+                if self?.gathering?.answerID == answerID { self?.showWhatWaits() }
+            }
+        case .keep, nil: break
+        }
+    }
+
+    private func showWhatWaits() {
+        guard let answerID = gathering?.answerID, let latest = gathering?.pieces.turn(at: ProcessInfo.processInfo.systemUptime) else { return }
+        setText(latest, of: answerID)
+    }
+
+    private func setText(_ text: String, of id: UUID) {
+        guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        messages[index].text = text
+    }
+
+    /// Whatever else changes in an answer, the text that waits is put in first: an answer that was
+    /// stopped or cut off keeps every word that arrived.
     private func update(_ id: UUID, _ change: (inout StudyChatMessage) -> Void) {
+        if gathering?.answerID == id { showWhatWaits() }
         guard let index = messages.firstIndex(where: { $0.id == id }) else { return }
         change(&messages[index])
     }
@@ -323,8 +436,8 @@ final class StudyChatModel: ObservableObject {
 
 private extension ArraySlice where Element == StudyChatMessage {
     /// The last few complete question-and-answer pairs, answers shortened.
-    func pairsForHistory(maximumPairs: Int = 4) -> [(userPlaceholder: String, assistantResponse: String)] {
-        var pairs: [(userPlaceholder: String, assistantResponse: String)] = []
+    func pairsForHistory(maximumPairs: Int = 4, keepsTheEndOfTheLast: Bool = false) -> [(userPlaceholder: String, assistantResponse: String)] {
+        var pairs: [(question: String, answer: String)] = []
         var pendingQuestion: String?
         for message in self {
             switch message.role {
@@ -333,11 +446,13 @@ private extension ArraySlice where Element == StudyChatMessage {
                 if let question = pendingQuestion, !message.text.isEmpty, message.errorText == nil {
                     // Source numbers belong to that answer's passages; the next question gets new ones.
                     let withoutCitations = message.text.replacingOccurrences(of: #"\[\d{1,2}\]"#, with: "", options: .regularExpression)
-                    pairs.append((question, ThambiSettings.shortenedForHistory(withoutCitations)))
+                    pairs.append((question, withoutCitations))
                 }
                 pendingQuestion = nil
             }
         }
-        return Array(pairs.suffix(maximumPairs))
+        return pairs.enumerated().suffix(maximumPairs).map { index, pair in
+            (pair.question, HistoryPlan.shortened(pair.answer, keepsTheEnd: keepsTheEndOfTheLast && index == pairs.count - 1))
+        }
     }
 }

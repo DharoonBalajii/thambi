@@ -12,7 +12,7 @@
 
 import Foundation
 
-enum SpeechSentenceSplitter {
+nonisolated enum SpeechSentenceSplitter {
     private static let sentenceEndingCharacters: Set<Character> = [".", "!", "?", "…"]
     private static let closingCharactersThatStayWithSentence: Set<Character> = ["\"", "'", ")", "]", "”", "’"]
     private static let abbreviationsThatDoNotEndASentence: Set<String> = [
@@ -59,6 +59,12 @@ enum SpeechSentenceSplitter {
         }
         finishCurrentSentence()
         return sentences
+    }
+
+    /// True when a sentence from `sentences` ends as one does, not only because the text ended.
+    static func isFinished(_ sentence: String) -> Bool {
+        guard let end = sentence.last(where: { !closingCharactersThatStayWithSentence.contains($0) }) else { return false }
+        return sentenceEndingCharacters.contains(end) && !endsWithAbbreviation(sentence)
     }
 
     private static func endsWithAbbreviation(_ sentenceSoFar: String) -> Bool {

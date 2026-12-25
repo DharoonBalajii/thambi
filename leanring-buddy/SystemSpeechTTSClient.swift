@@ -11,6 +11,9 @@
 //  that fires at the exact moment the voice starts saying that segment, which is how the
 //  cursor points at an element just as the voice names it.
 //
+//  An answer may come in parts: `speakOpening` says its first sentence, `appendSegments` adds the
+//  rest once it is there. Between the two the voice may be quiet, but it counts as speaking.
+//
 
 import AVFoundation
 import Foundation
@@ -55,6 +58,13 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
     private var neuralPlaybackTask: Task<Void, Never>?
     private var activeAudioPlayer: AVAudioPlayer?
     private var isNeuralPlaybackActive = false
+    /// What Thambi's voice has not begun yet, and the sound of the first of these, made ahead.
+    private var upcomingChunks: [SpeechChunk] = []
+    private var upcomingAudio: Task<Data?, Never>?
+    /// False while more of the answer is to be added.
+    private var isAnswerComplete = true
+    /// Thambi's voice failed for this answer: the macOS voice says all that is left.
+    private var usesMacOSVoice = false
     /// Bumped on every stop, so an older playback task that is still winding down can never
     /// clear the "playing" flag or swap the audio player of a newer one.
     private var neuralPlaybackGeneration = 0
@@ -66,7 +76,11 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
     var onCaptionChanged: (@MainActor (String?) -> Void)?
 
     /// The speed chosen in the panel (0.5x–1.5x), read live so a change applies mid-answer.
-    private var playbackSpeed: Double { ThambiSettings.voiceSpeed }
+    private var playbackSpeed: Double { max(ThambiSettings.minimumVoiceSpeed, ThambiSettings.voiceSpeed * pace) }
+    /// Less than 1 while something is said again slowly.
+    private var pace = 1.0
+    /// What was said last, for "say that again".
+    var lastSaid = SpokenAnswerMemory()
 
     // MARK: - macOS voice (fallback)
 
@@ -101,47 +115,67 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
     /// Starts speaking the segments in order and returns once audio has begun (or the fallback
     /// voice has started); callers poll `isPlaying` to know when speech has finished.
     /// Each segment's callback fires at the moment the voice starts saying it.
+    /// `isRepeat`: words from `lastSaid`, which keeps the whole answer when only its end is said again.
     func speakSegments(
         _ segments: [SpokenSegment],
+        pace: Double = 1,
+        isRepeat: Bool = false,
         onSpeechFinished: (@MainActor () -> Void)? = nil
     ) async throws {
         try Task.checkCancellation()
         stopPlayback()
         speechFinishedHandler = onSpeechFinished
+        self.pace = pace
+        if isRepeat { lastSaid.saidAgain() } else { lastSaid.said(Self.words(of: segments)) }
 
-        let speechChunks = Self.makeSpeechChunks(from: segments)
-        guard let firstChunk = speechChunks.first else {
-            speechFinishedHandler = nil
-            onSpeechFinished?()
+        upcomingChunks = Self.makeSpeechChunks(from: segments)
+        prepareUpcomingAudio()
+        guard let firstAudio = upcomingAudio else {
+            finishSpeaking()
             return
         }
+        let playbackGeneration = neuralPlaybackGeneration
+        _ = await firstAudio.value
+        try Task.checkCancellation()
+        guard neuralPlaybackGeneration == playbackGeneration else { throw CancellationError() }
+        startNeuralPlayback()
+    }
 
-        do {
-            let firstChunkAudioData = try await fetchNeuralVoiceAudio(for: firstChunk.text)
-            try Task.checkCancellation()
+    private static func words(of segments: [SpokenSegment]) -> String { segments.map(\.text).joined(separator: " ") }
 
-            isNeuralPlaybackActive = true
-            let remainingChunks = Array(speechChunks.dropFirst())
-            let playbackGeneration = neuralPlaybackGeneration
-            neuralPlaybackTask = Task { [weak self] in
-                await self?.playNeuralVoiceChunks(
-                    playbackGeneration: playbackGeneration,
-                    firstChunk: firstChunk,
-                    firstChunkAudioData: firstChunkAudioData,
-                    remainingChunks: remainingChunks
-                )
-            }
-            print("🔊 Neural voice: speaking \(speechChunks.count) chunk(s)")
-        } catch {
-            if error is CancellationError || Task.isCancelled { throw CancellationError() }
-            print("⚠️ Neural voice unavailable (\(error.localizedDescription)); using the macOS voice instead")
-            speakWithMacOSVoice(chunks: speechChunks)
+    /// Starts saying the beginning of an answer whose rest is still arriving. It returns at once, so
+    /// a stop that comes right after it always finds it. `appendSegments` has to follow.
+    func speakOpening(_ segments: [SpokenSegment]) {
+        stopPlayback()
+        isAnswerComplete = false
+        pace = 1
+        lastSaid.said(Self.words(of: segments))
+        upcomingChunks = Self.makeSpeechChunks(from: segments, isLastPart: false)
+        prepareUpcomingAudio()
+        startNeuralPlayback()
+    }
+
+    /// Adds to the answer that is being spoken. "Finished" is only reported after the last part. When
+    /// the answer was stopped in the meantime, nothing happens.
+    func appendSegments(_ segments: [SpokenSegment], isLast: Bool, onSpeechFinished: (@MainActor () -> Void)? = nil) {
+        guard !isAnswerComplete else { return }
+        isAnswerComplete = isLast
+        lastSaid.wentOn(Self.words(of: segments))
+        if let onSpeechFinished { speechFinishedHandler = onSpeechFinished }
+        let chunks = Self.makeSpeechChunks(from: segments, isFirstPart: false, isLastPart: isLast)
+        if !usesMacOSVoice {
+            upcomingChunks += chunks
+            prepareUpcomingAudio()
+        } else if !chunks.isEmpty {
+            speakWithMacOSVoice(chunks: chunks)
+        } else if isLast, activeUtteranceIdentifier == nil {
+            finishSpeaking()
         }
     }
 
-    /// Whether anything is currently being spoken.
+    /// Whether an answer is currently being spoken, also while the voice waits for the rest of it.
     var isPlaying: Bool {
-        isNeuralPlaybackActive || activeUtteranceIdentifier != nil || speechSynthesizer.isSpeaking
+        !isAnswerComplete || isNeuralPlaybackActive || activeUtteranceIdentifier != nil || speechSynthesizer.isSpeaking
     }
 
     /// Stops any in-progress speech immediately (an interrupted answer does not fire the finished handler).
@@ -153,6 +187,11 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
         activeAudioPlayer?.stop()
         activeAudioPlayer = nil
         isNeuralPlaybackActive = false
+        upcomingChunks = []
+        upcomingAudio?.cancel()
+        upcomingAudio = nil
+        isAnswerComplete = true
+        usesMacOSVoice = false
         speechFinishedHandler = nil
 
         activeUtteranceIdentifier = nil
@@ -165,25 +204,50 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
 
     // MARK: - Neural voice playback
 
-    /// Plays the first chunk right away, and meanwhile generates the next one, so speech flows
+    private func startNeuralPlayback() {
+        isNeuralPlaybackActive = true
+        let playbackGeneration = neuralPlaybackGeneration
+        neuralPlaybackTask = Task { [weak self] in await self?.playUpcomingChunks(playbackGeneration: playbackGeneration) }
+        print("🔊 Neural voice: speaking \(upcomingChunks.count) chunk(s)\(isAnswerComplete ? "" : ", the rest is still arriving")")
+    }
+
+    /// Plays one chunk after the other, and meanwhile generates the next one, so speech flows
     /// with only the intended gap between chunks instead of waiting on the model each time.
-    private func playNeuralVoiceChunks(
-        playbackGeneration: Int,
-        firstChunk: SpeechChunk,
-        firstChunkAudioData: Data,
-        remainingChunks: [SpeechChunk]
-    ) async {
+    private func playUpcomingChunks(playbackGeneration: Int) async {
+        // From the first word to the last, also while the rest of an answer is still arriving.
+        PocketVoiceEngine.shared.beginUse()
         defer {
+            PocketVoiceEngine.shared.endUse()
             if neuralPlaybackGeneration == playbackGeneration { isNeuralPlaybackActive = false }
         }
+        func isStopped() -> Bool { Task.isCancelled || neuralPlaybackGeneration != playbackGeneration }
 
-        var currentChunk = firstChunk
-        var currentAudioData = firstChunkAudioData
-        var nextChunkIndex = 0
-        var pendingNextAudioFetch = fetchInBackground(remainingChunks, index: nextChunkIndex)
+        while !isStopped() {
+            guard let audioTask = upcomingAudio else {
+                if isAnswerComplete {
+                    // That was the last chunk: the whole answer has been spoken.
+                    finishSpeaking()
+                    return
+                }
+                // The rest of the answer is late: quiet until it is there.
+                try? await Task.sleep(nanoseconds: 40_000_000)
+                continue
+            }
+            let audioData = await audioTask.value
+            guard !isStopped() else { return }
+            guard let audioData, let audioPlayer = try? AVAudioPlayer(data: audioData) else {
+                // Say what is left with the macOS voice rather than going quiet.
+                print("⚠️ Neural voice unavailable; using the macOS voice instead")
+                let chunksLeft = upcomingChunks
+                upcomingChunks = []
+                upcomingAudio = nil
+                speakWithMacOSVoice(chunks: chunksLeft)
+                return
+            }
+            let chunk = upcomingChunks.removeFirst()
+            upcomingAudio = nil
+            prepareUpcomingAudio()
 
-        while !Task.isCancelled && neuralPlaybackGeneration == playbackGeneration {
-            guard let audioPlayer = try? AVAudioPlayer(data: currentAudioData) else { return }
             activeAudioPlayer = audioPlayer
             // Speed is applied here, as the audio plays, so the pitch stays natural and a change
             // in the panel takes effect straight away.
@@ -191,50 +255,34 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
             audioPlayer.rate = Float(playbackSpeed)
             audioPlayer.play()
             // The voice has just started this chunk: this is the moment the cursor should move.
-            currentChunk.onStartedSpeaking?()
-            onCaptionChanged?(currentChunk.displayText)
+            chunk.onStartedSpeaking?()
+            onCaptionChanged?(chunk.displayText)
 
             while audioPlayer.isPlaying && !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 40_000_000)
                 let wantedRate = Float(playbackSpeed)
                 if audioPlayer.rate != wantedRate { audioPlayer.rate = wantedRate }
             }
-            guard !Task.isCancelled, neuralPlaybackGeneration == playbackGeneration else { return }
-
-            guard let upcomingAudioFetch = pendingNextAudioFetch else {
-                // That was the last chunk: the whole answer has been spoken.
-                let finishedHandler = speechFinishedHandler
-                speechFinishedHandler = nil
-                onCaptionChanged?(nil)
-                finishedHandler?()
-                return
-            }
+            guard !isStopped() else { return }
 
             // Pauses shrink or stretch with the speed, like the speech itself.
-            try? await Task.sleep(nanoseconds: UInt64(currentChunk.gapAfterSeconds / playbackSpeed * 1_000_000_000))
-            guard !Task.isCancelled, neuralPlaybackGeneration == playbackGeneration else { return }
-
-            guard let upcomingAudioData = await upcomingAudioFetch.value else {
-                // The server failed mid-answer: finish the rest with the macOS voice rather than going quiet.
-                print("⚠️ Neural voice failed mid-answer; finishing with the macOS voice")
-                speakWithMacOSVoice(chunks: Array(remainingChunks[nextChunkIndex...]))
-                return
+            if chunk.gapAfterSeconds > 0 {
+                try? await Task.sleep(nanoseconds: UInt64(chunk.gapAfterSeconds / playbackSpeed * 1_000_000_000))
             }
-
-            currentChunk = remainingChunks[nextChunkIndex]
-            currentAudioData = upcomingAudioData
-            nextChunkIndex += 1
-            pendingNextAudioFetch = fetchInBackground(remainingChunks, index: nextChunkIndex)
         }
     }
 
-    private func fetchInBackground(_ chunks: [SpeechChunk], index: Int) -> Task<Data?, Never>? {
-        guard index < chunks.count else { return nil }
-        let chunkText = chunks[index].text
-        return Task { [weak self] in
-            guard let self else { return nil }
-            return try? await self.fetchNeuralVoiceAudio(for: chunkText)
-        }
+    /// Makes the sound of the next chunk, one ahead of the voice.
+    private func prepareUpcomingAudio() {
+        guard upcomingAudio == nil, let next = upcomingChunks.first else { return }
+        upcomingAudio = Task { [weak self] in try? await self?.fetchNeuralVoiceAudio(for: next.text) }
+    }
+
+    private func finishSpeaking() {
+        let finishedHandler = speechFinishedHandler
+        speechFinishedHandler = nil
+        onCaptionChanged?(nil)
+        finishedHandler?()
     }
 
     private func fetchNeuralVoiceAudio(for text: String) async throws -> Data {
@@ -250,7 +298,7 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
 
     /// Turns segments into speakable chunks. Each segment's callback rides on its first chunk;
     /// a segment with no text carries its callback over to the next chunk so it still fires.
-    private static func makeSpeechChunks(from segments: [SpokenSegment]) -> [SpeechChunk] {
+    private static func makeSpeechChunks(from segments: [SpokenSegment], isFirstPart: Bool = true, isLastPart: Bool = true) -> [SpeechChunk] {
         var speechChunks: [SpeechChunk] = []
         var carriedStartCallbacks: [@MainActor () -> Void] = []
 
@@ -259,7 +307,7 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
                 carriedStartCallbacks.append(segmentCallback)
             }
 
-            let isFirstSegment = segmentIndex == 0
+            let isFirstSegment = isFirstPart && segmentIndex == 0
             var segmentChunks = splitIntoSpeechChunks(segment.text, splitLongFirstSentence: isFirstSegment)
             guard !segmentChunks.isEmpty else { continue }
 
@@ -281,7 +329,7 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
         // Pause between segments like between sentences; nothing after the very last chunk.
         for chunkIndex in speechChunks.indices {
             let chunk = speechChunks[chunkIndex]
-            let isLastChunk = chunkIndex == speechChunks.count - 1
+            let isLastChunk = isLastPart && chunkIndex == speechChunks.count - 1
             if isLastChunk {
                 speechChunks[chunkIndex] = SpeechChunk(text: chunk.text, displayText: chunk.displayText, gapAfterSeconds: 0, onStartedSpeaking: chunk.onStartedSpeaking)
             } else if chunk.gapAfterSeconds == 0 {
@@ -334,6 +382,7 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
     // MARK: - macOS voice fallback
 
     private func speakWithMacOSVoice(chunks: [SpeechChunk]) {
+        usesMacOSVoice = true
         var lastQueuedUtterance: AVSpeechUtterance?
         for chunk in chunks {
             let utterance = AVSpeechUtterance(string: chunk.text)
@@ -371,10 +420,8 @@ final class SystemSpeechTTSClient: NSObject, AVSpeechSynthesizerDelegate {
         Task { @MainActor in
             guard self.activeUtteranceIdentifier == finishedUtteranceIdentifier else { return }
             self.activeUtteranceIdentifier = nil
-            let finishedHandler = self.speechFinishedHandler
-            self.speechFinishedHandler = nil
-            self.onCaptionChanged?(nil)
-            finishedHandler?()
+            // More of the answer may still come (`appendSegments`).
+            if self.isAnswerComplete { self.finishSpeaking() }
         }
     }
 

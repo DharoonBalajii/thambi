@@ -74,6 +74,8 @@ extension CompanionManager {
         guard isComputerControlEnabled, hasAccessibilityPermission, ThambiSettings.studyMode.mayOperate, !ThambiDrawing.userAskedToDraw(transcript),
               isHandedOver || ComputerControl.userAskedToOperate(transcript), !computerControlAgent.isRunning else { return false }
 
+        // Every step takes its own picture.
+        dropEarlyLook()
         currentResponseTask?.cancel()
         currentResponseTask = nil
         systemSpeechTTSClient.stopPlayback()
@@ -149,21 +151,23 @@ extension CompanionManager {
             spokenLine = say.isEmpty ? "sorry, i couldn't finish that." : say
         }
 
-        conversationHistory.append((userTranscript: transcript, assistantResponse: spokenLine))
-        if conversationHistory.count > 10 { conversationHistory.removeFirst(conversationHistory.count - 10) }
+        rememberExchange(question: transcript, answer: spokenLine)
 
         currentResponseTask = Task {
             do {
                 try await systemSpeechTTSClient.speakSegments(
                     [SpokenSegment(text: spokenLine, onSegmentStartedSpeaking: nil)],
-                    onSpeechFinished: { [weak self] in self?.isAnswerInProgress = false }
+                    onSpeechFinished: { [weak self] in
+                        self?.isAnswerInProgress = false
+                        self?.voiceDidFinish()
+                    }
                 )
-                voiceState = .responding
+                if isAnswerInProgress, !Task.isCancelled { voiceState = .responding }
             } catch {
                 isAnswerInProgress = false
             }
             if !Task.isCancelled {
-                voiceState = .idle
+                if voiceState != .responding { voiceState = .idle }
                 scheduleTransientHideIfNeeded()
             }
         }

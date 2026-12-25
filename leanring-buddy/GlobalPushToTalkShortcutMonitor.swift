@@ -39,6 +39,9 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
     /// waiting for the async dictation state pipeline to catch up.
     @Published private(set) var isShortcutCurrentlyPressed = false
 
+    /// False when macOS would not give the listener yet, which it may do a moment after the permission.
+    var isListening: Bool { globalEventTap != nil }
+
     deinit {
         stop()
     }
@@ -119,6 +122,21 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
         }
     }
 
+    /// macOS switches the tap off when Thambi is slow to answer. Keys let go in that time are never
+    /// told, and the recording would go on: ask the keyboard what is still down.
+    private func releaseKeysLetGoUnheard() {
+        let heldFlags = CGEventSource.flagsState(.combinedSessionState).rawValue
+        if isDictationShortcutCurrentlyPressed, !BuddyPushToTalkShortcut.isDictationShortcutHeld(modifierFlagsRawValue: heldFlags) {
+            isDictationShortcutCurrentlyPressed = false
+            dictationShortcutTransitionPublisher.send(.released)
+        }
+        let isSpaceDown = CGEventSource.keyState(.combinedSessionState, key: CGKeyCode(BuddyPushToTalkShortcut.pushToTalkKeyCode))
+        if isShortcutCurrentlyPressed, !BuddyPushToTalkShortcut.isShortcutHeld(modifierFlagsRawValue: heldFlags, isSpaceDown: isSpaceDown) {
+            isShortcutCurrentlyPressed = false
+            shortcutTransitionPublisher.send(.released)
+        }
+    }
+
     private func handleGlobalEventTap(
         eventType: CGEventType,
         event: CGEvent
@@ -127,6 +145,7 @@ final class GlobalPushToTalkShortcutMonitor: ObservableObject {
             if let globalEventTap {
                 CGEvent.tapEnable(tap: globalEventTap, enable: true)
             }
+            releaseKeysLetGoUnheard()
             return Unmanaged.passUnretained(event)
         }
 

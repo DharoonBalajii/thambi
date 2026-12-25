@@ -14,6 +14,8 @@ class ClaudeAPI {
     private let session: NetworkSession
     /// Token counts of the most recent answer (for the log and for cost checks). Counts only, no content.
     private(set) var lastTokenUsage = TokenUsage()
+    /// When the server was last spoken to, on a clock that runs on while the Mac sleeps.
+    private var lastContact: ContinuousClock.Instant?
 
     struct TokenUsage: Equatable {
         var inputTokens = 0
@@ -90,114 +92,52 @@ class ClaudeAPI {
         return request
     }
 
-    // MARK: - Request rules (LOCAL: these used to live in the local proxy)
-
-    static let allowedModels: Set<String> = ["anthropic/claude-haiku-5.5", "anthropic/claude-sonnet-5.5", ThambiCloud.deepSeekModelID]
-    static let defaultModel = "anthropic/claude-haiku-5.5"
-    /// Long spoken answers fit comfortably; one bad request can't run up cost.
-    static let maximumOutputTokens = 1500
-    /// The most any request may ask for: a 16-mark answer or a full page read from its picture.
-    static let hardMaximumOutputTokens = 3000
-
-    static func makeRequestBody(
-        model requestedModel: String,
-        systemPrompt: String,
-        subjectMemoryText: String? = nil,
-        documentText: String? = nil,
-        cachesDocumentText: Bool = true,
-        extraInstructions: String? = nil,
-        maximumOutputTokens: Int = ClaudeAPI.maximumOutputTokens,
-        messages: [[String: Any]]
-    ) -> [String: Any] {
-        // Only the two approved models can ever be billed.
-        let model = allowedModels.contains(requestedModel) ? requestedModel : defaultModel
-        // Prompt caching: the long, unchanging instructions are billed at ~10% when re-sent
-        // within a few minutes (measured: about half the cost of a Haiku question).
-        var systemBlocks: [[String: Any]] = [["type": "text", "text": systemPrompt, "cache_control": ["type": "ephemeral"]]]
-        // A subject the student keeps in memory: the same text for every question about it, so it
-        // stays cached for an hour and is re-read at a tenth of the price. It sits before anything
-        // that changes per question, or the cache would miss.
-        if let subjectMemoryText, !subjectMemoryText.isEmpty {
-            // Blocks cached for an hour must come before blocks cached for five minutes, so the
-            // instructions in front of it are kept for an hour too.
-            systemBlocks[0]["cache_control"] = ["type": "ephemeral", "ttl": "1h"]
-            systemBlocks.append(["type": "text", "text": subjectMemoryText, "cache_control": ["type": "ephemeral", "ttl": "1h"]])
-        }
-        // An open PDF's text rides in its own cached block, so follow-up questions about the same
-        // document are billed at the cheap cached rate too.
-        if let documentText, !documentText.isEmpty {
-            // Passages picked for one question change every time; caching them would only add the
-            // cache-write surcharge, so they are sent as plain text.
-            systemBlocks.append(cachesDocumentText
-                ? ["type": "text", "text": documentText, "cache_control": ["type": "ephemeral"]]
-                : ["type": "text", "text": documentText])
-        }
-        // Instructions only some questions need (how to describe a drawing) go last, in their own
-        // block, so the big cached blocks before them stay byte-for-byte the same.
-        if let extraInstructions, !extraInstructions.isEmpty {
-            systemBlocks.append(["type": "text", "text": extraInstructions, "cache_control": ["type": "ephemeral"]])
-        }
-        var body: [String: Any] = [
-            "model": model,
-            "max_tokens": min(maximumOutputTokens, ClaudeAPI.hardMaximumOutputTokens),
-            "stream": true,
-            "system": systemBlocks,
-            "messages": messages
-        ]
-        // Haiku's hidden reasoning only adds cost and delay to short spoken answers; DeepSeek
-        // honours the same switch (measured: no extra tokens). Sonnet 5.5 rejects it.
-        if model == defaultModel || model == ThambiCloud.deepSeekModelID {
-            body["thinking"] = ["type": "disabled"]
-        }
-        return body
-    }
-
-    /// Detects the MIME type of image data by inspecting the first bytes.
-    /// Screen captures from ScreenCaptureKit are JPEG, but pasted images from the
-    /// clipboard are PNG. The API rejects requests where the declared media_type
-    /// doesn't match the actual image format.
-    private func detectImageMediaType(for imageData: Data) -> String {
-        // PNG files start with the 8-byte signature: 89 50 4E 47 0D 0A 1A 0A
-        if imageData.count >= 4 {
-            let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47]
-            let firstFourBytes = [UInt8](imageData.prefix(4))
-            if firstFourBytes == pngSignature {
-                return "image/png"
-            }
-        }
-        // Default to JPEG — screen captures use JPEG compression
-        return "image/jpeg"
+    /// Opens the connection while the student is still talking, so the question itself doesn't wait
+    /// for it. Nothing of the student's goes along, not even who they are, and without a token there
+    /// is nothing to prepare. At most once a minute.
+    func warmUpConnection() {
+        guard AheadOfTime.isConnectionDue(age: lastContact.map { $0.duration(to: .now) / .seconds(1) }),
+              let route = try? currentRoute(), let address = ThambiCloud.endpointURL(server: route.url.absoluteString, path: "/healthz") else { return }
+        lastContact = .now
+        var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        request.httpMethod = "GET"
+        Task { [session, request] in _ = try? await session.data(for: request, counts: false) }
     }
 
     /// Send a vision request to Claude with streaming.
     /// Calls `onTextChunk` on the main actor each time new text arrives so the UI updates progressively.
-    /// Returns the full accumulated text and total duration when the stream completes.
+    /// Returns the full accumulated text and total duration when the stream completes, and whether
+    /// the answer was cut off because it reached its longest length.
     /// Every call is counted on this Mac for the Admin page (counts and an error label, no text).
     func analyzeImageStreaming(
         images: [(data: Data, label: String)],
         systemPrompt: String,
+        personalInstructions: String? = nil,
         subjectMemoryText: String? = nil,
         documentText: String? = nil,
-        cachesDocumentText: Bool = true,
         extraInstructions: String? = nil,
-        maximumOutputTokens: Int = ClaudeAPI.maximumOutputTokens,
+        passagesText: String? = nil,
+        maximumOutputTokens: Int = AnthropicRequest.maximumOutputTokens,
         conversationHistory: [(userPlaceholder: String, assistantResponse: String)] = [],
+        marksEndOfHistory: Bool = false,
         userPrompt: String,
         onTextChunk: @MainActor @Sendable (String) -> Void
-    ) async throws -> (text: String, duration: TimeInterval) {
+    ) async throws -> (text: String, duration: TimeInterval, wasCutOff: Bool) {
         let startTime = Date()
         do {
-            let result = try await streamAnswer(
-                images: images, systemPrompt: systemPrompt, subjectMemoryText: subjectMemoryText, documentText: documentText,
-                cachesDocumentText: cachesDocumentText, extraInstructions: extraInstructions, maximumOutputTokens: maximumOutputTokens,
-                conversationHistory: conversationHistory, userPrompt: userPrompt, onTextChunk: onTextChunk
-            )
+            let result = try await streamAnswer(AnthropicRequest(
+                model: model, systemPrompt: systemPrompt, personalInstructions: personalInstructions, subjectMemoryText: subjectMemoryText,
+                documentText: documentText, extraInstructions: extraInstructions, passagesText: passagesText, maximumOutputTokens: maximumOutputTokens,
+                images: images.map { AnthropicRequest.Picture(data: $0.data, label: $0.label) },
+                history: conversationHistory.map { AnthropicRequest.Exchange(question: $0.userPlaceholder, answer: $0.assistantResponse) },
+                marksEndOfHistory: marksEndOfHistory, userPrompt: userPrompt
+            ), onTextChunk: onTextChunk)
             let usage = result.usage
             ThambiUsageLog.record(ThambiUsage.Event(
                 at: startTime, kind: purpose, input: usage.inputTokens, cached: usage.cachedInputTokens,
                 cacheWrite: usage.cacheWriteTokens, output: usage.outputTokens, rupees: usage.rupees, seconds: result.duration
             ))
-            return (result.text, result.duration)
+            return (result.text, result.duration, result.wasCutOff)
         } catch {
             let nsError = error as NSError
             if !(error is CancellationError), !Task.isCancelled, let label = ThambiUsage.errorLabel(domain: nsError.domain, code: nsError.code) {
@@ -208,67 +148,31 @@ class ClaudeAPI {
     }
 
     private func streamAnswer(
-        images: [(data: Data, label: String)],
-        systemPrompt: String,
-        subjectMemoryText: String?,
-        documentText: String?,
-        cachesDocumentText: Bool,
-        extraInstructions: String?,
-        maximumOutputTokens: Int,
-        conversationHistory: [(userPlaceholder: String, assistantResponse: String)],
-        userPrompt: String,
+        _ question: AnthropicRequest,
         onTextChunk: @MainActor @Sendable (String) -> Void
-    ) async throws -> (text: String, duration: TimeInterval, usage: TokenUsage) {
+    ) async throws -> (text: String, duration: TimeInterval, usage: TokenUsage, wasCutOff: Bool) {
         let startTime = Date()
         // Fails early with a clear error when the chosen route has no key, token or address.
         let route = try currentRoute()
         // Read once: another request may change it while this one is running. The server offers
         // its own pair of models, so your-key choices are mapped onto them.
-        let modelAsked = route.isCloud ? ThambiCloud.serverModel(for: model) : model
+        var question = question
+        if route.isCloud { question.model = ThambiCloud.serverModel(for: question.model) }
 
         var request = makeAPIRequest(route: route)
-
-        // Build messages array
-        var messages: [[String: Any]] = []
-
-        for (userPlaceholder, assistantResponse) in conversationHistory {
-            messages.append(["role": "user", "content": userPlaceholder])
-            messages.append(["role": "assistant", "content": assistantResponse])
-        }
-
-        // Build current message with all labeled images + prompt
-        var contentBlocks: [[String: Any]] = []
-        for image in images {
-            contentBlocks.append([
-                "type": "image",
-                "source": [
-                    "type": "base64",
-                    "media_type": detectImageMediaType(for: image.data),
-                    "data": image.data.base64EncodedString()
-                ]
-            ])
-            contentBlocks.append([
-                "type": "text",
-                "text": image.label
-            ])
-        }
-        contentBlocks.append([
-            "type": "text",
-            "text": userPrompt
-        ])
-        messages.append(["role": "user", "content": contentBlocks])
-
-        let body = Self.makeRequestBody(
-            model: modelAsked, systemPrompt: systemPrompt, subjectMemoryText: subjectMemoryText, documentText: documentText, cachesDocumentText: cachesDocumentText, extraInstructions: extraInstructions,
-            maximumOutputTokens: maximumOutputTokens, messages: messages
-        )
-        let bodyData = try JSONSerialization.data(withJSONObject: body)
+        // One to three megabytes with pictures: put together away from the main thread.
+        let bodyData = try await Task.detached(priority: .userInitiated) { [question] in try question.makeRequestData() }.value
+        try Task.checkCancellation()
         request.httpBody = bodyData
         let payloadMB = Double(bodyData.count) / 1_048_576.0
-        print("🌐 Claude streaming request: \(String(format: "%.1f", payloadMB))MB, \(images.count) image(s)")
+        print("🌐 Claude streaming request: \(String(format: "%.1f", payloadMB))MB, \(question.images.count) image(s)")
 
         // Use bytes streaming for SSE (Server-Sent Events)
         let (byteStream, response) = try await session.bytes(for: request)
+        lastContact = .now
+        // The server has them: the pictures are not held on to while the answer arrives.
+        request.httpBody = nil
+        question.images = []
 
         guard let httpResponse = response as? HTTPURLResponse else {
             throw NSError(
@@ -301,12 +205,13 @@ class ClaudeAPI {
 
         // Parse SSE stream — each event is "data: {json}\n\n"
         var accumulatedResponseText = ""
+        var wasCutOff = false
         var tokenUsage = TokenUsage()
         // Thambi Cloud answers screenshot questions with Haiku even when DeepSeek was asked, and
         // says so in a header; the cost is worked out for the model that really answered.
         let answeredModel = route.isCloud ? httpResponse.value(forHTTPHeaderField: ThambiCloud.answeredModelHeader) : nil
-        tokenUsage.model = answeredModel.flatMap { Self.allowedModels.contains($0) ? $0 : nil } ?? modelAsked
-        tokenUsage.isHourCache = subjectMemoryText?.isEmpty == false
+        tokenUsage.model = answeredModel.flatMap { AnthropicRequest.allowedModels.contains($0) ? $0 : nil } ?? question.model
+        tokenUsage.isHourCache = question.subjectMemoryText?.isEmpty == false
 
         for try await line in byteStream.lines {
             // SSE lines look like: "data: {...}"
@@ -332,6 +237,13 @@ class ClaudeAPI {
                 if let count = usagePayload["output_tokens"] as? Int { tokenUsage.outputTokens = count }
             }
 
+            if CutOffAnswer.isTold(by: eventPayload) { wasCutOff = true }
+
+            // The AI service gave up before the first word. Without this the answer would be silence.
+            if eventType == "error", accumulatedResponseText.isEmpty {
+                throw NSError(domain: "ClaudeAPI", code: 503, userInfo: [NSLocalizedDescriptionKey: "The AI service stopped before it answered"])
+            }
+
             // We care about content_block_delta events that contain text chunks
             if eventType == "content_block_delta",
                let delta = eventPayload["delta"] as? [String: Any],
@@ -348,7 +260,7 @@ class ClaudeAPI {
         let duration = Date().timeIntervalSince(startTime)
         lastTokenUsage = tokenUsage
         print("🧮 Tokens: \(tokenUsage.summary)")
-        return (text: accumulatedResponseText, duration: duration, usage: tokenUsage)
+        return (text: accumulatedResponseText, duration: duration, usage: tokenUsage, wasCutOff: wasCutOff)
     }
 
 }

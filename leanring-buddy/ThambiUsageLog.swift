@@ -18,10 +18,16 @@ nonisolated enum ThambiUsageLog {
     private static let queue = DispatchQueue(label: "com.dharoon.thambi.usage", qos: .utility)
     /// Rewritten (old lines dropped) once it passes this size.
     private static let compactAfterBytes = 1_000_000
+    /// Used on `queue` only.
+    private nonisolated(unsafe) static var isClosed = false
+
+    /// "Erase everything": from here on nothing is written any more.
+    static func close() { queue.sync { isClosed = true } }
 
     static func record(_ event: ThambiUsage.Event) {
         guard let line = ThambiUsage.line(for: event) else { return }
         queue.async {
+            guard !isClosed else { return }
             let fileManager = FileManager.default
             let url = fileURL
             try? fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
