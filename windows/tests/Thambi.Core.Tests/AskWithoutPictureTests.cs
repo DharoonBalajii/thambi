@@ -26,7 +26,7 @@ public class AskWithoutPictureTests
     private static List<string> Said(Fakes f) => f.Events.Where(e => e.StartsWith("say:", StringComparison.Ordinal)).ToList();
 
     private static ScreenCapture Screen(int number) =>
-        new([0xFF, 0xD8, (byte)number], $"screen {number}", number == 1, new RectD(0, 0, 2304, 1440), 2, 1152, 720);
+        new([0xFF, 0xD8, (byte)number], $"screen {number}", number == 1, new RectD((number - 1) * 2304, 0, 2304, 1440), 2, 1152, 720);
 
     [Fact]
     public async Task SwitchedOff_TheScreenIsNotLookedAt_AndTheQuestionIsStillAnswered()
@@ -134,6 +134,7 @@ public class AskWithoutPictureTests
     {
         public IReadOnlyList<StudentSketch> Snapshot() => [sketch];
         public void ClearSoon() { }
+        public void Drop() { }
     }
 
     private sealed class Stamper : ISketchStamper
@@ -189,6 +190,7 @@ public class AskWithoutPictureTests
         var outcome = await f.Pipeline.AskAsync("what is this");
         await f.Pipeline.AskAsync("and this");
         Assert.All(f.Model.Requests, request => Assert.Empty(request.Images));
+        Assert.Equal(0, f.Capturer.Looks);
         Assert.Equal("what is this" + ThambiCloud.WithoutScreenPromptNote, f.Model.Requests[0].UserPrompt);
         Assert.Equal(MissingPicture.UsedUp, outcome!.WentWithoutPicture);
         Assert.Equal([UsedUpLine, "say:It is a menu.", UsedUpLine, "say:It is a menu."], Said(f));
@@ -202,9 +204,12 @@ public class AskWithoutPictureTests
         allowance.Record(30, 1);
         var f = new Fakes(allowance: allowance);
         f.Capturer.Captures = [Screen(1), Screen(2)];
-        var outcome = await f.Pipeline.AskAsync("what is this");
-        // The monitor with the pointer comes first.
-        Assert.StartsWith("screen 1", Assert.Single(f.Model.Requests[0].Images).Label);
+        var outcome = await f.Pipeline.AskAsync("compare both screens");
+        // The monitor with the pointer comes first, and is the only one the AI hears of.
+        Assert.Equal(f.Capturer.Captures[0].MonitorBounds, Assert.Single(f.Capturer.Asked));
+        Assert.StartsWith("user's screen (cursor is here)", Assert.Single(f.Model.Requests[0].Images).Label);
+        // It can't ask for the other one: there is no picture left for that.
+        Assert.Equal("compare both screens", f.Model.Requests[0].UserPrompt);
         Assert.Null(outcome!.WentWithoutPicture);
         Assert.Equal(["say:Hello."], Said(f));
     }

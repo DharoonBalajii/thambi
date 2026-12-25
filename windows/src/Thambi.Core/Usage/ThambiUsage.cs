@@ -190,6 +190,16 @@ public static class ThambiUsage
         _ => ServiceError,
     };
 
+    /// <summary>What the student can do about the failure that came most often; null when there is nothing to do.</summary>
+    public static string? Advice(string? label) => label switch
+    {
+        KeyRefused => "Sign in to Thambi again in Settings.",
+        OutOfCredit => "The Thambi server has run out of credit. Try again later.",
+        RateLimited => "Too many questions at once. Wait a minute and ask again.",
+        Offline or CannotReach => "Check the internet connection.",
+        _ => null,
+    };
+
     // ---------------------------------------------------------------- summaries for the Admin page
 
     /// <summary>The last <paramref name="count"/> days, oldest first, today last; days with nothing in them included.</summary>
@@ -232,6 +242,18 @@ public static class ThambiUsage
             TotalSeconds = arrived.Sum(e => e.Seconds),
             ByKind = arrived.GroupBy(e => e.Kind).ToDictionary(g => g.Key, g => (Answers: g.Count(), Rupees: g.Sum(e => e.Rupees))),
         };
+    }
+
+    /// <summary>What today came to: the first number is every answer, whatever it was for.</summary>
+    public static UsageDay Today(IReadOnlyList<UsageEvent> events, DateTimeOffset now, TimeZoneInfo? zone = null) => Days(events, 1, now, zone)[0];
+
+    /// <summary>The first moment of the first of the last <paramref name="count"/> days, for <see cref="Totals"/> over the same days as <see cref="Days"/>.</summary>
+    public static DateTimeOffset StartOf(int count, DateTimeOffset now, TimeZoneInfo? zone = null)
+    {
+        var here = zone ?? TimeZoneInfo.Local;
+        var first = TimeZoneInfo.ConvertTime(now, here).Date.AddDays(1 - Math.Max(count, 1));
+        while (here.IsInvalidTime(first)) first = first.AddMinutes(1);
+        return new DateTimeOffset(first, here.IsAmbiguousTime(first) ? here.GetAmbiguousTimeOffsets(first).Max() : here.GetUtcOffset(first));
     }
 
     /// <summary>Failures grouped by label, most frequent first.</summary>

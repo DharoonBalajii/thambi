@@ -1,6 +1,7 @@
 using Thambi.Core.Audio;
 using Thambi.Core.Input;
 using Thambi.Core.Memory;
+using Thambi.Core.Usage;
 
 namespace Thambi.Core.Ask;
 
@@ -9,8 +10,10 @@ namespace Thambi.Core.Ask;
 /// BuddyDictationManager's push-to-talk path:
 ///  • Pressed: stop any answer, open the microphone at once (audio is buffered), warm the voice,
 ///    and open the speech-to-text session in parallel;
-///  • Released: close the microphone, wait for the final text, fix it with the dictionary, ask;
-///  • Cancelled: another key was pressed while held; everything is dropped, nothing is sent.
+///  • Released: close the microphone, look at the screen while the last words are still on their way,
+///    wait for the final text, fix it with the dictionary, ask;
+///  • Cancelled: another key was pressed while held; everything is dropped, nothing is sent;
+///  • Escape and Ctrl + Alt + X: the answer stops, or the marks go.
 /// Signals come from the keyboard hook thread; the work runs on the thread pool.
 /// </summary>
 public sealed class PushToTalkSession
@@ -22,6 +25,9 @@ public sealed class PushToTalkSession
     private readonly IOverlayPresenter _overlay;
     private readonly ITextFileStore _dictionary;
     private readonly IThambiLog _log;
+    private readonly IQuestionTimes? _times;
+    private readonly Func<string, Task<bool>>? _answerHere;
+    private readonly Func<string, bool>? _isAnsweredHere;
     /// <summary>
     /// A fresh buffer per question. With one shared buffer, a quick second press was spoiled by the
     /// first question's finish resetting it (and by the first socket still attached to it).
@@ -32,9 +38,15 @@ public sealed class PushToTalkSession
     private CancellationTokenSource? _utterance;
     private Task<ITranscriptionSession?>? _opening;
 
+    /// <param name="answerHere">Does or answers on this PC what needs no AI (<see cref="LocalReply"/>). False when it goes to the AI.</param>
+    /// <param name="isAnsweredHere">Whether it would, without doing it: the words may not all be there yet.</param>
     public PushToTalkSession(IMicrophone microphone, ITranscriber transcriber, AskPipeline pipeline, ISpeechOutput speech,
-        IOverlayPresenter overlay, ITextFileStore dictionary, IThambiLog? log = null)
+        IOverlayPresenter overlay, ITextFileStore dictionary, IThambiLog? log = null, IQuestionTimes? times = null,
+        Func<string, Task<bool>>? answerHere = null, Func<string, bool>? isAnsweredHere = null)
     {
+        _isAnsweredHere = isAnsweredHere;
+        _times = times;
+        _answerHere = answerHere;
         _microphone = microphone;
         _transcriber = transcriber;
         _pipeline = pipeline;
@@ -63,7 +75,8 @@ public sealed class PushToTalkSession
         ShortcutSignal.Pressed => BeginAsync(),
         ShortcutSignal.Released => FinishAsync(),
         ShortcutSignal.Cancelled => CancelAsync(),
-        ShortcutSignal.Escape => StopAnswerAsync(),
+        ShortcutSignal.Escape => StopOrClearAsync(),
+        ShortcutSignal.ClearMarks => ClearMarksAsync(),
         ShortcutSignal.TypeQuestion => RaiseTypeQuestion(),
         _ => Task.CompletedTask,
     };
@@ -74,10 +87,18 @@ public sealed class PushToTalkSession
         return Task.CompletedTask;
     }
 
-    private Task StopAnswerAsync()
+    /// <summary>Escape stops the answer while there is one, and otherwise takes the marks off the screen: a
+    /// second Escape clears what the first one left. The key still reaches the app in front.</summary>
+    private Task StopOrClearAsync()
     {
-        // Escape stops the voice only while an answer is in progress (the key still reaches the app).
-        if (_pipeline.IsAnswerInProgress) _pipeline.Stop();
+        if (!_pipeline.IsAnswerInProgress) return ClearMarksAsync();
+        _pipeline.Stop();
+        return Task.CompletedTask;
+    }
+
+    private Task ClearMarksAsync()
+    {
+        if (_overlay.IsShowingMarks) _overlay.ClearMarks();
         return Task.CompletedTask;
     }
 
@@ -89,8 +110,8 @@ public sealed class PushToTalkSession
             if (_utterance is not null) return Task.CompletedTask;
             _utterance = utterance = new CancellationTokenSource();
         }
-        // Talking to Thambi again always stops whatever it was saying.
-        _pipeline.Stop();
+        // Talking to Thambi again always stops whatever it was saying. What it marked stays a while.
+        _pipeline.Interrupt();
         var audio = new AudioHandoffBuffer();
         _audio = audio;
         _overlay.SetStatus(BuddyStatus.Listening);
@@ -136,8 +157,11 @@ public sealed class PushToTalkSession
             _opening = null;
         }
         if (utterance is null || opening is null) return;
+        _times?.Began(TimedKind.Spoken);
         _microphone.Stop();
         _overlay.SetStatus(BuddyStatus.Thinking);
+        // Before anything is waited for: a next press drops these pictures, so they must not come after it.
+        if (opening.IsCompletedSuccessfully && opening.Result is { HeardSoFar: { Length: > 0 } heard } && _isAnsweredHere?.Invoke(heard) != true) _pipeline.LookAhead(heard);
 
         string transcript = "";
         var session = await opening.ConfigureAwait(false);
@@ -168,12 +192,15 @@ public sealed class PushToTalkSession
         }
         if (fixedTranscript.Length == 0)
         {
+            _pipeline.DropEarlyLook();
             _overlay.SetStatus(BuddyStatus.Idle);
             _overlay.ReturnToCursor();
             return;
         }
         _log.Info($"Transcript ready ({fixedTranscript.Length} chars)");
+        _times?.Reached(TimedStep.Transcript);
         TranscriptReady?.Invoke(fixedTranscript);
+        if (_answerHere is not null && await _answerHere(fixedTranscript).ConfigureAwait(false)) return;
         await _pipeline.AskAsync(fixedTranscript).ConfigureAwait(false);
     }
 

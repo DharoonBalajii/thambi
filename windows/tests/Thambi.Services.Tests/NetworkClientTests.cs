@@ -3,8 +3,10 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Thambi.Core;
 using Thambi.Core.Ai;
+using Thambi.Core.Privacy;
 using Thambi.Core.Routing;
 using Thambi.Services.Ai;
+using Thambi.Services.Net;
 using Thambi.Services.Speech;
 using Thambi.Services.Transcription;
 
@@ -97,6 +99,26 @@ public class AssemblyAITests
         using var nothing = new AssemblyAITranscriber(new MemorySecrets(), handler, cloudServer: () => "https://thambi.example.test");
         Assert.False(nothing.CanListen);
     }
+
+    [Fact]
+    public async Task APassThatComesTooLate_IsAFailure_SoThisPcHearsTheQuestion()
+    {
+        var secrets = new MemorySecrets();
+        secrets.Write(SecretKind.AssemblyAI, "aai-test-key");
+        var gate = new NetworkGate(() => new NetworkDoor.Switches(), () => new NetworkDoor.Places([]));
+        // What HttpClient throws when its time is up. A cancelled task would look like keys that were let go.
+        using var transcriber = new AssemblyAITranscriber(secrets, new FakeHandler(_ => throw new TaskCanceledException()), gate: gate);
+        await Assert.ThrowsAsync<TimeoutException>(() => transcriber.OpenAsync([], CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("""{"type":"Begin","id":"1","expires_at":1795709223}""", true)]
+    [InlineData("""{"type":"Turn","transcript":"Begin"}""", false)]
+    [InlineData("""{"type":"Error","error":"Begin"}""", false)]
+    [InlineData("""{"type":1}""", false)]
+    [InlineData("[]", false)]
+    [InlineData("Begin", false)]
+    public void TheServiceListens_OnceItSaysSo(string message, bool begins) => Assert.Equal(begins, AssemblyAITranscriber.IsBeginning(message));
 
     [Theory]
     [InlineData("Unauthorized Connection: Insufficient balance", true)]

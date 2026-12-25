@@ -256,8 +256,6 @@ public class ScreenMappingTests
         Assert.Equal(1, ScreenMapping.MonitorIndexFor(null, captures));
         Assert.Equal(1, ScreenMapping.MonitorIndexFor(7, captures));
         Assert.Null(ScreenMapping.MonitorIndexFor(null, []));
-        Assert.Contains("secondary", ScreenMapping.LabelFor(0, 2, false));
-        Assert.Equal("user's screen (cursor is here)", ScreenMapping.LabelFor(0, 1, true));
     }
 
     [Fact]

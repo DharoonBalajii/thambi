@@ -28,12 +28,12 @@ internal sealed class Fakes
     public readonly FakeNotes Notes = new();
     public readonly AskPipeline Pipeline;
 
-    public Fakes(IScreenEye? eye = null, DailyAllowance? allowance = null, IAnswerModel? typedModel = null)
+    public Fakes(IScreenEye? eye = null, DailyAllowance? allowance = null, IAnswerModel? typedModel = null, ITextLineFinder? textLines = null, TimeProvider? clock = null)
     {
         Speech = new FakeSpeech(Events);
         Overlay = new FakeOverlay(Events);
         Pipeline = new AskPipeline(Capturer, new NoMaps(), Model, Speech, Overlay, Library, Memory, Dictionary, Settings, Notes,
-            delay: (_, token) => Task.Delay(Timeout.Infinite, token), drawings: Drawings, eye: eye, allowance: allowance, typedModel: typedModel);
+            drawings: Drawings, eye: eye, allowance: allowance, typedModel: typedModel, textLines: textLines, clock: clock);
         Drawings.Changed += isNew => Events.Add(isNew ? "draw" : $"part:{Drawings.PartsShown?.ToString() ?? "all"}");
     }
 
@@ -45,13 +45,30 @@ internal sealed class Fakes
             [new ScreenCapture([0xFF, 0xD8], "user's screen (cursor is here)", true, new RectD(0, 0, 2304, 1440), 2, 1152, 720)];
         /// <summary>How often somebody asked to see the screen.</summary>
         public int Looks { get; private set; }
+        /// <summary>How often pictures were given back.</summary>
+        public int Taken { get; private set; }
+        /// <summary>Cancelled once nobody wants the last pictures any more.</summary>
+        public CancellationToken LastToken { get; private set; }
         /// <summary>What happens on the PC while the pictures are being taken.</summary>
         public Action? Meanwhile { get; set; }
-        public Task<IReadOnlyList<ScreenCapture>> CaptureAllAsync(int maxDimension, CancellationToken cancellationToken)
+        /// <summary>The monitors somebody asked for, the last time.</summary>
+        public IReadOnlyList<RectD> Asked { get; private set; } = [];
+
+        public ScreenPlaces Places() => new(Captures.Select(capture => capture.MonitorBounds).ToArray(),
+            Captures.Select((capture, i) => capture.IsCursorScreen ? i : (int?)null).FirstOrDefault(i => i is not null));
+
+        public Task<IReadOnlyList<ScreenCapture>> CaptureAllAsync(int maxDimension, CancellationToken cancellationToken) =>
+            CaptureAsync(Captures.Select(capture => capture.MonitorBounds).ToArray(), maxDimension, cancellationToken);
+
+        public Task<IReadOnlyList<ScreenCapture>> CaptureAsync(IReadOnlyList<RectD> monitors, int maxDimension, CancellationToken cancellationToken)
         {
             Looks++;
+            Asked = monitors;
+            LastToken = cancellationToken;
             Meanwhile?.Invoke();
-            return Task.FromResult(Captures);
+            var pictures = monitors.Select(monitor => Captures.First(capture => capture.MonitorBounds == monitor)).ToArray();
+            Taken++;
+            return Task.FromResult<IReadOnlyList<ScreenCapture>>(pictures);
         }
     }
 
@@ -63,6 +80,12 @@ internal sealed class Fakes
     internal sealed class FakeModel : IAnswerModel
     {
         public string Answer { get; set; } = "Hello.";
+        /// <summary>What is answered before <see cref="Answer"/>, one for each question.</summary>
+        public readonly Queue<string> AnswersFirst = new();
+        /// <summary>This much of the answer arrives, and the rest only once <see cref="Rest"/> is done.</summary>
+        public string? Beginning { get; set; }
+        public TaskCompletionSource? Rest { get; set; }
+        public bool WasCutOff { get; set; }
         public Exception? Failure { get; set; }
         /// <summary>Thrown only for a question that comes with a picture.</summary>
         public Exception? PictureFailure { get; set; }
@@ -77,7 +100,11 @@ internal sealed class Fakes
             Meanwhile?.Invoke();
             if (Failure is not null) throw Failure;
             if (PictureFailure is not null && request.Images.Count > 0) throw PictureFailure;
-            return new AnswerResult(Answer, new TokenUsage(10, 0, 0, 5));
+            if (Beginning is not null) onTextChunk?.Invoke(Beginning);
+            if (Rest is not null) await Rest.Task.WaitAsync(cancellationToken);
+            var answer = AnswersFirst.TryDequeue(out var next) ? next : Answer;
+            onTextChunk?.Invoke(answer);
+            return new AnswerResult(answer, new TokenUsage(10, 0, 0, 5)) { WasCutOff = WasCutOff };
         }
     }
 
@@ -97,6 +124,13 @@ internal sealed class Fakes
                 if (Gate is not null) await Gate.Task.WaitAsync(cancellationToken);
             }
         }
+        /// <summary>Says each chunk as it comes, like the real voice.</summary>
+        public async Task SpeakAsItComesAsync(IAsyncEnumerable<SpeechChunk> chunks, CancellationToken cancellationToken)
+        {
+            events.Add("early voice");
+            await foreach (var chunk in chunks.WithCancellation(cancellationToken)) await SpeakAsync([chunk], cancellationToken);
+        }
+
         public void Stop() => events.Add("speech-stop");
         public void WarmUp() => events.Add("warm");
     }
@@ -108,10 +142,39 @@ internal sealed class Fakes
         public readonly List<ScreenMark> Marks = [];
         public void SetStatus(BuddyStatus status) { Status = status; events.Add("status:" + status); }
         public void SetListeningLevel(double level) { }
-        public void PointAt(ResolvedPointTarget target, ScreenCapture capture) { Points.Add(target); events.Add("point:" + target.Label); }
-        public void ShowMark(ScreenMark mark, ScreenCapture capture) { Marks.Add(mark); events.Add("mark:" + mark.Label); }
-        public void ClearMarks() => events.Add("clear-marks");
+        /// <summary>The monitor of each of <see cref="Points"/>.</summary>
+        public readonly List<RectD> PointedOn = [];
+        public void PointAt(ResolvedPointTarget target, ScreenCapture capture)
+        {
+            Points.Add(target);
+            PointedOn.Add(capture.MonitorBounds);
+            events.Add("point:" + target.Label);
+        }
         public void ReturnToCursor() => events.Add("return");
+
+        public bool IsShowingMarks { get; set; }
+        public MarkPage? Page { get; set; }
+        /// <summary>What the overlay says about the marks of earlier answers.</summary>
+        public string? KeptMarksNote { get; set; }
+        /// <summary>What happens when the overlay is asked about them.</summary>
+        public Action? Meanwhile { get; set; }
+        public MarkPage? PageInFront() => Page;
+        public Task<string?> MarksForQuestionAsync(IReadOnlyList<ScreenCapture> captures, IReadOnlyList<ScreenBusynessMap?> maps, MarkPage? page, bool looksAgain = false)
+        {
+            events.Add($"question:{captures.Count},{maps.Count}{(page is null ? "" : ",page")}{(looksAgain ? ",again" : "")}");
+            Meanwhile?.Invoke();
+            return Task.FromResult(KeptMarksNote);
+        }
+        public void ExpectMarks(int count) => events.Add($"expect:{count}");
+        public void ShowMark(ScreenMark mark, ScreenBusynessMap? layoutMap, bool withBuddy)
+        {
+            Marks.Add(mark);
+            events.Add((withBuddy ? "mark:" : "mark-alone:") + mark.Label);
+        }
+        public void AnswerEnded() => events.Add("marks-ended");
+        public void AnswerStopped() => events.Add("marks-stopped");
+        public void AnswerInterrupted() => events.Add("marks-interrupted");
+        public void ClearMarks() { IsShowingMarks = false; events.Add("clear-marks"); }
     }
 
     internal sealed class FakeLibrary : IStudyLibrarySearch
@@ -119,8 +182,14 @@ internal sealed class Fakes
         public bool IsEmpty { get; set; } = true;
         public IReadOnlyList<StudySource> Sources { get; set; } = [];
         public bool IsRelevant { get; set; }
-        public Task<(IReadOnlyList<StudySource> Sources, bool IsRelevant)> FindSourcesAsync(string question, string? subject, int limit, CancellationToken cancellationToken) =>
-            Task.FromResult((Sources, IsRelevant));
+        public string? LastSearch { get; private set; }
+        public bool DroppedWeakOnes { get; private set; }
+        public Task<(IReadOnlyList<StudySource> Sources, bool IsRelevant)> FindSourcesAsync(string question, string? subject, int limit, CancellationToken cancellationToken, bool dropsWeakOnes = false)
+        {
+            LastSearch = question;
+            DroppedWeakOnes = dropsWeakOnes;
+            return Task.FromResult((Sources, IsRelevant));
+        }
         public string? SubjectMemoryFor(string? scope, IReadOnlyList<StudySource> sources) => null;
     }
 
@@ -172,6 +241,19 @@ public class AskPipelineTests
     }
 
     [Fact]
+    public async Task AMarkAfterTheLastWords_IsShownWithThem()
+    {
+        var f = new Fakes();
+        f.Model.Answer = "one sentence. [POINT:1,2:a] [MARK:box:1,2,30,40:b]";
+        var outcome = await f.Pipeline.AskAsync("where is it");
+        Assert.Equal(1, outcome!.MarkCount);
+        Assert.Single(f.Overlay.Marks);
+        // The buddy points, so the mark draws itself.
+        Assert.Equal(["point:a", "mark-alone:b", "say:one sentence."],
+            f.Events.Where(e => e.StartsWith("point:") || e.StartsWith("mark:") || e.StartsWith("mark-alone:") || e.StartsWith("say:")));
+    }
+
+    [Fact]
     public async Task Request_CarriesScreensLabelsHistoryAndRouting()
     {
         var f = new Fakes();
@@ -186,18 +268,22 @@ public class AskPipelineTests
         var second = f.Model.Requests[1];
         Assert.Equal(ModelRouter.HaikuModelId, second.Model);   // the server chooses; the app always sends the placeholder
         Assert.Equal([new ConversationTurn("what is this", "Hello.")], second.History);
-        Assert.EndsWith("(shortened)", f.Pipeline.History[^1].AssistantText);
+        // A long answer is remembered whole, and goes along with its beginning.
+        Assert.Equal(f.Model.Answer.Trim(), f.Pipeline.History[^1].AssistantText);
+        await f.Pipeline.AskAsync("and why");
+        Assert.EndsWith("(shortened)", f.Model.Requests[2].History[^1].AssistantText);
         // "Do it for me" is not shipped, so the prompt doesn't mention it.
-        Assert.DoesNotContain("do it for me", first.SystemPrompt, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("do it for me", first.SystemPrompt + first.PersonalInstructions, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public async Task History_IsCapped()
     {
         var f = new Fakes();
-        for (var i = 0; i < AskPipeline.MaximumHistoryExchanges + 3; i++) await f.Pipeline.AskAsync($"question {i}");
-        Assert.Equal(AskPipeline.MaximumHistoryExchanges, f.Pipeline.History.Count);
-        Assert.Equal("question 3", f.Pipeline.History[0].UserText);
+        for (var i = 0; i < HistoryWindow.Most + 3; i++) await f.Pipeline.AskAsync($"question {i}");
+        // Four go at once, so the start of the conversation stays the same for the next questions.
+        Assert.Equal(9, f.Pipeline.History.Count);
+        Assert.Equal("question 4", f.Pipeline.History[0].UserText);
     }
 
     [Fact]
@@ -250,13 +336,16 @@ public class AskPipelineTests
         f.Library.Sources = [new StudySource(1, Guid.NewGuid(), "DBMS notes", "DBMS", 3, "Third normal form removes transitive dependency.", 1)];
         f.Library.IsRelevant = false;
         await f.Pipeline.AskAsync("what is 3nf");
-        Assert.Null(f.Model.Requests[0].DocumentText);
+        Assert.Null(f.Model.Requests[0].PassagesText);
+        Assert.True(f.Library.DroppedWeakOnes);
 
         f.Settings.StudyMode = StudyMode.Restricted;
         var outcome = await f.Pipeline.AskAsync("what is 3nf");
         Assert.Equal(1, outcome!.LibrarySourceCount);
-        Assert.Contains("transitive dependency", f.Model.Requests[1].DocumentText);
-        Assert.False(f.Model.Requests[1].CachesDocumentText);
+        // In a block of its own that is never kept: the next question has other passages.
+        Assert.Contains("transitive dependency", f.Model.Requests[1].PassagesText);
+        Assert.Null(f.Model.Requests[1].DocumentText);
+        Assert.False(f.Library.DroppedWeakOnes);
     }
 
     [Fact]
@@ -344,14 +433,86 @@ public class AskPipelineTests
     }
 
     [Fact]
-    public async Task Marks_ClearWhenTheNextQuestionStarts()
+    public async Task TheOverlay_HearsOfAQuestionAndItsMarksInOrder()
+    {
+        var f = new Fakes();
+        f.Overlay.Page = new MarkPage(1, new RectD(0, 0, 800, 600), [new RectD(0, 0, 2304, 1440)]);
+        f.Model.Answer = "Look there. [MARK:box:10,10,300,40:title] [POINT:300,200:file] And here. [MARK:circle:100,100,40:spot] Done.";
+        await f.Pipeline.AskAsync("mark the spot");
+        var heard = f.Events.Where(e => e.StartsWith("question") || e.StartsWith("expect") || e.StartsWith("mark") || e.StartsWith("point")).ToList();
+        // The buddy points at the file, so the box beside it draws itself.
+        Assert.Equal(["marks-interrupted", "question:1,0,page", "expect:2", "point:file", "mark-alone:title", "mark:spot", "marks-ended"], heard);
+        // How long marks stay is decided by the overlay. The next question does not wipe them.
+        Assert.DoesNotContain("clear-marks", f.Events);
+    }
+
+    [Fact]
+    public async Task KeptMarks_AreLookedAtAndNamedInTheQuestion()
+    {
+        var f = new Fakes { Settings = { MarkOptions = new MarkOptions { PrefersMarks = true } } };
+        f.Overlay.IsShowingMarks = true;
+        f.Overlay.KeptMarksNote = " (kept)";
+        await f.Pipeline.AskAsync("what about number 2");
+        // With marks on the screen the page under them is compared, so the map of the picture is needed first.
+        Assert.Contains("question:1,1", f.Events);
+        Assert.Equal("what about number 2 (kept)" + TimedTags.PreferMarksNote, f.Model.Requests[0].UserPrompt);
+    }
+
+    [Fact]
+    public async Task StoppedWhileTheQuestionIsPrepared_NoMarkComesLater()
     {
         var f = new Fakes();
         f.Model.Answer = "Here. [MARK:circle:100,100,40:spot]";
-        await f.Pipeline.AskAsync("mark the spot");
-        f.Events.Clear();
-        await f.Pipeline.AskAsync("next");
-        Assert.Contains("clear-marks", f.Events);
+        f.Overlay.Meanwhile = f.Pipeline.Stop;
+        Assert.Null(await f.Pipeline.AskAsync("mark the spot"));
+        Assert.Empty(f.Overlay.Marks);
+        Assert.Equal("marks-stopped", f.Events.Last(e => e.StartsWith("marks") || e.StartsWith("question")));
+        Assert.Empty(f.Model.Requests);
+    }
+
+    private sealed class Lines(Func<Task<IReadOnlyList<RectD>>> find) : ITextLineFinder
+    {
+        public int Reads { get; private set; }
+        public Task<IReadOnlyList<RectD>> FindAsync(ScreenCapture capture, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return find();
+        }
+    }
+
+    [Fact]
+    public async Task Marks_FitTheLineOfTextThatIsThere()
+    {
+        // One line, a little beside the box the AI gave.
+        var lines = new Lines(() => Task.FromResult<IReadOnlyList<RectD>>([new RectD(14, 16, 280, 24)]));
+        var f = new Fakes(textLines: lines);
+        f.Model.Answer = "Look at the title. [MARK:box:10,10,300,40:title] Done.";
+        await f.Pipeline.AskAsync("where is the title");
+        Assert.Equal(1, lines.Reads);
+        Assert.Equal(new RectD(11, 13, 286, 30), Assert.Single(f.Overlay.Marks).LocalRect);
+    }
+
+    [Fact]
+    public async Task Lines_ThatComeTooLateOrNotAtAll_ChangeNothing()
+    {
+        foreach (var find in new Func<Task<IReadOnlyList<RectD>>>[] { () => new TaskCompletionSource<IReadOnlyList<RectD>>().Task, () => throw new InvalidOperationException("unreadable") })
+        {
+            var f = new Fakes(textLines: new Lines(find));
+            f.Model.Answer = "Look at the title. [MARK:box:10,10,300,40:title] Done.";
+            await f.Pipeline.AskAsync("where is the title");
+            Assert.False(Assert.Single(f.Overlay.Marks).FitsExactly);
+        }
+    }
+
+    [Fact]
+    public async Task Lines_AreOnlyReadForMarksThatCanFitThem()
+    {
+        var lines = new Lines(() => Task.FromResult<IReadOnlyList<RectD>>([]));
+        var f = new Fakes(textLines: lines);
+        f.Model.Answer = "Here. [MARK:circle:100,100,40:spot]";
+        await f.Pipeline.AskAsync("where is it");
+        Assert.Equal(0, lines.Reads);
+        Assert.Single(f.Overlay.Marks);
     }
 
     [Fact]
@@ -465,6 +626,27 @@ public class PushToTalkSessionTests
         Assert.True(stt.Session.Disposed);
         Assert.Equal("the Kerberos protocol", heard);
         Assert.Equal("the Kerberos protocol", f.Model.Requests.Single().UserPrompt);
+    }
+
+    [Fact]
+    public async Task WhatIsAnsweredOnThisPc_IsNotAsked()
+    {
+        var (f, _, stt, _) = Make();
+        var heard = new List<string>();
+        var session = new PushToTalkSession(new FakeMicrophone(), stt, f.Pipeline, f.Speech, f.Overlay, f.Dictionary, answerHere: words =>
+        {
+            heard.Add(words);
+            return Task.FromResult(words == "stop");
+        });
+        foreach (var said in new[] { "stop", "stop words" })
+        {
+            stt.Transcript = said;
+            await session.Handle(ShortcutSignal.Pressed);
+            await session.Handle(ShortcutSignal.Released);
+        }
+        Assert.Equal(["stop", "stop words"], heard);
+        Assert.Equal("stop words", f.Model.Requests.Single().UserPrompt);
+        Assert.Equal(1, f.Capturer.Looks);
     }
 
     private sealed class DeafTranscriber(Exception error) : ITranscriber
@@ -593,5 +775,34 @@ public class PushToTalkSessionTests
         await session.Handle(ShortcutSignal.Escape);
         Assert.Null(await ask);
         Assert.Equal(BuddyStatus.Idle, f.Overlay.Status);
+    }
+
+    [Fact]
+    public async Task Escape_StopsTheAnswerFirst_AndClearsTheMarksNext()
+    {
+        var (f, _, _, session) = Make();
+        f.Overlay.IsShowingMarks = true;
+        f.Speech.Gate = new TaskCompletionSource();
+        var ask = f.Pipeline.AskAsync("tell me a story");
+        await AskPipelineTests.WaitUntil(() => f.Overlay.Status == BuddyStatus.Speaking);
+        await session.Handle(ShortcutSignal.Escape);
+        Assert.Null(await ask);
+        Assert.Contains("marks-stopped", f.Events);
+        Assert.DoesNotContain("clear-marks", f.Events);
+        await session.Handle(ShortcutSignal.Escape);
+        await session.Handle(ShortcutSignal.Escape); // nothing left to clear
+        Assert.Single(f.Events, "clear-marks");
+    }
+
+    [Fact]
+    public async Task HoldingTheKeys_LeavesTheMarks_SoTheShortcutCanClearThem()
+    {
+        var (f, _, _, session) = Make();
+        f.Overlay.IsShowingMarks = true;
+        foreach (var signal in new[] { ShortcutSignal.Pressed, ShortcutSignal.Cancelled, ShortcutSignal.ClearMarks }) await session.Handle(signal);
+        Assert.Contains("marks-interrupted", f.Events);
+        Assert.DoesNotContain("marks-stopped", f.Events);
+        Assert.Single(f.Events, "clear-marks");
+        Assert.Empty(f.Model.Requests);
     }
 }

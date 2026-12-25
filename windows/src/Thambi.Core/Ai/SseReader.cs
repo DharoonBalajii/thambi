@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Thambi.Core.Ask;
 
 namespace Thambi.Core.Ai;
 
@@ -57,6 +58,8 @@ public sealed class SseReader
     public string Text => _text.ToString();
     public TokenUsage Usage { get; private set; } = new();
     public bool IsDone { get; private set; }
+    /// <summary>The stream said that the answer reached the most it may be long.</summary>
+    public bool WasCutOff { get; private set; }
     /// <summary>An error event from the stream ("overloaded_error" ...), if one arrived.</summary>
     public string? ErrorType { get; private set; }
 
@@ -102,6 +105,12 @@ public sealed class SseReader
                          && delta.TryGetProperty("text", out var chunk) && chunk.GetString() is { } text:
                     _text.Append(text);
                     return text;
+                case "message_delta"
+                    when root.TryGetProperty("delta", out var end) && end.ValueKind == JsonValueKind.Object
+                         && end.TryGetProperty("stop_reason", out var reason) && reason.ValueKind == JsonValueKind.String
+                         && reason.GetString() == CutOffAnswer.StopReason:
+                    WasCutOff = true;
+                    return null;
                 case "message_stop":
                     IsDone = true;
                     return null;

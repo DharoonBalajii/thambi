@@ -9,7 +9,8 @@ namespace Thambi.Services.Ai;
 /// <summary>One small AI request outside the chat: the study features each send one and read its text (StudyAI on the Mac).</summary>
 internal static class StudyAi
 {
-    /// <summary>One answer from Haiku. What is sent changes every time, so nothing of it is cached.</summary>
+    /// <summary>One answer from Haiku.</summary>
+    /// <param name="document">The student's text this is about. It changes every time, so it is never kept by the AI service.</param>
     public static async Task<(string Text, double Rupees)> CompleteAsync(IAnswerModel model, string system, string? document, string prompt,
         int maximumOutputTokens, CancellationToken cancellationToken, IReadOnlyList<LabeledImage>? images = null)
     {
@@ -19,8 +20,7 @@ internal static class StudyAi
             SystemPrompt = system,
             UserPrompt = prompt,
             Images = images ?? [],
-            DocumentText = document,
-            CachesDocumentText = false,
+            PassagesText = document,
             MaximumOutputTokens = maximumOutputTokens,
         }, null, cancellationToken).ConfigureAwait(false);
         return (TimedTags.WithoutLeakedReasoning(reply.Text), reply.Usage.Rupees);

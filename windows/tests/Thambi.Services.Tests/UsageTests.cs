@@ -3,6 +3,7 @@ using Thambi.Core;
 using Thambi.Core.Ai;
 using Thambi.Core.Usage;
 using Thambi.Services.Ai;
+using Thambi.Services.Storage;
 using Thambi.Services.Usage;
 
 namespace Thambi.Services.Tests;
@@ -182,5 +183,38 @@ public class MeteredAnswerModelTests
         Assert.Equal("Offline", Label(new HttpIOException(HttpRequestError.ResponseEnded)));
         Assert.Equal("Network error", Label(new HttpRequestException("a private address")));
         Assert.Equal("Other error", Label(new InvalidOperationException("x")));
+    }
+}
+
+public class StorageSizesTests
+{
+    [Fact]
+    public void EachPart_IsCountedOnce()
+    {
+        using var folder = new TempFolder();
+        var paths = new AppPaths(folder.Path);
+        paths.EnsureCreated();
+        var speech = folder.File("Models");
+        Directory.CreateDirectory(Path.Combine(speech, "voice"));
+        Directory.CreateDirectory(folder.File("Library2")); // begins like the library, and is not in it
+        void Write(string file, int bytes) => File.WriteAllBytes(file, new byte[bytes]);
+        Write(Path.Combine(paths.LibraryDirectory, "a.json"), 100);
+        Write(Path.Combine(paths.NotesDirectory, "a.md"), 20);
+        Write(Path.Combine(speech, "voice", "model.onnx"), 3_000);
+        Write(paths.UsageFile, 4);
+        Write(paths.TimingsFile, 3);
+        Write(paths.SettingsFile, 5);
+        Write(Path.Combine(folder.File("Library2"), "b"), 1);
+
+        var sizes = StorageSizes.Measure(paths, speech);
+        Assert.Equal(new StorageSizes(Library: 100, Notes: 20, Speech: 3_000, Usage: 7, Other: 6), sizes);
+        Assert.Equal(3_133, sizes.Total);
+    }
+
+    [Fact]
+    public void AFolderThatIsNotThere_TakesNothing()
+    {
+        using var folder = new TempFolder();
+        Assert.Equal(0, StorageSizes.Measure(new AppPaths(folder.File("gone")), folder.File("Models")).Total);
     }
 }
