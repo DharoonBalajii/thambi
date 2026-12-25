@@ -2,5 +2,10 @@
     x:Class="Thambi.App.Pages.SettingsSections.AppearanceSection"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Spacing="6" />
+    <StackPanel Spacing="6">
+        <TextBlock Text="Appearance" Style="{StaticResource ThambiSectionTitleStyle}" />
+        <RadioButtons x:Name="Choices" SelectionChanged="OnChosen" AutomationProperties.Name="Appearance" />
+        <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Auto follows Windows. This changes the study window only." />
+        <TextBlock x:Name="ProblemText" TextWrapping="Wrap" Foreground="{ThemeResource ThambiDangerBrush}" Visibility="Collapsed" />
+    </StackPanel>
 </UserControl>

@@ -17,7 +17,7 @@
             <TextBlock x:Name="TitleText" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
                 <Button x:Name="CopyButton" Content="Copy" Click="OnCopy" Padding="10,4" />
-                <Button Content="Save" Click="OnSave" Padding="10,4" />
+                <Button x:Name="SaveButton" Content="Save" Click="OnSave" Padding="10,4" />
             </StackPanel>
         </Grid>
 

@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Thambi.App.Controls;
 using Thambi.Core.Chat;
 using Thambi.Core.Privacy;
 using Thambi.Services.Social;
@@ -70,6 +71,9 @@ public sealed partial class OnlineFriendsPanel : UserControl
 
         Loaded += (_, _) =>
         {
+            // Loaded can come twice in a row.
+            Store.Changed -= OnChanged;
+            Store.Notice -= OnNotice;
             Store.Changed += OnChanged;
             Store.Notice += OnNotice;
             Refresh();
@@ -249,14 +253,13 @@ public sealed partial class OnlineFriendsPanel : UserControl
     {
         var confirm = new ContentDialog
         {
-            XamlRoot = XamlRoot,
             Title = "Leave online friends?",
             Content = "Your profile, friend list and waiting messages are removed from the server, and your messages and chat key are deleted from this PC. This can't be undone.",
             PrimaryButtonText = "Leave and delete",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await PageDialog.ShowAsync(this, confirm) != ContentDialogResult.Primary) return;
         _selected = null;
         await Store.LeaveAndForgetAsync();
     }
@@ -427,28 +430,26 @@ public sealed partial class OnlineFriendsPanel : UserControl
         });
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
             Title = $"Safety code with {friend.Name}",
             Content = body,
             PrimaryButtonText = Store.IsChecked(friend) ? "" : "They match",
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Store.MarkChecked(friend);
+        if (await PageDialog.ShowAsync(this, dialog) == ContentDialogResult.Primary) Store.MarkChecked(friend);
     }
 
     private async Task RemoveAsync(OnlineChat.Person friend)
     {
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot,
             Title = $"Remove {friend.Name}?",
             Content = "Your messages with them are deleted from this PC.",
             PrimaryButtonText = "Remove",
             CloseButtonText = "Keep",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await PageDialog.ShowAsync(this, dialog) != ContentDialogResult.Primary) return;
         _selected = null;
         await Store.RemoveAsync(friend.Code);
     }

@@ -1,0 +1,40 @@
+<UserControl
+    x:Class="Thambi.App.Controls.CommandPalette"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    TabFocusNavigation="Cycle"
+    PreviewKeyDown="OnPreviewKeyDown">
+    <Grid>
+        <!-- A click beside the box closes it. -->
+        <Border Background="{ThemeResource SmokeFillColorDefaultBrush}" Tapped="OnOutsideTapped" />
+
+        <Border
+            MaxWidth="580"
+            Margin="24,48,24,24"
+            VerticalAlignment="Top"
+            Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+            BorderBrush="{ThemeResource SurfaceStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="8">
+            <Grid RowSpacing="8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBox
+                    x:Name="QueryBox"
+                    PlaceholderText="Find a page, file, note, card or passage"
+                    IsSpellCheckEnabled="False"
+                    MaxLength="200"
+                    TextChanged="OnQueryChanged"
+                    AutomationProperties.Name="Search Thambi" />
+                <TextBlock x:Name="StatusText" Grid.Row="1" Margin="10,4,10,8" Style="{StaticResource ThambiHintStyle}" Visibility="Collapsed" />
+                <ScrollViewer x:Name="Scroller" Grid.Row="2" MaxHeight="420">
+                    <StackPanel x:Name="Results" Spacing="1" />
+                </ScrollViewer>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

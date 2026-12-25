@@ -2,9 +2,51 @@
     x:Class="Thambi.App.Pages.SkillsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Page.Resources>
+        <!-- Pieces of the rows, which are made in code. Here, because only XAML follows light, dark and high contrast. -->
+        <DataTemplate x:Key="RowBorder">
+            <Border Padding="14,10" CornerRadius="8" BorderThickness="1"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" />
+        </DataTemplate>
+        <DataTemplate x:Key="JobBar">
+            <ProgressBar Maximum="1" Foreground="{ThemeResource ThambiCoolBrush}" />
+        </DataTemplate>
+    </Page.Resources>
     <ScrollViewer>
         <StackPanel Padding="32,16,32,24" Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
             <TextBlock Text="Skills" Style="{StaticResource ThambiPageTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="A request you make often, saved under a name. Type / on Ask to use one, or choose it here: it is put in the question box, and nothing is sent before you send it. {topic} and {subject} are filled in for you." />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="New skill" Click="OnNewSkill" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                <Button Content="Import" Click="OnImport" ToolTipService.ToolTip="A skills file from a friend. Only names and wording are read." />
+                <Button x:Name="ExportButton" Content="Export" Click="OnExport" ToolTipService.ToolTip="A file with your skills, to give to a friend." />
+            </StackPanel>
+            <TextBlock x:Name="NoSkillsText" TextWrapping="Wrap" Visibility="Collapsed" Text="No skills yet. Save a request you make often, like a quiz on {topic}, then type / on the Ask page to use it." />
+            <StackPanel x:Name="SkillsList" Spacing="6" />
+
+            <InfoBar x:Name="BlockedBar" IsOpen="False" IsClosable="False" Severity="Informational" Margin="0,16,0,0" />
+
+            <TextBlock Text="Routines" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Runs by itself while Thambi is open and saves a note. Each time uses 1 question and costs about ₹0.03. It pauses after three failures." />
+            <TextBox x:Name="RoutineBox" Header="New routine" PlaceholderText="Every evening at 7, summarise today's notes" MaxLength="2000"
+                     TextChanged="OnRoutineTyped" KeyDown="OnRoutineKeyDown" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ComboBox x:Name="RoutineSubjectBox" Header="Subject" MinWidth="220" SelectionChanged="OnRoutineSubjectChanged" />
+                <Button x:Name="AddRoutineButton" Content="Add" VerticalAlignment="Bottom" Click="OnAddRoutine" AutomationProperties.Name="Add the routine" />
+            </StackPanel>
+            <TextBlock x:Name="RoutineHint" Style="{StaticResource ThambiHintStyle}" Visibility="Collapsed" />
+            <StackPanel x:Name="RoutinesList" Spacing="6" />
+
+            <TextBlock Text="Longer jobs" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Done in parts, with the cost shown first and a limit it can't pass. It carries on after a stop, also when Thambi was closed." />
+            <!-- One below the other: with large text they don't fit side by side. -->
+            <DropDownButton x:Name="PackButton" Content="Revision pack for a subject">
+                <DropDownButton.Flyout>
+                    <MenuFlyout x:Name="PackMenu" />
+                </DropDownButton.Flyout>
+            </DropDownButton>
+            <Button x:Name="BankButton" Content="Answer a question bank" Click="OnQuestionBank" />
+            <StackPanel x:Name="JobsList" Spacing="6" />
         </StackPanel>
     </ScrollViewer>
 </Page>

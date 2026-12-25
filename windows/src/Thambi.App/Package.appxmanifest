@@ -5,7 +5,9 @@
   xmlns:uap6="http://schemas.microsoft.com/appx/manifest/uap/windows10/6"
   xmlns:uap11="http://schemas.microsoft.com/appx/manifest/uap/windows10/11"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap6 uap11 rescap">
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  IgnorableNamespaces="uap uap6 uap11 rescap com desktop">
 
   <!-- Publisher must match the signing certificate; change both before sharing a package. -->
   <Identity Name="Thambi.StudyBuddy" Publisher="CN=Thambi Dev" Version="0.1.0.0" />
@@ -35,12 +37,27 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
+      <!-- Windows starts Thambi, or tells the running one, when its notification is clicked
+           (AppNotifications.cs). The same id twice, and the arguments word for word: the Windows App
+           SDK looks for them. -->
+      <Extensions>
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="A59DDDF2-6B5F-4E29-A85C-ED5B6B1E3D45" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="Thambi.exe" DisplayName="Thambi" Arguments="----AppNotificationActivated:">
+              <com:Class Id="A59DDDF2-6B5F-4E29-A85C-ED5B6B1E3D45" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
     </Application>
   </Applications>
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <!-- Only openrouter.ai and streaming.assemblyai.com, plus the local voice server on 127.0.0.1:8789. -->
+    <!-- Every address, and what it is for, is in Thambi.Core/Privacy/NetworkDoor.cs. -->
     <Capability Name="internetClient" />
     <!-- Screenshots for questions, one frame per monitor, only while a question is being asked. -->
     <uap6:Capability Name="graphicsCapture" />

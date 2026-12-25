@@ -1,17 +1,17 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Navigation;
+using Thambi.App.Controls;
 using Thambi.Core.Planner;
 using Thambi.Services.Practice;
-using Windows.Storage.Pickers;
 
 namespace Thambi.App.Pages;
 
 /// <summary>Exam plans: today's tasks, a new plan from units and past papers, catch-up and calendar export.</summary>
 public sealed partial class PlanPage : Page
 {
-    private MainWindow? _window;
     private readonly HashSet<Guid> _chosenPapers = [];
+    /// <summary>Plans with "All days" open: every tick makes the cards again.</summary>
+    private readonly HashSet<Guid> _openDays = [];
 
     public PlanPage()
     {
@@ -22,8 +22,6 @@ public sealed partial class PlanPage : Page
         ExamDatePicker.MinDate = DateTimeOffset.Now.AddDays(1);
         Refresh();
     }
-
-    protected override void OnNavigatedTo(NavigationEventArgs e) => _window = e.Parameter as MainWindow;
 
     private void OnChanged() => DispatcherQueue.TryEnqueue(Refresh);
 
@@ -107,7 +105,7 @@ public sealed partial class PlanPage : Page
                 TextTrimming = TextTrimming.CharacterEllipsis,
             });
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var buttons = new WrapRow();
         var missed = store.MissedCount(plan);
         if (missed > 0)
         {
@@ -129,7 +127,9 @@ public sealed partial class PlanPage : Page
         buttons.Children.Add(remove);
         panel.Children.Add(buttons);
 
-        var days = new Expander { Header = "All days", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var days = new Expander { Header = "All days", HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = _openDays.Contains(plan.Id) };
+        days.Expanding += (_, _) => _openDays.Add(plan.Id);
+        days.Collapsed += (_, _) => _openDays.Remove(plan.Id);
         var list = new StackPanel { Spacing = 2 };
         foreach (var day in plan.Days.Where(d => d.Tasks.Count > 0))
         {
@@ -151,10 +151,8 @@ public sealed partial class PlanPage : Page
 
     private async Task ExportAsync(SavedStudyPlan plan)
     {
-        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = $"{plan.Subject} plan" };
-        picker.FileTypeChoices.Add("Calendar", [".ics"]);
-        if (_window is not null) WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(_window));
-        if (await picker.PickSaveFileAsync() is { } file) await File.WriteAllTextAsync(file.Path, App.Host.Plans.CalendarFile(plan));
+        var said = await SaveWindow.SaveAsync($"{plan.Subject} plan", "Calendar", ".ics", () => Task.FromResult(System.Text.Encoding.UTF8.GetBytes(App.Host.Plans.CalendarFile(plan))));
+        if (said is not null) App.Main.ShowNotice(said);
     }
 
     private static Style Hint => (Style)Application.Current.Resources["ThambiHintStyle"];

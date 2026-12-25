@@ -1,0 +1,25 @@
+<UserControl
+    x:Class="Thambi.App.Pages.SettingsSections.HighlightingSection"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="6">
+        <TextBlock Text="Highlighting" Style="{StaticResource ThambiSectionTitleStyle}" />
+        <TextBlock Style="{StaticResource ThambiHintStyle}" Text="What Thambi marks on your screen. Your own pen is always orange." />
+        <!-- The size of MarkSample. A narrow window makes it smaller, never larger. -->
+        <Border HorizontalAlignment="Left" MaxWidth="440" CornerRadius="8" Margin="0,6,0,6">
+            <Image x:Name="Preview" Stretch="Uniform" AutomationProperties.Name="A sample slide with Thambi's marks as you have chosen them" />
+        </Border>
+        <RadioButtons x:Name="ColorChoices" Header="Colour" MaxColumns="4" SelectionChanged="OnColorChosen" />
+        <RadioButtons x:Name="StyleChoices" Header="Style" MaxColumns="2" SelectionChanged="OnStyleChosen" />
+        <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Clean shapes, or slightly uneven ones like a teacher's pen." />
+        <RadioButtons x:Name="LineChoices" Header="Line" MaxColumns="3" SelectionChanged="OnLineChosen" />
+        <ToggleSwitch x:Name="BlinkToggle" Header="Blink" Toggled="OnBlinkToggled" />
+        <TextBlock Style="{StaticResource ThambiHintStyle}" Text="A new mark blinks softly, twice. Never when animations are off in Windows." />
+        <ComboBox x:Name="KeepBox" Header="Keep marks on screen" SelectionChanged="OnKeepChosen" MinWidth="260" />
+        <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Seven seconds are counted from when Thambi stops speaking." />
+        <ToggleSwitch x:Name="PreferToggle" Header="Prefer marks to the pointer" Toggled="OnPreferToggled" />
+        <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Thambi marks the part it talks about instead of pointing at it." />
+        <TextBlock x:Name="ClearingText" Style="{StaticResource ThambiHintStyle}" Margin="0,6,0,0" />
+        <TextBlock x:Name="ProblemText" TextWrapping="Wrap" Foreground="{ThemeResource ThambiDangerBrush}" Visibility="Collapsed" />
+    </StackPanel>
+</UserControl>

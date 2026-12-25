@@ -2,16 +2,22 @@
     x:Class="Thambi.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Thambi.App.Controls"
     Title="Thambi">
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid>
+    <!-- Light or dark is set here (Settings, Appearance). -->
+    <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="OnSearchShortcut" />
+        </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- Custom title bar: the mascot's colour and the app name. -->
@@ -34,6 +40,9 @@
             SelectionChanged="OnNavigationSelectionChanged"
             ItemInvoked="OnNavigationItemInvoked">
             <NavigationView.MenuItems>
+                <NavigationViewItem Content="Search" Tag="search" SelectsOnInvoked="False" ToolTipService.ToolTip="Search (Ctrl + K)">
+                    <NavigationViewItem.Icon><SymbolIcon Symbol="Find" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Today" Tag="today" x:Name="TodayItem">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="GoToToday" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
@@ -69,5 +78,13 @@
             </NavigationView.FooterMenuItems>
             <Frame x:Name="ContentFrame" />
         </NavigationView>
+
+        <!-- The welcome, or only the agreement: in place of everything else, until it is done. -->
+        <Frame x:Name="FrontFrame" Grid.Row="2" Visibility="Collapsed" />
+
+        <!-- A concept map being drawn, a revision being written or read aloud: below every page. -->
+        <controls:StudyExtrasBar x:Name="ExtrasBar" Grid.Row="3" />
+
+        <controls:CommandPalette x:Name="Palette" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed" />
     </Grid>
 </Window>

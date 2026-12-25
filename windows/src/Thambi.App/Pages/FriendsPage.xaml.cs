@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Thambi.App.Controls;
 using Thambi.Core.Privacy;
 using Thambi.Core.Social;
 using Thambi.Services.Social;
@@ -141,6 +142,8 @@ public sealed partial class FriendsPage : Page
             return;
         }
         ConversationPanel.Visibility = Visibility.Visible;
+        // It is being read, unless the window is closed or the online friends are in front.
+        if (WifiPanel.Visibility == Visibility.Visible && App.Main.AppWindow.IsVisible) Store.MarkRead(id);
         FriendNameText.Text = friend.Name;
         FriendStatusText.Text = StatusLine(friend);
         ShareDrawingButton.IsEnabled = Store.LastDrawing is not null;
@@ -216,10 +219,10 @@ public sealed partial class FriendsPage : Page
         var box = new ComboBox { ItemsSource = subjects, SelectedIndex = 0, MinWidth = 240 };
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = "Share flashcards", Content = box,
+            Title = "Share flashcards", Content = box,
             PrimaryButtonText = "Share", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary || box.SelectedItem is not string subject) return;
+        if (await PageDialog.ShowAsync(this, dialog) != ContentDialogResult.Primary || box.SelectedItem is not string subject) return;
         var cards = App.Host.Practice.Cards(subject).Take(StudySocial.MaximumSharedCards).Select(c => new SharedCard(c.Front, c.Back)).ToArray();
         Store.Send("", id, new StudySharedItem.Cards(subject, cards));
     }
@@ -234,10 +237,10 @@ public sealed partial class FriendsPage : Page
         if (_selected is not { } id || Store.Friend(id) is not { } friend) return;
         var dialog = new ContentDialog
         {
-            XamlRoot = XamlRoot, Title = $"Remove {friend.Name}?", Content = "Your messages with them are deleted from this PC.",
+            Title = $"Remove {friend.Name}?", Content = "Your messages with them are deleted from this PC.",
             PrimaryButtonText = "Remove", CloseButtonText = "Keep", DefaultButton = ContentDialogButton.Close,
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await PageDialog.ShowAsync(this, dialog) != ContentDialogResult.Primary) return;
         _selected = null;
         Store.Remove(id);
     }

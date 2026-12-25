@@ -1,0 +1,66 @@
+<UserControl
+    x:Class="Thambi.App.Controls.StudyExtrasBar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Thambi.App.Controls">
+    <UserControl.Resources>
+        <Style x:Key="ExtrasLineStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="14,8" />
+        </Style>
+        <Style x:Key="ExtrasWorkStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{ThemeResource ThambiCoolBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel Spacing="4" Margin="12,4,12,12">
+        <InfoBar x:Name="MapProblem" Severity="Warning" IsOpen="False" CloseButtonClick="OnMapProblemRead" />
+        <InfoBar x:Name="RevisionProblem" Severity="Warning" IsOpen="False" CloseButtonClick="OnRevisionProblemRead" />
+
+        <Border x:Name="MapWork" Style="{StaticResource ExtrasLineStyle}" Visibility="Collapsed">
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ProgressRing x:Name="MapRing" IsActive="False" Width="16" Height="16" Foreground="{ThemeResource ThambiCoolBrush}" AutomationProperties.Name="Drawing" />
+                <TextBlock x:Name="MapWorkText" Grid.Column="1" Style="{StaticResource ExtrasWorkStyle}" />
+                <Button Grid.Column="2" Content="Stop" Click="OnStopMap" AutomationProperties.Name="Stop drawing the concept map" />
+            </Grid>
+        </Border>
+
+        <Border x:Name="RevisionWork" Style="{StaticResource ExtrasLineStyle}" Visibility="Collapsed">
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ProgressRing x:Name="RevisionRing" IsActive="False" Width="16" Height="16" Foreground="{ThemeResource ThambiCoolBrush}" AutomationProperties.Name="Writing" />
+                <TextBlock x:Name="RevisionWorkText" Grid.Column="1" Style="{StaticResource ExtrasWorkStyle}" />
+                <Button Grid.Column="2" Content="Stop" Click="OnStopWriting" AutomationProperties.Name="Stop writing the revision" />
+            </Grid>
+        </Border>
+
+        <!-- The revision that is read aloud. -->
+        <Border x:Name="Player" Style="{StaticResource ExtrasLineStyle}" Visibility="Collapsed">
+            <controls:WrapRow>
+                <StackPanel MaxWidth="320" MinWidth="160">
+                    <TextBlock x:Name="PlayingTitle" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="PlayingPlace" Style="{StaticResource ThambiHintStyle}" />
+                </StackPanel>
+                <Button x:Name="ShowTextButton" Content="Show the text" Click="OnShowText" />
+                <Button Content="Back one part" Click="OnBack" />
+                <Button x:Name="PauseButton" Content="Pause" Click="OnPause" MinWidth="80" />
+                <Button x:Name="NextButton" Content="Next part" Click="OnNext" />
+                <Button Content="Stop" Click="OnStop" AutomationProperties.Name="Stop reading" />
+            </controls:WrapRow>
+        </Border>
+    </StackPanel>
+</UserControl>

@@ -6,6 +6,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Each project gets a packages.lock.json with every package it uses and its checksum. Commit them. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- The portable layers target plain .NET 10 (LTS) so they build and test on macOS/Linux too. -->
     <ThambiPortableTarget>net10.0</ThambiPortableTarget>
     <!-- Windows layers: built against the Windows 11 22H2 SDK, run on Windows 10 2004 (19041) and later. -->

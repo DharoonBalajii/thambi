@@ -1,0 +1,57 @@
+<UserControl
+    x:Class="Thambi.App.Controls.TeachBack"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Thambi.App.Controls">
+    <UserControl.Resources>
+        <!-- A style, not a brush set in code: only this follows a change between light and dark. -->
+        <Style x:Key="RightSignStyle" TargetType="SymbolIcon">
+            <Setter Property="Foreground" Value="{ThemeResource ThambiSuccessBrush}" />
+        </Style>
+    </UserControl.Resources>
+    <ScrollViewer x:Name="Scroller" IsTabStop="True" PreviewKeyDown="OnPreviewKeyDown" AutomationProperties.Name="Explain it back">
+        <Grid Padding="0,0,32,24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="680" />
+            </Grid.ColumnDefinitions>
+
+            <!-- In the student's own words, typed or spoken. -->
+            <StackPanel x:Name="ExplainPart" Spacing="12">
+                <TextBox x:Name="TopicBox" Header="Topic" PlaceholderText="For example deadlock" MaxLength="200" TextChanged="OnTyped" />
+                <TextBox
+                    x:Name="ExplanationBox"
+                    Header="Your explanation"
+                    PlaceholderText="Explain it as if a friend missed the class. Any language."
+                    AcceptsReturn="True"
+                    TextWrapping="Wrap"
+                    MinHeight="220"
+                    MaxHeight="420"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    TextChanged="OnTyped" />
+                <TextBlock x:Name="LongText" Text="This is longer than Thambi reads. It compares the first 4,000 characters." Style="{StaticResource ThambiHintStyle}" Visibility="Collapsed" />
+                <controls:WrapRow>
+                    <Button x:Name="ReviewButton" Content="Find the gaps" Style="{StaticResource ThambiPrimaryButtonStyle}" ToolTipService.ToolTip="Ctrl + Enter" Click="OnReview" />
+                    <Button x:Name="SpeakButton" Content="Speak instead" Click="OnSpeak" />
+                </controls:WrapRow>
+                <TextBlock x:Name="VoiceText" Style="{StaticResource ThambiHintStyle}" Visibility="Collapsed" />
+                <TextBlock Text="Thambi compares it with your own materials, about ₹0.03." Style="{StaticResource ThambiHintStyle}" />
+            </StackPanel>
+
+            <!-- What was right, what was left out, and two questions about it. -->
+            <StackPanel x:Name="ResultPart" Spacing="16" Visibility="Collapsed">
+                <TextBlock x:Name="TopicText" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                <StackPanel x:Name="PointParts" Spacing="16" />
+                <StackPanel x:Name="SourcePart" Spacing="4">
+                    <TextBlock x:Name="SourceText" Style="{StaticResource ThambiHintStyle}" />
+                    <Button x:Name="SourceButton" Content="Open the source" Click="OnOpenSource" />
+                </StackPanel>
+                <StackPanel x:Name="FollowUpParts" Spacing="20" />
+                <controls:WrapRow>
+                    <Button Content="Explain it again" Style="{StaticResource ThambiPrimaryButtonStyle}" Click="OnAgain" />
+                    <Button Content="Done" Click="OnDone" />
+                </controls:WrapRow>
+                <TextBlock x:Name="CostText" Style="{StaticResource ThambiHintStyle}" FontFamily="{StaticResource ThambiMonoFont}" />
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

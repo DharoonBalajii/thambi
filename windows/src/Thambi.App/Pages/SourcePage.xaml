@@ -2,9 +2,88 @@
     x:Class="Thambi.App.Pages.SourcePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer>
-        <StackPanel Padding="32,16,32,24" Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock Text="Source" Style="{StaticResource ThambiPageTitleStyle}" />
+    <Page.Resources>
+        <!-- Styles, not brushes set in code: only these follow a change between light and dark. -->
+        <Style x:Key="PassageMarkStyle" TargetType="Rectangle">
+            <Setter Property="Fill" Value="{ThemeResource ThambiMarkBrush}" />
+            <Setter Property="RadiusX" Value="2" />
+            <Setter Property="RadiusY" Value="2" />
+        </Style>
+        <Style x:Key="SourceTextStyle" TargetType="TextBlock" BasedOn="{StaticResource BodyTextBlockStyle}">
+            <Setter Property="IsTextSelectionEnabled" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LineHeight" Value="21" />
+        </Style>
+    </Page.Resources>
+    <Grid Padding="32,16,32,16" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Never seen. They know the colours of the mark and of text in this theme, high contrast included. -->
+        <Border x:Name="MarkProbe" Visibility="Collapsed" Background="{ThemeResource ThambiMarkBrush}" />
+        <TextBlock x:Name="TextProbe" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+
+        <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="BackButton" VerticalAlignment="Top" Click="OnBack" AutomationProperties.Name="Back" ToolTipService.ToolTip="Back">
+                <SymbolIcon Symbol="Back" />
+            </Button>
+            <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock x:Name="TitleText" Text="Source" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="StatusText" Style="{StaticResource ThambiHintStyle}" />
+            </StackPanel>
+        </Grid>
+
+        <!-- What can be done with this file. -->
+        <StackPanel x:Name="Actions" Grid.Row="1" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="ProgramButton" Content="Open in the usual program" Click="OnOpenInProgram" Visibility="Collapsed" />
+            <Button x:Name="NoteButton" Content="Open in Notes" Click="OnOpenNote" Visibility="Collapsed" />
+            <Button x:Name="ChooseButton" Content="Choose the file again" Click="OnChooseAgain" Visibility="Collapsed" />
         </StackPanel>
-    </ScrollViewer>
+
+        <ScrollViewer x:Name="ToolsPart" Grid.Row="2" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled" Visibility="Collapsed">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <StackPanel x:Name="PlacePart" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="PreviousButton" Content="Previous" Click="OnPrevious" />
+                    <TextBox x:Name="PlaceBox" MinWidth="64" KeyDown="OnPageKeyDown" LostFocus="OnPlaceBoxLeft" />
+                    <TextBlock x:Name="CountText" VerticalAlignment="Center" />
+                    <Button x:Name="NextButton" Content="Next" Click="OnNext" />
+                </StackPanel>
+                <StackPanel x:Name="ZoomPart" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="SmallerButton" Content="Smaller" Click="OnSmaller" />
+                    <Button x:Name="FitButton" Content="Fit width" Click="OnFit" />
+                    <Button x:Name="LargerButton" Content="Larger" Click="OnLarger" />
+                </StackPanel>
+                <Button x:Name="TextButton" Content="Show the text" Click="OnToggleText" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="3" ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="PictureColumn" Width="*" />
+                <ColumnDefinition x:Name="TextColumn" Width="0" />
+            </Grid.ColumnDefinitions>
+
+            <ScrollViewer x:Name="PictureScroller" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" SizeChanged="OnPictureAreaChanged" Visibility="Collapsed">
+                <Grid x:Name="Sheet" HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Image x:Name="PageImage" Stretch="Fill" />
+                    <Canvas x:Name="Marks" />
+                </Grid>
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="TextScroller" Grid.Column="1" Visibility="Collapsed">
+                <StackPanel Spacing="8" Padding="0,0,16,16" MaxWidth="760" HorizontalAlignment="Left">
+                    <TextBlock x:Name="TextHeading" Text="What Thambi read" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <StackPanel x:Name="TextPart" Spacing="8" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
 </Page>

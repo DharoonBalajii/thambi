@@ -2,48 +2,147 @@
     x:Class="Thambi.App.Pages.AskPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <ScrollViewer Padding="32,16,32,32">
-        <StackPanel MaxWidth="760" HorizontalAlignment="Left" Spacing="8">
-            <TextBlock Text="Ask" Style="{StaticResource ThambiPageTitleStyle}" />
-            <TextBlock x:Name="ShortcutHint" Style="{StaticResource ThambiHintStyle}" />
+    <!-- A background, or a file dropped between the controls would fall through. -->
+    <Grid Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+        <Grid MaxWidth="824" Padding="32,16,32,16" RowSpacing="10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-            <TextBox
-                x:Name="QuestionBox"
-                Margin="0,16,0,0"
-                Header="Or type a question"
-                PlaceholderText="What does this graph show?"
-                AcceptsReturn="True"
-                TextWrapping="Wrap"
-                MinHeight="88"
-                MaxLength="2000"
-                KeyDown="OnQuestionKeyDown" />
-
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <!-- The one primary (amber) action on this page. -->
-                <Button x:Name="AskScreenButton" Content="Ask about my screen" Style="{StaticResource ThambiPrimaryButtonStyle}" Click="OnAskScreen" />
-                <Button x:Name="AskNotesButton" Content="Ask my notes" Click="OnAskNotes" />
-                <Button x:Name="StopButton" Content="Stop" Click="OnStop" IsEnabled="False" />
-            </StackPanel>
-            <TextBlock Text="Ctrl + Enter asks about your screen." Style="{StaticResource ThambiHintStyle}" />
-
-            <StackPanel x:Name="HeardPanel" Visibility="Collapsed" Margin="0,20,0,0" Spacing="4">
-                <TextBlock Text="You said" Style="{StaticResource ThambiHintStyle}" />
-                <TextBlock x:Name="HeardText" TextWrapping="Wrap" Foreground="{ThemeResource ThambiAccentBrush}" IsTextSelectionEnabled="True" />
-            </StackPanel>
-
-            <StackPanel x:Name="AnswerPanel" Visibility="Collapsed" Margin="0,16,0,0" Spacing="6">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                    <ProgressRing x:Name="Thinking" IsActive="False" Width="16" Height="16" Foreground="{ThemeResource ThambiCoolBrush}" />
-                    <TextBlock Text="Thambi" Foreground="{ThemeResource ThambiCoolBrush}" Style="{StaticResource BodyStrongTextBlockStyle}" />
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="Ask" Style="{StaticResource ThambiPageTitleStyle}" />
+                    <TextBlock x:Name="ScopeText" Style="{StaticResource ThambiHintStyle}" />
                 </StackPanel>
-                <TextBlock x:Name="AnswerText" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                <TextBlock x:Name="UsageText" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
-            </StackPanel>
+                <Button x:Name="NewButton" Grid.Column="1" Content="New conversation" Click="OnNew" VerticalAlignment="Top" />
+                <Button x:Name="HistoryButton" Grid.Column="2" Content="Earlier" Click="OnHistory" VerticalAlignment="Top" AutomationProperties.Name="Earlier conversations" />
+            </Grid>
 
-            <StackPanel x:Name="SourcesPanel" Visibility="Collapsed" Margin="0,12,0,0" Spacing="4">
-                <TextBlock Text="From your library" Style="{StaticResource ThambiSectionTitleStyle}" />
-                <ItemsControl x:Name="SourcesList" />
+            <!-- One of three: the conversation, what to do when there is none, or the earlier ones. -->
+            <ScrollViewer x:Name="Scroller" Grid.Row="1" ViewChanged="OnViewChanged">
+                <StackPanel x:Name="Conversation" Spacing="22" Padding="0,8,16,8" SizeChanged="OnConversationGrew" />
+            </ScrollViewer>
+
+            <ScrollViewer x:Name="EmptyPart" Grid.Row="1" Visibility="Collapsed">
+                <StackPanel Spacing="10" MaxWidth="440" Padding="0,48,0,24">
+                    <TextBlock x:Name="EmptyTitle" Style="{StaticResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="EmptyText" TextWrapping="Wrap" />
+                    <Button x:Name="AddMaterialsButton" Content="Add materials" Click="OnAddMaterials" />
+                    <TextBlock x:Name="ShortcutHint" Style="{StaticResource ThambiHintStyle}" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid x:Name="HistoryPart" Grid.Row="1" RowSpacing="8" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBox x:Name="HistorySearch" PlaceholderText="Search conversations" AutomationProperties.Name="Search conversations" TextChanged="OnHistorySearch" />
+                <InfoBar x:Name="DeletedBar" Grid.Row="1" IsOpen="False" Severity="Informational">
+                    <InfoBar.ActionButton>
+                        <Button x:Name="UndoButton" Content="Undo" Click="OnUndoDelete" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+                <ScrollViewer Grid.Row="2">
+                    <StackPanel x:Name="HistoryList" Padding="0,0,16,8" />
+                </ScrollViewer>
+                <Grid Grid.Row="3" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ToggleSwitch x:Name="KeepToggle" Header="Keep conversations on this PC" Toggled="OnKeepToggled" />
+                    <Button x:Name="DeleteAllButton" Grid.Column="1" Content="Delete all" Click="OnDeleteAll" VerticalAlignment="Bottom" />
+                </Grid>
+            </Grid>
+
+            <StackPanel Grid.Row="2" Spacing="8">
+                <!-- When conversations can't be opened or saved. -->
+                <InfoBar x:Name="KeptBar" IsOpen="False" Visibility="Collapsed" Severity="Warning" CloseButtonClick="OnKeptBarClosed">
+                    <InfoBar.ActionButton>
+                        <Button x:Name="StartAgainButton" Content="Start a new list" Click="OnStartAgain" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+
+                <!-- What the shortcut heard. -->
+                <StackPanel x:Name="HeardPart" Visibility="Collapsed">
+                    <TextBlock Text="You said" Style="{StaticResource ThambiHintStyle}" />
+                    <TextBlock x:Name="HeardText" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" Foreground="{ThemeResource ThambiAccentBrush}" />
+                </StackPanel>
+
+                <!-- The skills that fit what is typed after "/". -->
+                <Border x:Name="SkillsPart" CornerRadius="8" BorderThickness="1" Padding="4" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Visibility="Collapsed">
+                    <StackPanel x:Name="SkillsList" />
+                </Border>
+
+                <!-- Subject, marks, language, and a file to take along. -->
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="SubjectBox" HorizontalAlignment="Stretch" SelectionChanged="OnSubjectChosen" AutomationProperties.Name="Which subject to search" ToolTipService.ToolTip="Which subject to search" />
+                    <ComboBox x:Name="FormatBox" Grid.Column="1" HorizontalAlignment="Stretch" SelectionChanged="OnFormatChosen" AutomationProperties.Name="Answer length" ToolTipService.ToolTip="Write answers the way an exam marks them. Writing &quot;for 5 marks&quot; in a question works too." />
+                    <ComboBox x:Name="LanguageBox" Grid.Column="2" HorizontalAlignment="Stretch" SelectionChanged="OnLanguageChosen" AutomationProperties.Name="Answer language" ToolTipService.ToolTip="The language of answers, quizzes and cards. Technical terms stay in English." />
+                    <DropDownButton x:Name="FileButton" Grid.Column="3" Content="Add a file" ToolTipService.ToolTip="A PDF or a picture that goes with your questions. It is not added to your library.">
+                        <DropDownButton.Flyout>
+                            <MenuFlyout x:Name="FileMenu" />
+                        </DropDownButton.Flyout>
+                    </DropDownButton>
+                </Grid>
+
+                <!-- The file that goes with each question until it is taken off. -->
+                <Border x:Name="FilePart" CornerRadius="8" BorderThickness="1" Padding="10,4,4,4" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Visibility="Collapsed">
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="FileName" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="FileDetail" Style="{StaticResource ThambiHintStyle}" />
+                        </StackPanel>
+                        <Button x:Name="FileToLibraryButton" Grid.Column="1" Content="Add to library" Click="OnFileToLibrary" />
+                        <Button Grid.Column="2" Click="OnRemoveFile" AutomationProperties.Name="Take the file off" ToolTipService.ToolTip="Take the file off">
+                            <SymbolIcon Symbol="Cancel" />
+                        </Button>
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="FileProblem" TextWrapping="Wrap" Foreground="{ThemeResource ThambiDangerBrush}" Visibility="Collapsed" />
+
+                <TextBox
+                    x:Name="QuestionBox"
+                    AcceptsReturn="True"
+                    TextWrapping="Wrap"
+                    MinHeight="64"
+                    MaxHeight="160"
+                    MaxLength="2000"
+                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                    AutomationProperties.Name="Question"
+                    PreviewKeyDown="OnQuestionKeyDown"
+                    TextChanged="OnQuestionChanged" />
+
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <!-- The one primary (amber) action on this page. -->
+                    <Button x:Name="AskNotesButton" Content="Ask my notes" Style="{StaticResource ThambiPrimaryButtonStyle}" Click="OnAskNotes" />
+                    <Button x:Name="AskScreenButton" Content="Ask about my screen" Click="OnAskScreen" />
+                    <Button x:Name="StopButton" Content="Stop" Click="OnStop" Visibility="Collapsed" />
+                </StackPanel>
+                <TextBlock x:Name="ScreenHint" Style="{StaticResource ThambiHintStyle}" Visibility="Collapsed" />
+                <TextBlock x:Name="KeysHint" Style="{StaticResource ThambiHintStyle}" />
             </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </Grid>
+    </Grid>
 </Page>

@@ -43,6 +43,9 @@ public sealed partial class WhatLeavesPage : Page
         _clock.Tick += (_, _) => Refresh();
         Loaded += (_, _) =>
         {
+            // Loaded can come twice in a row.
+            Host.PrivateMode.Changed -= OnChanged;
+            Host.Settings.Changed -= OnSettingsChanged;
             Host.PrivateMode.Changed += OnChanged;
             Host.Settings.Changed += OnSettingsChanged;
             _clock.Start();
@@ -117,9 +120,11 @@ public sealed partial class WhatLeavesPage : Page
             row.SetUp.Click += async (_, _) =>
             {
                 row.SetUp.IsEnabled = false;
-                try { await ConnectPhoneDialog.ShowAsync(XamlRoot); }
-                catch (Exception) { /* another dialog was already open */ }
+                try { await ConnectPhoneDialog.ShowAsync(this); }
+                catch (Exception error) { Host.Log.Warn($"Connect phone could not open: {error.GetType().Name}"); }
                 finally { row.SetUp.IsEnabled = true; }
+                // The account can be deleted there.
+                Refresh();
             };
         }
 

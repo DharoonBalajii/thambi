@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- The Mac's DS.Colors (Core/Design/DesignTokens.cs). Amber means the person: the one primary
          button, the current choice. Cool blue means Thambi: the mascot and its live status. Green and
-         red are for status only. -->
+         red are for status only. The mark lies over the passage an answer used, so it lets the page through. -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
             <Color x:Key="ThambiAccentColor">#C2410C</Color>
@@ -15,6 +15,8 @@
             <SolidColorBrush x:Key="ThambiSuccessBrush" Color="{StaticResource ThambiSuccessColor}" />
             <SolidColorBrush x:Key="ThambiDangerBrush" Color="{StaticResource ThambiDangerColor}" />
             <SolidColorBrush x:Key="ThambiOnAccentBrush" Color="#FFFFFF" />
+            <SolidColorBrush x:Key="ThambiMarkBrush" Color="#4DC2410C" />
+            <SolidColorBrush x:Key="ThambiCoolSubtleBrush" Color="#264F46E5" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
             <Color x:Key="ThambiAccentColor">#FB923C</Color>
@@ -26,6 +28,8 @@
             <SolidColorBrush x:Key="ThambiSuccessBrush" Color="{StaticResource ThambiSuccessColor}" />
             <SolidColorBrush x:Key="ThambiDangerBrush" Color="{StaticResource ThambiDangerColor}" />
             <SolidColorBrush x:Key="ThambiOnAccentBrush" Color="#1C1917" />
+            <SolidColorBrush x:Key="ThambiMarkBrush" Color="#4DFB923C" />
+            <SolidColorBrush x:Key="ThambiCoolSubtleBrush" Color="#26A5B4FC" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="HighContrast">
             <SolidColorBrush x:Key="ThambiAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
@@ -33,6 +37,8 @@
             <SolidColorBrush x:Key="ThambiSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="ThambiDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="ThambiOnAccentBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="ThambiMarkBrush" Color="{ThemeResource SystemColorHighlightColor}" Opacity="0.4" />
+            <SolidColorBrush x:Key="ThambiCoolSubtleBrush" Color="{ThemeResource SystemColorHighlightColor}" Opacity="0.4" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
@@ -48,6 +54,24 @@
         <Setter Property="CornerRadius" Value="6" />
     </Style>
 
+    <!-- A row that can be pressed: a source, a conversation, a result. It looks like text until the pointer or the keyboard is on it. -->
+    <Style x:Key="ThambiRowButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+
+    <!-- The same row while it is the one that Enter would open. The border takes one pixel off the padding, so nothing moves. -->
+    <Style x:Key="ThambiChosenRowButtonStyle" TargetType="Button" BasedOn="{StaticResource ThambiRowButtonStyle}">
+        <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource ThambiAccentBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="9,6" />
+    </Style>
+
     <Style x:Key="ThambiPageTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource TitleTextBlockStyle}">
         <Setter Property="Margin" Value="0,0,0,4" />
     </Style>
@@ -59,5 +83,13 @@
     <Style x:Key="ThambiHintStyle" TargetType="TextBlock" BasedOn="{StaticResource CaptionTextBlockStyle}">
         <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- For text made in code: a brush fetched there is the one Windows is set to, not the one chosen in Settings. -->
+    <Style x:Key="ThambiProblemTextStyle" TargetType="TextBlock" BasedOn="{StaticResource ThambiHintStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource ThambiDangerBrush}" />
+    </Style>
+    <Style x:Key="ThambiGoodTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource ThambiSectionTitleStyle}">
+        <Setter Property="Foreground" Value="{ThemeResource ThambiSuccessBrush}" />
     </Style>
 </ResourceDictionary>

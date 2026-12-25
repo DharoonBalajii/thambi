@@ -34,7 +34,8 @@ internal static class PrivateModeParts
                     // Sentry stops before the setting is saved, and starts only after it is.
                     if (!open) CrashReports.SetEnabled(false);
                     if (settings.Current.CrashReportsEnabled != open) settings.Update(s => s with { CrashReportsEnabled = open });
-                    if (open) CrashReports.SetEnabled(true);
+                    // The door knows whether the privacy policy has been agreed to, too.
+                    if (open) CrashReports.SetEnabled(host.Door.IsOpen(NetworkDoor.Purpose.CrashReports));
                 }),
             [PrivateMode.Item.OnlineFriends] = new(
                 () => host.OnlineFriends.IsEnabled,

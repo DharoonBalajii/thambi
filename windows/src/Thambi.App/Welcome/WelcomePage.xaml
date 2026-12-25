@@ -1,0 +1,79 @@
+<Page
+    x:Class="Thambi.App.Pages.WelcomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:pages="using:Thambi.App.Pages">
+    <ScrollViewer x:Name="Scroller">
+        <StackPanel MaxWidth="640" Padding="32,32,32,32" Spacing="16">
+            <StackPanel>
+                <TextBlock x:Name="PlaceText" Style="{StaticResource ThambiHintStyle}" />
+                <TextBlock x:Name="TitleText" Style="{StaticResource ThambiPageTitleStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Name="IntroductionText" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <!-- One of these at a time. -->
+            <StackPanel x:Name="AboutPart" Spacing="16" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock x:Name="HoldTitle" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBlock TextWrapping="Wrap" Text="Let go and Thambi answers out loud." />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" Text="It looks and points" />
+                    <TextBlock TextWrapping="Wrap" Text="It sees the screen you ask about and shows you where." />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" Text="The study window" />
+                    <TextBlock TextWrapping="Wrap" Text="Add your notes and PDFs. Answers cite the page they came from." />
+                </StackPanel>
+            </StackPanel>
+
+            <pages:ConsentView x:Name="ConsentPart" Visibility="Collapsed" Agreed="OnAgreed" ReadingChanged="OnReadingChanged" />
+
+            <StackPanel x:Name="SignInPart" Spacing="8" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="SignInButton" Content="Sign in" Style="{StaticResource ThambiPrimaryButtonStyle}" Click="OnSignIn" />
+                    <Button x:Name="CancelSignInButton" Content="Cancel" Click="OnCancelSignIn" Visibility="Collapsed" />
+                </StackPanel>
+                <TextBlock x:Name="AccountText" TextWrapping="Wrap" />
+                <StackPanel x:Name="InvitePart" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource ThambiHintStyle}" Text="New account. Enter your invite code and pick a username. You need them only once." />
+                    <TextBox x:Name="InviteBox" Header="Invite code" PlaceholderText="INV-ABCD-EFGH-JKLM" IsSpellCheckEnabled="False" />
+                    <TextBox x:Name="UsernameBox" Header="Pick a username" PlaceholderText="letters, numbers, dots" IsSpellCheckEnabled="False" />
+                    <Button x:Name="InviteButton" Content="Continue in browser" Click="OnSignInWithInvite" />
+                </StackPanel>
+                <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Sign-in opens in your browser and is handled by Clerk. Thambi's server keeps only your account number, your username and how many questions you asked, never what you ask." />
+            </StackPanel>
+
+            <StackPanel x:Name="MicrophonePart" Spacing="8" Visibility="Collapsed">
+                <Button x:Name="ListenButton" Content="Check the microphone" Click="OnListen" />
+                <ProgressBar x:Name="LevelBar" Maximum="1" Foreground="{ThemeResource ThambiAccentBrush}" AutomationProperties.Name="How loud the microphone hears you" Visibility="Collapsed" />
+                <TextBlock x:Name="MicrophoneText" TextWrapping="Wrap" />
+                <Button x:Name="MicrophoneSettingsButton" Content="Open Windows microphone settings" Click="OnMicrophoneSettings" Visibility="Collapsed" />
+                <TextBlock Style="{StaticResource ThambiHintStyle}" Text="This check stays on your PC. Nothing you say here is kept or sent." />
+            </StackPanel>
+
+            <StackPanel x:Name="ShortcutPart" Spacing="8" Visibility="Collapsed">
+                <TextBlock x:Name="ShortcutText" TextWrapping="Wrap" />
+                <TextBlock x:Name="HeardTitle" Text="You said" Style="{StaticResource ThambiHintStyle}" Visibility="Collapsed" />
+                <TextBlock x:Name="HeardText" TextWrapping="Wrap" IsTextSelectionEnabled="True" Foreground="{ThemeResource ThambiAccentBrush}" />
+            </StackPanel>
+
+            <StackPanel x:Name="FilePart" Spacing="8" Visibility="Collapsed">
+                <Button x:Name="AddFileButton" Content="Add files in Library" Click="OnAddFiles" />
+                <Button x:Name="SampleButton" Content="Try the sample subject" Click="OnSample" />
+                <TextBlock x:Name="FileText" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Grid x:Name="StepButtons" ColumnSpacing="8" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="NextButton" Click="OnNext" />
+                <Button x:Name="BackButton" Grid.Column="1" Content="Back" Click="OnBack" />
+                <Button x:Name="SkipButton" Grid.Column="2" Content="Skip the rest" HorizontalAlignment="Right" Click="OnSkip" />
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

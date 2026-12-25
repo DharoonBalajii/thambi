@@ -79,6 +79,8 @@
 
             <sections:AppearanceSection />
 
+            <sections:HighlightingSection />
+
             <TextBlock Text="Type by voice" Style="{StaticResource ThambiSectionTitleStyle}" />
             <ComboBox x:Name="DictationBox" Header="Hold to type into any app" SelectionChanged="OnDictationChanged" MinWidth="260" />
             <ComboBox x:Name="CleanupBox" Header="Tidy up" SelectionChanged="OnCleanupChanged" MinWidth="260" />
@@ -146,6 +148,7 @@
             <ToggleSwitch x:Name="BuddyToggle" Header="Show Thambi next to the pointer" Toggled="OnBuddyToggled" Margin="0,12,0,0" />
             <ToggleSwitch x:Name="DrawToggle" Header="Draw while talking" Toggled="OnDrawToggled" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="While you hold the talk keys, drag the mouse to circle or underline what you mean. Your marks go with the screenshot, and nothing is clicked underneath." />
+            <Button Content="Show the welcome again" Click="OnShowWelcome" Margin="0,12,0,0" />
         </StackPanel>
     </ScrollViewer>
 </Page>

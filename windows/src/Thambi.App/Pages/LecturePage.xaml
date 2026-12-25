@@ -1,10 +1,88 @@
 <Page
     x:Class="Thambi.App.Pages.LecturePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Thambi.App.Controls">
     <ScrollViewer>
         <StackPanel Padding="32,16,32,24" Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
+            <Button Content="Back to Notes" Click="OnBack" />
             <TextBlock Text="Lecture to notes" Style="{StaticResource ThambiPageTitleStyle}" />
+            <TextBlock TextWrapping="Wrap" Text="Thambi writes down what is said, on this PC. No sound is sent anywhere, and no sound is kept." />
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Afterwards you can make notes from it. Only then does the text go to the AI, and you see the cost first." />
+
+            <InfoBar x:Name="MessageBar" IsOpen="False" Severity="Warning" CloseButtonClick="OnMessageRead" />
+            <Button x:Name="MicrophoneButton" Content="Open microphone settings" Click="OnMicrophoneSettings" Visibility="Collapsed" />
+
+            <!-- The speech files are not here yet, or this kind of PC can't use them. -->
+            <StackPanel x:Name="FilesPanel" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
+                <TextBlock x:Name="FilesText" TextWrapping="Wrap" />
+                <Button x:Name="DownloadButton" Click="OnDownload" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                <TextBlock x:Name="DownloadText" Style="{StaticResource ThambiHintStyle}" Visibility="Collapsed" />
+                <ProgressBar x:Name="DownloadBar" Maximum="1" Visibility="Collapsed" AutomationProperties.Name="Download of the speech files" />
+            </StackPanel>
+
+            <StackPanel x:Name="AboutPanel" Spacing="8" Margin="0,8,0,0">
+                <ComboBox x:Name="SubjectBox" Header="Subject" MinWidth="240" IsEditable="True" />
+                <TextBox x:Name="TitleBox" Header="Title" PlaceholderText="For example Deadlock" MaxLength="120" />
+            </StackPanel>
+
+            <StackPanel x:Name="StartPanel" Spacing="8" Visibility="Collapsed">
+                <TextBlock TextWrapping="Wrap" Text="Ask your teacher first. Some colleges do not allow recording." />
+                <Button x:Name="StartButton" Content="Start recording" Click="OnStart" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                <TextBlock Style="{StaticResource ThambiHintStyle}" Text="It understands English for now. The words appear about half a minute after they are said." />
+            </StackPanel>
+
+            <Border x:Name="RecordingPanel" Visibility="Collapsed" Padding="20" CornerRadius="8" Margin="0,8,0,0"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel Spacing="10">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse x:Name="RecordingMark" Width="12" Height="12" VerticalAlignment="Center" Fill="{ThemeResource ThambiDangerBrush}" />
+                        <TextBlock x:Name="PhaseText" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    </StackPanel>
+                    <TextBlock x:Name="ElapsedText" Text="0:00" FontSize="32" FontFamily="{StaticResource ThambiMonoFont}" />
+                    <!-- Out of the screen reader's way: it would read the level, or beep it, into the lecture. -->
+                    <ProgressBar x:Name="LevelBar" Maximum="1" Foreground="{ThemeResource ThambiCoolBrush}" AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock x:Name="SilentText" TextWrapping="Wrap" Visibility="Collapsed" Text="Thambi hears nothing. Is the microphone muted, or is another one chosen in Windows Settings?" />
+                    <TextBlock x:Name="BehindText" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="StopButton" Content="Stop" Click="OnStop" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                        <Button x:Name="PauseButton" Content="Pause" Click="OnPause" />
+                    </StackPanel>
+                    <TextBlock x:Name="RecordingHint" Style="{StaticResource ThambiHintStyle}" Text="You can use other programs meanwhile. The screen stays on so that the PC doesn't fall asleep. Closing the lid stops the recording." />
+                </StackPanel>
+            </Border>
+
+            <StackPanel x:Name="DonePanel" Spacing="8" Margin="0,8,0,0" Visibility="Collapsed">
+                <!-- One below the other: with large text they don't fit side by side. -->
+                <Button x:Name="MakeButton" Click="OnMakeNotes" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                <Button x:Name="SaveButton" Click="OnSave" />
+                <TextBlock x:Name="SignInText" Style="{StaticResource ThambiHintStyle}" Text="Sign in to Thambi in Settings to make notes." Visibility="Collapsed" />
+                <StackPanel x:Name="MakingPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <ProgressRing x:Name="MakingRing" IsActive="False" Width="20" Height="20" AutomationProperties.Name="Making notes" />
+                    <TextBlock x:Name="MakingText" VerticalAlignment="Center" />
+                    <Button Content="Stop" Click="OnStopMaking" AutomationProperties.Name="Stop making notes" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="GoOnButton" Content="Go on recording" Click="OnStart" />
+                    <Button x:Name="CopyButton" Content="Copy" Click="OnCopy" />
+                    <Button x:Name="DiscardButton" Content="Discard" Click="OnDiscard" />
+                </StackPanel>
+                <TextBlock x:Name="CopiedText" Style="{StaticResource ThambiHintStyle}" />
+            </StackPanel>
+
+            <StackPanel x:Name="NotesPanel" Visibility="Collapsed">
+                <TextBlock Text="Notes" Style="{StaticResource ThambiSectionTitleStyle}" />
+                <controls:MarkdownView x:Name="NotesView" />
+            </StackPanel>
+
+            <StackPanel x:Name="WordsPanel" Visibility="Collapsed">
+                <TextBlock Text="What was said" Style="{StaticResource ThambiSectionTitleStyle}" />
+                <TextBlock x:Name="CountText" Style="{StaticResource ThambiHintStyle}" Margin="0,0,0,6" />
+                <!-- Not announced as the words come: a screen reader would speak into the lecture. -->
+                <ScrollViewer x:Name="WordsScroller" MaxHeight="360" IsTabStop="True" AutomationProperties.Name="What was said">
+                    <StackPanel x:Name="Words" Spacing="8" Padding="0,0,16,0" />
+                </ScrollViewer>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>

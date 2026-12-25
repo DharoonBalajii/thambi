@@ -1,3 +1,4 @@
+using Thambi.Core.Notes;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Thambi.App;
@@ -20,6 +21,28 @@ internal static class ClipboardCopy
     {
         var package = new DataPackage();
         package.SetText(text);
+        return Copy(package);
+    }
+
+    /// <summary>Stays on the clipboard after Thambi is closed.</summary>
+    public static bool CopyToKeep(string text)
+    {
+        if (!Copy(text)) return false;
+        try
+        {
+            Clipboard.Flush();
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>A note with its headings, lists and tables for Word, Google Docs and mail, and as plain text for the rest.</summary>
+    public static bool CopyFormatted(string markdown)
+    {
+        var package = new DataPackage();
+        // Older Windows programs need "\r\n", or all lines run into one.
+        package.SetText(NotesMarkdown.PlainText(markdown).ReplaceLineEndings("\r\n"));
+        package.SetHtmlFormat(HtmlFormatHelper.CreateHtmlFormat(NoteBlocks.Html(NoteBlocks.Blocks(markdown))));
         return Copy(package);
     }
 }

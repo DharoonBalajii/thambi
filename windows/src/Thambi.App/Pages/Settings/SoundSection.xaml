@@ -2,5 +2,27 @@
     x:Class="Thambi.App.Pages.SettingsSections.SoundSection"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Spacing="6" />
+    <StackPanel Spacing="6">
+        <TextBlock Text="Sound" Style="{StaticResource ThambiSectionTitleStyle}" />
+        <ComboBox x:Name="MicrophoneBox" Header="Microphone" SelectionChanged="OnMicrophoneChanged" MinWidth="260" MaxWidth="480" />
+        <TextBlock x:Name="InUseText" Style="{StaticResource ThambiHintStyle}" />
+        <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Automatic uses this PC's own microphone when the usual one is a Bluetooth headset, so music keeps its quality. If the one you choose is unplugged, Thambi uses another until it is back." />
+
+        <!-- The microphone is open only while this is. -->
+        <Expander x:Name="TestExpander" Header="Test the microphone" Expanding="OnTestOpened" Collapsed="OnTestClosed"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,6,0,6">
+            <StackPanel Spacing="8">
+                <TextBlock Style="{StaticResource ThambiHintStyle}" Text="The bar moves with your voice. The sound is only measured on this PC, never kept or sent." />
+                <!-- Narrator reads the sentence below instead of a number ten times a second. -->
+                <ProgressBar x:Name="LevelBar" Minimum="0" Maximum="1" Foreground="{ThemeResource ThambiCoolBrush}" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="TestText" TextWrapping="Wrap" />
+                <Button x:Name="AllowButton" Content="Open microphone settings" Click="OnOpenWindowsSettings" Visibility="Collapsed" />
+                <Button x:Name="AgainButton" Content="Test again" Click="OnTestAgain" Visibility="Collapsed" />
+            </StackPanel>
+        </Expander>
+
+        <ToggleSwitch x:Name="InterruptToggle" Header="Interrupt by talking (experimental)" Toggled="OnInterruptToggled" />
+        <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Thambi stops speaking when you start. The microphone opens only while it speaks, and the sound is measured on this PC and thrown away." />
+        <TextBlock x:Name="InterruptProblem" TextWrapping="Wrap" Visibility="Collapsed" />
+    </StackPanel>
 </UserControl>

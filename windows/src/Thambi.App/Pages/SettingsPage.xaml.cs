@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Thambi.App.Controls;
 using Thambi.Core;
 using Thambi.Core.Cloud;
 using Thambi.Core.ComputerControl;
@@ -10,6 +11,7 @@ using Thambi.Core.Dictation;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
 using Thambi.Core.Privacy;
+using Thambi.Core.Sync;
 
 namespace Thambi.App.Pages;
 
@@ -82,6 +84,8 @@ public sealed partial class SettingsPage : Page
 
     private void OnWhatLeaves(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(WhatLeavesPage), _window);
 
+    private void OnShowWelcome(object sender, RoutedEventArgs e) => App.Main.ShowWelcome();
+
     /// <summary>The switches private mode opens and closes, as they are now.</summary>
     private void OnPrivateModeChanged() => DispatcherQueue.TryEnqueue(() =>
     {
@@ -126,9 +130,11 @@ public sealed partial class SettingsPage : Page
     private async void OnConnectPhone(object sender, RoutedEventArgs e)
     {
         ConnectPhoneButton.IsEnabled = false;
-        try { await ConnectPhoneDialog.ShowAsync(XamlRoot); }
-        catch (Exception) { /* another dialog was already open */ }
+        try { await ConnectPhoneDialog.ShowAsync(this); }
+        catch (Exception error) { App.Host.Log.Warn($"Connect phone could not open: {error.GetType().Name}"); }
         finally { ConnectPhoneButton.IsEnabled = true; }
+        // The account can be deleted there, or another one signed in.
+        ShowKeyStates();
     }
 
     private void SaveKey(SecretKind kind, PasswordBox box)
@@ -311,25 +317,24 @@ public sealed partial class SettingsPage : Page
     {
         var confirm = new ContentDialog
         {
-            XamlRoot = XamlRoot,
             Title = "Erase everything Thambi keeps on this PC?",
-            Content = "This deletes your library, notes, flashcards, plans, friends and messages, settings, your access token, keys and your chat key, and removes you from online friends. Your own files (PDFs, slides) are not touched. This can't be undone. Thambi closes afterwards.",
+            Content = "This deletes your library, notes, flashcards, plans, friends and messages, settings, your access token, keys and your chat key, and removes you from online friends. Your own files (PDFs, slides) are not touched. This can't be undone. Thambi closes afterwards."
+                + (App.Host.PhoneSync.Status.HasSent ? " " + PhoneSyncWords.ErasingKeeps : ""),
             PrimaryButtonText = "Erase everything",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await PageDialog.ShowAsync(this, confirm) != ContentDialogResult.Primary) return;
         if (await App.Host.EraseEverythingAsync(evenIfOffline: false)) return;
         var offline = new ContentDialog
         {
-            XamlRoot = XamlRoot,
             Title = "Can't reach the Thambi server",
             Content = "Your online friends profile (your name, friend list and any messages waiting for you) would stay on the server, and without your access token you couldn't remove it later. Try again when you are online, or ask whoever runs your Thambi server to remove it.",
             PrimaryButtonText = "Erase this PC anyway",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        if (await offline.ShowAsync() == ContentDialogResult.Primary) await App.Host.EraseEverythingAsync(evenIfOffline: true);
+        if (await PageDialog.ShowAsync(this, offline) == ContentDialogResult.Primary) await App.Host.EraseEverythingAsync(evenIfOffline: true);
     }
 
     private void OnRemoveAssemblyAI(object sender, RoutedEventArgs e)
@@ -419,11 +424,19 @@ public sealed partial class SettingsPage : Page
         if (!_loading) App.Host.Settings.Update(s => s with { ControlStepsVisible = ControlStepsToggle.IsOn });
     }
 
-    private static void Open(string path) => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+    private static void Open(ProcessStartInfo what)
+    {
+        try { using var started = Process.Start(what); }
+        catch (Exception error)
+        {
+            App.Host.Log.Warn($"Settings could not open a file: {error.GetType().Name}");
+            App.Main.ShowNotice("Couldn't open it. Try again.");
+        }
+    }
 
-    private void OnEditMemory(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("notepad.exe", $"\"{App.Host.Paths.MemoryFile}\"") { UseShellExecute = false });
-    private void OnEditDictionary(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo("notepad.exe", $"\"{App.Host.Paths.DictionaryFile}\"") { UseShellExecute = false });
-    private void OnOpenFolder(object sender, RoutedEventArgs e) => Open(App.Host.Paths.Root);
+    private void OnEditMemory(object sender, RoutedEventArgs e) => Open(new ProcessStartInfo("notepad.exe", $"\"{App.Host.Paths.MemoryFile}\"") { UseShellExecute = false });
+    private void OnEditDictionary(object sender, RoutedEventArgs e) => Open(new ProcessStartInfo("notepad.exe", $"\"{App.Host.Paths.DictionaryFile}\"") { UseShellExecute = false });
+    private void OnOpenFolder(object sender, RoutedEventArgs e) => Open(new ProcessStartInfo(App.Host.Paths.Root) { UseShellExecute = true });
 
     private void OnFriendsToggled(object sender, RoutedEventArgs e)
     {

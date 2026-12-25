@@ -19,6 +19,7 @@ namespace Thambi.App;
 /// <summary>
 /// Shows the picture Thambi described. 3D pictures turn with a drag and zoom with the wheel; they
 /// also turn by themselves unless Windows animations are off. Pictures are drawn off the UI thread.
+/// The window is made for the first drawing. Closing it lets go of the picture and the 3D scene.
 /// </summary>
 public sealed partial class DrawingWindow : Window
 {
@@ -38,7 +39,7 @@ public sealed partial class DrawingWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleText);
-        AppWindow.Resize(new global::Windows.Graphics.SizeInt32(620, 520));
+        MainWindow.FirstSize(AppWindow, 620, 520);
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = true;
         AppWindow.Closing += (window, args) =>
         {
@@ -47,12 +48,20 @@ public sealed partial class DrawingWindow : Window
             window.Hide();
             _isShown = false;
             _timer.Stop();
+            _scene = null;
+            Picture.Source = null;
         };
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(50);
-        _timer.Tick += (_, _) => Render();
+        _timer.Tick += (_, _) =>
+        {
+            // Nobody sees it turn in the taskbar.
+            if (AppWindow.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Minimized }) Render();
+        };
         Root.ActualThemeChanged += (_, _) => Render();
         _board.Changed += isNew => DispatcherQueue.TryEnqueue(() => OnBoardChanged(isNew));
+        // The drawing it is made for came before it could listen.
+        OnBoardChanged(isNew: true);
     }
 
     private void OnBoardChanged(bool isNew)
@@ -97,6 +106,8 @@ public sealed partial class DrawingWindow : Window
                 if (scene is not null && _mayAnimate) scene.SetTime(time);
                 return DrawingRenderer.Render(drawing, size, new DrawingRenderer.Options { IsDark = isDark, Scale = scale, PartsShown = parts, Camera = camera }, scene);
             });
+            // Closed while it was being drawn.
+            if (!_isShown) return;
             var picture = Picture.Source as WriteableBitmap;
             if (picture is null || picture.PixelWidth != bitmap.Width || picture.PixelHeight != bitmap.Height)
                 picture = new WriteableBitmap(bitmap.Width, bitmap.Height);
@@ -149,21 +160,39 @@ public sealed partial class DrawingWindow : Window
 
     private async void OnCopy(object sender, RoutedEventArgs e)
     {
-        if (CurrentPng() is not { } png) return;
-        var stream = new InMemoryRandomAccessStream();
-        await stream.WriteAsync(png.AsBuffer());
-        stream.Seek(0);
-        var package = new DataPackage();
-        package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
-        CopyButton.Content = ClipboardCopy.Copy(package) ? "Copied" : "Try again";
+        try
+        {
+            if (CurrentPng() is not { } png) return;
+            var stream = new InMemoryRandomAccessStream();
+            await stream.WriteAsync(png.AsBuffer());
+            stream.Seek(0);
+            var package = new DataPackage();
+            package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
+            CopyButton.Content = ClipboardCopy.Copy(package) ? "Copied" : "Try again";
+        }
+        catch (Exception error)
+        {
+            App.Host.Log.Warn($"Drawing could not be copied: {error.GetType().Name}");
+            CopyButton.Content = "Try again";
+        }
     }
 
     private async void OnSave(object sender, RoutedEventArgs e)
     {
-        if (CurrentPng() is not { } png) return;
-        var picker = new global::Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = System.IO.Path.GetFileNameWithoutExtension(_board.SuggestedFileName) };
-        picker.FileTypeChoices.Add("Picture", [".png"]);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
-        if (await picker.PickSaveFileAsync() is { } file) await global::Windows.Storage.FileIO.WriteBytesAsync(file, png);
+        SaveButton.Content = "Save";
+        try
+        {
+            if (CurrentPng() is not { } png) return;
+            var picker = new global::Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = System.IO.Path.GetFileNameWithoutExtension(_board.SuggestedFileName) };
+            picker.FileTypeChoices.Add("Picture", [".png"]);
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            if (await picker.PickSaveFileAsync() is { } file) await global::Windows.Storage.FileIO.WriteBytesAsync(file, png);
+        }
+        catch (Exception error)
+        {
+            // The picker is already open, or the disk is full.
+            App.Host.Log.Warn($"Drawing could not be saved: {error.GetType().Name}");
+            SaveButton.Content = "Try again";
+        }
     }
 }

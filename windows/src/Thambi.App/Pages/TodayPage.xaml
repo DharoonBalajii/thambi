@@ -1,10 +1,182 @@
 <Page
     x:Class="Thambi.App.Pages.TodayPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    SizeChanged="OnSizeChanged">
+    <Page.Resources>
+        <!-- Styles, not brushes set in code: only these follow a change between light and dark. -->
+        <Style x:Key="TodayRowStyle" TargetType="Grid">
+            <Setter Property="ColumnSpacing" Value="16" />
+            <Setter Property="Padding" Value="0,12,0,12" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+        </Style>
+        <Style x:Key="WeekBarStyle" TargetType="Rectangle">
+            <Setter Property="Fill" Value="{ThemeResource ThambiCoolBrush}" />
+            <Setter Property="RadiusX" Value="2" />
+            <Setter Property="RadiusY" Value="2" />
+            <Setter Property="Margin" Value="3,0,3,0" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+        </Style>
+    </Page.Resources>
     <ScrollViewer>
-        <StackPanel Padding="32,16,32,24" Spacing="10" MaxWidth="760" HorizontalAlignment="Left">
-            <TextBlock Text="Today" Style="{StaticResource ThambiPageTitleStyle}" />
-        </StackPanel>
+        <Grid Padding="32,16,32,32">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MaxWidth="880" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="12">
+                <StackPanel>
+                    <TextBlock x:Name="GreetingText" Style="{StaticResource ThambiPageTitleStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                    <TextBlock x:Name="DateText" Style="{StaticResource ThambiHintStyle}" />
+                </StackPanel>
+
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="QuestionBox" PlaceholderText="Ask a question" AutomationProperties.Name="Question" KeyDown="OnQuestionKeyDown" TextChanged="OnQuestionChanged" />
+                    <Button x:Name="AskButton" Grid.Column="1" Content="Ask" Click="OnAsk" IsEnabled="False" VerticalAlignment="Stretch" />
+                </Grid>
+
+                <!-- The first time: three steps, until they are done or skipped. -->
+                <StackPanel x:Name="GuidePart" Spacing="12" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="Get started" Style="{StaticResource ThambiSectionTitleStyle}" AutomationProperties.HeadingLevel="Level2" />
+                        <TextBlock Style="{StaticResource ThambiHintStyle}" Text="About two minutes. Use your own file or the sample." />
+                    </StackPanel>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="AddMark" FontFamily="{StaticResource ThambiMonoFont}" MinWidth="16" />
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock Text="Add something you study" TextWrapping="Wrap" />
+                            <StackPanel x:Name="AddButtons" Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="AddFileButton" Content="Add your first file" Click="OnAddFile" />
+                                <Button x:Name="AddSampleButton" Content="Try the sample subject" Click="OnAddSample" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="AskMark" FontFamily="{StaticResource ThambiMonoFont}" MinWidth="16" />
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock Text="Ask one question about it" TextWrapping="Wrap" />
+                            <Button x:Name="GuideAskButton" Content="Ask a question" Click="OnGuideAsk" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="QuizMark" FontFamily="{StaticResource ThambiMonoFont}" MinWidth="16" />
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock Text="Take a quick quiz" TextWrapping="Wrap" />
+                            <Button x:Name="GuideQuizButton" Content="Open quiz" Click="OnGuideQuiz" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <HyperlinkButton Content="Skip these steps" Click="OnSkipGuide" />
+                        <HyperlinkButton x:Name="RemoveSampleButton" Content="Delete the sample subject" Click="OnRemoveSample" Visibility="Collapsed" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Nothing to show at all. -->
+                <StackPanel x:Name="EmptyPart" Spacing="8" Visibility="Collapsed">
+                    <TextBlock Text="Nothing waiting today" Style="{StaticResource ThambiSectionTitleStyle}" AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock TextWrapping="Wrap" Text="Add notes, slides or a textbook, and Thambi will suggest what to review each day. The sample subject lets you try it first." />
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                        <Button Content="Add your first file" Click="OnAddFile" Style="{StaticResource ThambiPrimaryButtonStyle}" />
+                        <Button x:Name="EmptySampleButton" Content="Try the sample subject" Click="OnAddSample" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Side by side in a wide window, one under the other in a narrow one (OnSizeChanged). -->
+                <Grid x:Name="Columns" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="SideColumn" Width="0" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel>
+                        <StackPanel x:Name="StepsPart" Visibility="Collapsed">
+                            <TextBlock Text="Do next" Style="{StaticResource ThambiSectionTitleStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <StackPanel x:Name="StepRows" />
+                        </StackPanel>
+                        <StackPanel x:Name="TasksPart" Visibility="Collapsed">
+                            <TextBlock Text="Today's plan" Style="{StaticResource ThambiSectionTitleStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <StackPanel x:Name="TaskRows" Spacing="4" />
+                        </StackPanel>
+                        <StackPanel x:Name="ExamsPart" Visibility="Collapsed">
+                            <TextBlock Text="Exams" Style="{StaticResource ThambiSectionTitleStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <StackPanel x:Name="ExamRows" Spacing="6" />
+                        </StackPanel>
+                        <HyperlinkButton x:Name="PlanLink" Content="Open the exam plan" Click="OnOpenPlan" Padding="0,6,0,6" Visibility="Collapsed" />
+                        <StackPanel x:Name="LastPart" Visibility="Collapsed">
+                            <TextBlock Text="Studied last" Style="{StaticResource ThambiSectionTitleStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <Grid Style="{StaticResource TodayRowStyle}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Name="LastSubject" Style="{StaticResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="LastWhen" Style="{StaticResource ThambiHintStyle}" />
+                                </StackPanel>
+                                <Button x:Name="LastButton" Grid.Column="1" Content="Practise" Click="OnOpenLast" VerticalAlignment="Center" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="SidePart" Grid.Row="1">
+                        <TextBlock Text="Focus" Style="{StaticResource ThambiSectionTitleStyle}" AutomationProperties.HeadingLevel="Level2" />
+                        <StackPanel x:Name="FocusIdle" Spacing="8">
+                            <ComboBox x:Name="MinutesBox" Header="For how long" HorizontalAlignment="Stretch" />
+                            <ComboBox x:Name="FocusSubjectBox" Header="Subject" HorizontalAlignment="Stretch" />
+                            <Button x:Name="StartFocusButton" Content="Start" Click="OnStartFocus" />
+                        </StackPanel>
+                        <StackPanel x:Name="FocusRunning" Spacing="8" Visibility="Collapsed">
+                            <Grid HorizontalAlignment="Left">
+                                <!-- The clock in it says the same in words, so Narrator reads only that. -->
+                                <ProgressRing x:Name="FocusRing" IsIndeterminate="False" Minimum="0" Maximum="100" Foreground="{ThemeResource ThambiCoolBrush}"
+                                              Background="{ThemeResource CardStrokeColorDefaultBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                <TextBlock x:Name="FocusClock" FontFamily="{StaticResource ThambiMonoFont}" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock x:Name="FocusSubject" Style="{StaticResource ThambiHintStyle}" />
+                            <Button x:Name="StopFocusButton" Content="Stop" Click="OnStopFocus" />
+                        </StackPanel>
+                        <TextBlock x:Name="FocusDoneText" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
+                        <TextBlock x:Name="FocusTodayText" Style="{StaticResource ThambiHintStyle}" Margin="0,8,0,0" Visibility="Collapsed" />
+
+                        <StackPanel x:Name="WeekPart" Visibility="Collapsed">
+                            <TextBlock Text="This week" Style="{StaticResource ThambiSectionTitleStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <Grid x:Name="WeekBars" RowSpacing="4" Margin="0,0,0,8">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="72" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                            </Grid>
+                            <TextBlock x:Name="WeekText" Style="{StaticResource ThambiHintStyle}" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="FriendsPart" Visibility="Collapsed">
+                            <TextBlock Text="Friends studying" Style="{StaticResource ThambiSectionTitleStyle}" AutomationProperties.HeadingLevel="Level2" />
+                            <StackPanel x:Name="FriendRows" Spacing="6" />
+                            <HyperlinkButton Content="Open Friends" Click="OnOpenFriends" Padding="0,6,0,6" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Grid>
     </ScrollViewer>
 </Page>

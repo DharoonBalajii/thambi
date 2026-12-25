@@ -20,6 +20,35 @@
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <!-- Memory. Thambi waits by the clock all day, so it should keep little for itself.
+
+       ConserveMemory 5: .NET packs its memory together sooner, also the part with the big pieces
+       (screenshots, sound). 0 is off, 9 is the most; Microsoft says to begin between 5 and 7.
+       Concurrent stays on: the shortcut and the microphone run in this program, and without it every
+       big clean-up would hold up each key the student types, in every program.
+
+       What to measure before changing either: the memory of Thambi in Task Manager (Details, "Memory
+       (private working set)") a minute after the start with the window closed, after ten questions
+       about the screen, and after half an hour of rest; and whether typing in another program and the
+       buddy stay smooth while files are being added to the library. -->
+  <PropertyGroup>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
+
+  <!-- ReadyToRun: a published Release build has machine code in it already, so it starts sooner and is
+       larger. It only counts for `dotnet publish` with a runtime, such as -r win-x64.
+       Not trimmed: Microsoft documents that for the Windows App SDK, but the files Thambi keeps are
+       read with JsonSerializer by reflection, which trimming can break without a word. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+
   <!-- `dotnet run -p:ThambiUnpackaged=true` runs without installing an MSIX (development). -->
   <PropertyGroup Condition="'$(ThambiUnpackaged)' == 'true'">
     <WindowsPackageType>None</WindowsPackageType>
@@ -41,6 +70,8 @@
 
   <ItemGroup>
     <Content Include="Assets\*.png;Assets\Thambi.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What the student agrees to: the same two files the Mac app ships. -->
+    <Content Include="..\..\..\leanring-buddy\Legal\PRIVACY.md;..\..\..\leanring-buddy\Legal\TERMS.md" Link="Legal\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 

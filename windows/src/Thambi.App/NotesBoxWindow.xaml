@@ -1,0 +1,25 @@
+<Window
+    x:Class="Thambi.App.NotesBoxWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Thambi.App.Controls"
+    Title="Note">
+    <!-- A solid colour: text must be readable over whatever is below. -->
+    <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <!-- The box is moved by this row. Windows draws its close button at the right end. -->
+        <Grid x:Name="TitleBar" MinHeight="40" Padding="16,0,56,0">
+            <TextBlock x:Name="TitleText" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+        </Grid>
+        <ScrollViewer x:Name="TextPart" Grid.Row="1" Padding="16,4,16,12" IsTabStop="True" AutomationProperties.Name="The note, to read">
+            <controls:MarkdownView x:Name="Reader" LinkClicked="OnLink" />
+        </ScrollViewer>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="16,8,16,12">
+            <Button x:Name="CopyButton" Content="Copy" Click="OnCopy" />
+        </StackPanel>
+    </Grid>
+</Window>
