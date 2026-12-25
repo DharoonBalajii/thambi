@@ -73,6 +73,8 @@ nonisolated struct StudyMaterial: Codable, Identifiable, Equatable, Sendable {
     var pagesReadWithAI: [Int]?
     /// The text came out as noise: an old font without Unicode, or a script this Mac can't read.
     var looksGarbled: Bool?
+    /// The PDF had text nobody can see on its pages, and that was left out (HiddenText.swift).
+    var leftOutHiddenText: Bool?
 }
 
 nonisolated struct StudyPassage: Codable, Equatable, Sendable {
@@ -143,6 +145,19 @@ nonisolated enum StudyLibrary {
     static let passageTargetCharacters = 900
     static let passageOverlapCharacters = 150
     static let maximumPassagesPerMaterial = 6_000
+
+    /// The passages of a whole file in reading order, each with its place in `pageTexts`. Reading
+    /// stops at the limit, however many pages are left.
+    static func passages(ofPages pageTexts: [String], maximum: Int = maximumPassagesPerMaterial) -> [(pageIndex: Int, text: String)] {
+        var found: [(pageIndex: Int, text: String)] = []
+        for (pageIndex, pageText) in pageTexts.enumerated() {
+            for text in passages(fromPageText: pageText) {
+                guard found.count < maximum else { return found }
+                found.append((pageIndex, text))
+            }
+        }
+        return found
+    }
 
     /// Cuts the text of one page into passages that end at paragraph or sentence breaks, each
     /// overlapping the last a little so an idea split across a break is still found whole.
@@ -226,6 +241,38 @@ nonisolated enum StudyLibrary {
         let tail = String(text.suffix(characters))
         guard let firstSpace = tail.firstIndex(of: " ") else { return "" }
         return String(tail[tail.index(after: firstSpace)...]) + " "
+    }
+
+    // MARK: - Headers and footers
+
+    /// Leaves out what stands at the top or bottom of most pages: the course name, the page number.
+    /// In every passage it would cost money and match questions it says nothing about. The pages
+    /// stay as many as they were, because a passage's page number is its place in this list.
+    static func withoutRepeatedEdges(_ pages: [String]) -> [String] {
+        guard pages.count >= 4 else { return pages }
+        let linesOfPages = pages.map { $0.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init) }
+        /// Where the first two and the last two lines with something in them are.
+        func edges(of lines: [String]) -> Set<Int> {
+            let filled = lines.indices.filter { !lines[$0].allSatisfy(\.isWhitespace) }
+            return Set(filled.prefix(2) + filled.suffix(2))
+        }
+        /// "Page 9" and "Page 10" are the same line. Nil for one too long to be a header.
+        func edgeText(_ line: String) -> String? {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            return text.count > 80 ? nil : text.replacingOccurrences(of: #"\d+"#, with: "#", options: .regularExpression)
+        }
+        var pagesWith: [String: Int] = [:]
+        for lines in linesOfPages {
+            for text in Set(edges(of: lines).compactMap { edgeText(lines[$0]) }) { pagesWith[text, default: 0] += 1 }
+        }
+        let repeated = Set(pagesWith.filter { $0.value * 10 >= pages.count * 6 }.keys)
+        guard !repeated.isEmpty else { return pages }
+        let cleaned = linesOfPages.map { lines -> String in
+            let edges = edges(of: lines)
+            return lines.indices.filter { !edges.contains($0) || !(edgeText(lines[$0]).map(repeated.contains) ?? false) }.map { lines[$0] }.joined(separator: "\n")
+        }
+        // Pages that say nothing else (a form printed many times) are better kept as they are.
+        return cleaned.allSatisfy { $0.allSatisfy(\.isWhitespace) } ? pages : cleaned
     }
 
     // MARK: - Words
@@ -378,8 +425,9 @@ nonisolated enum StudyLibrary {
         }
         matches.sort { $0.score > $1.score }
 
-        // Neighbouring overlapping passages say the same thing twice: keep the better one.
-        var chosen: [Match] = []
+        // Neighbouring overlapping passages say the same thing twice: keep the better one. So does
+        // the same page in two files (a handout added again under another name).
+        var chosen: [Match] = [], chosenTexts: Set<String> = []
         for match in matches {
             let passage = index.passages[match.passageIndex]
             let isNearDuplicate = chosen.contains { other in
@@ -388,10 +436,20 @@ nonisolated enum StudyLibrary {
                     && otherPassage.page == passage.page
             }
             if isNearDuplicate { continue }
+            let text = passage.text.lowercased().filter { $0.isLetter || $0.isNumber }
+            guard text.isEmpty || chosenTexts.insert(text).inserted else { continue }
             chosen.append(match)
             if chosen.count == limit { break }
         }
         return chosen
+    }
+
+    /// The first two matches always stay, a later one only when it is at least half as good as the
+    /// best: the others cost as much to send and rarely help. Not for Restricted mode, where the
+    /// answer may come from the passages alone. `matches` best first.
+    static func withoutWeakMatches(_ matches: [Match]) -> [Match] {
+        guard let best = matches.first?.score else { return [] }
+        return matches.enumerated().filter { $0.offset < 2 || $0.element.score >= best / 2 }.map(\.element)
     }
 
     /// True when the best match plainly answers from the library, so a voice question about
@@ -464,9 +522,11 @@ nonisolated enum StudyLibrary {
             .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
+    private static let citation = try? NSRegularExpression(pattern: #"\[(\d{1,2})\]"#)
+
     /// The source numbers an answer actually cited, in first-cited order, keeping only real ones.
     static func citedSourceNumbers(in answer: String, sourceCount: Int) -> [Int] {
-        guard let regex = try? NSRegularExpression(pattern: #"\[(\d{1,2})\]"#) else { return [] }
+        guard sourceCount > 0, let regex = citation else { return [] }
         var numbers: [Int] = []
         for match in regex.matches(in: answer, range: NSRange(answer.startIndex..., in: answer)) {
             guard let range = Range(match.range(at: 1), in: answer), let number = Int(answer[range]),
@@ -478,7 +538,7 @@ nonisolated enum StudyLibrary {
 
     /// Removes citation numbers that point at no source (a model that made one up).
     static func withoutUnknownCitations(_ answer: String, sourceCount: Int) -> String {
-        guard let regex = try? NSRegularExpression(pattern: #"\[(\d{1,2})\]"#) else { return answer }
+        guard let regex = citation else { return answer }
         var result = answer
         for match in regex.matches(in: answer, range: NSRange(answer.startIndex..., in: answer)).reversed() {
             guard let range = Range(match.range, in: result), let numberRange = Range(match.range(at: 1), in: answer),
@@ -546,6 +606,12 @@ nonisolated enum StudyLibrary {
         let cleaned = raw.replacingOccurrences(of: #"[_]+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? "General" : String(cleaned.prefix(40))
+    }
+
+    /// The saved list with what was added before it had been read. A file is listed once, by its latest entry.
+    static func joined(added: [StudyMaterial], saved: [StudyMaterial]) -> [StudyMaterial] {
+        var ids: Set<UUID> = [], paths: Set<String> = []
+        return (added + saved).filter { ids.insert($0.id).inserted && paths.insert($0.sourcePath).inserted }
     }
 
     static func displayTitle(forFileName fileName: String) -> String {

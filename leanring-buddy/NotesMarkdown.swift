@@ -122,7 +122,7 @@ enum NotesMarkdown {
         case spacer
     }
 
-    struct Line {
+    struct Line: Equatable {
         let kind: LineKind
         /// Inline markdown (bold, italic, code) already applied; no markup characters remain.
         let text: AttributedString
@@ -132,6 +132,19 @@ enum NotesMarkdown {
     }
 
     static let maximumTableColumns = 6
+
+    /// Compiled once: they are tried on every line of every answer.
+    private enum Pattern {
+        static let rule = try? NSRegularExpression(pattern: #"^([-*_]\s*){3,}$"#)
+        static let heading = try? NSRegularExpression(pattern: #"^#{1,6}\s+"#)
+        static let bullet = try? NSRegularExpression(pattern: #"^[-*+•]\s+"#)
+        static let numbered = try? NSRegularExpression(pattern: #"^\d{1,3}[.)]\s+"#)
+        static let strayStar = try? NSRegularExpression(pattern: #"(^|\s)\*(\S)|(\S)\*(\s|$)"#)
+
+        static func find(_ pattern: NSRegularExpression?, in text: String) -> Range<String.Index>? {
+            pattern?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)).flatMap { Range($0.range, in: text) }
+        }
+    }
 
     /// Turns notes markdown into display lines.
     static func lines(from markdown: String) -> [Line] {
@@ -161,13 +174,13 @@ enum NotesMarkdown {
                 continue
             }
             // Horizontal rules (---, ***) carry no content.
-            if content.range(of: #"^([-*_]\s*){3,}$"#, options: .regularExpression) != nil { continue }
+            if Pattern.find(Pattern.rule, in: content) != nil { continue }
 
-            if let heading = content.range(of: #"^#{1,6}\s+"#, options: .regularExpression) {
+            if let heading = Pattern.find(Pattern.heading, in: content) {
                 lines.append(Line(kind: .heading, text: inline(String(content[heading.upperBound...]))))
-            } else if let bullet = content.range(of: #"^[-*+•]\s+"#, options: .regularExpression) {
+            } else if let bullet = Pattern.find(Pattern.bullet, in: content) {
                 lines.append(Line(kind: .bullet(level: indentLevel), text: inline(String(content[bullet.upperBound...]))))
-            } else if let numbered = content.range(of: #"^\d{1,3}[.)]\s+"#, options: .regularExpression) {
+            } else if let numbered = Pattern.find(Pattern.numbered, in: content) {
                 let number = String(content[numbered].filter(\.isNumber))
                 lines.append(Line(kind: .numbered(number: number, level: indentLevel), text: inline(String(content[numbered.upperBound...]))))
             } else {
@@ -257,7 +270,7 @@ enum NotesMarkdown {
             if let link = run.link, !isSafeLink(link) { attributed[run.range].link = nil }
         }
         let leftover = String(attributed.characters)
-        if leftover.contains("**") || leftover.contains("__") || leftover.range(of: #"(^|\s)\*(\S)|(\S)\*(\s|$)"#, options: .regularExpression) != nil {
+        if leftover.contains("**") || leftover.contains("__") || Pattern.find(Pattern.strayStar, in: leftover) != nil {
             let cleaned = leftover
                 .replacingOccurrences(of: "**", with: "")
                 .replacingOccurrences(of: "__", with: "")

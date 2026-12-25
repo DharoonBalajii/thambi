@@ -27,6 +27,9 @@ nonisolated struct SavedStudyPlan: Codable, Identifiable, Equatable, Sendable {
     var questions: [RepeatedQuestion] = []
     var days: [Day] = []
     var doneTaskIDs: Set<String> = []
+    /// Every task ever ticked, so that ticking one again does not count as another review. Nil in
+    /// plans saved before this was kept.
+    var everTickedTaskIDs: Set<String>?
     var createdAt = Date()
 
     var planDays: [StudyPlanDay] {
@@ -58,6 +61,8 @@ final class StudyPlanStore: ObservableObject {
 
     private let library: StudyLibraryStore
     private var isLoaded = false
+    /// False when there was no file, or a damaged one: no plans then does not mean that they were deleted.
+    private(set) var fileWasRead = false
 
     init(library: StudyLibraryStore = .shared) { self.library = library }
 
@@ -70,6 +75,7 @@ final class StudyPlanStore: ObservableObject {
         isLoaded = true
         if let decoded = ThambiFiles.load([SavedStudyPlan].self, from: Self.file) {
             plans = decoded.sorted { $0.examDate < $1.examDate }
+            fileWasRead = true
         }
     }
 
@@ -110,7 +116,11 @@ final class StudyPlanStore: ObservableObject {
                 errorText = "No numbered questions were found in those papers, so every unit counts the same."
             }
             // Ticks on the same task and day survive a rebuilt plan.
-            if let old = self.plan(for: subject) { plan.doneTaskIDs = old.doneTaskIDs; plan.id = old.id }
+            if let old = self.plan(for: subject) {
+                plan.doneTaskIDs = old.doneTaskIDs
+                plan.everTickedTaskIDs = old.everTickedTaskIDs
+                plan.id = old.id
+            }
             plans.removeAll { $0.subject == subject }
             plans.append(plan)
             plans.sort { $0.examDate < $1.examDate }
@@ -143,10 +153,24 @@ final class StudyPlanStore: ObservableObject {
     // MARK: Following it
 
     func setDone(_ task: StudyPlanTask, on dayKey: String, planID: UUID, _ isDone: Bool) {
+        var countsAsReview = false
         change(planID) {
-            if isDone { $0.doneTaskIDs.insert(task.id(on: dayKey)) } else { $0.doneTaskIDs.remove(task.id(on: dayKey)) }
+            countsAsReview = StudyPlanProgress.tick(task.id(on: dayKey), isDone: isDone, done: &$0.doneTaskIDs, everTicked: &$0.everTickedTaskIDs)
         }
-        if isDone { StudyProgressStore.shared.recordReview() }
+        if countsAsReview { StudyProgressStore.shared.recordReview() }
+    }
+
+    /// Tasks ticked on the phone, or whose tick was taken back there (PhoneSyncMac.swift). The phone
+    /// counts them for the streak itself.
+    func takeFromPhone(_ actions: [SyncAction]) {
+        var changed = plans
+        for case .tick(let plan, let task, let done) in actions {
+            guard let index = changed.firstIndex(where: { SyncID.text($0.id) == plan }) else { continue }
+            _ = StudyPlanProgress.tick(task, isDone: done, done: &changed[index].doneTaskIDs, everTicked: &changed[index].everTickedTaskIDs)
+        }
+        guard changed != plans else { return }
+        plans = changed
+        save()
     }
 
     func missedCount(_ plan: SavedStudyPlan) -> Int {

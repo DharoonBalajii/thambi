@@ -34,8 +34,8 @@ enum StudyAI {
         case .cloud: break
         }
         api.model = ThambiModelRouter.haikuModelID
-        let (text, _) = try await api.analyzeImageStreaming(
-            images: images, systemPrompt: system, documentText: document, cachesDocumentText: false,
+        let (text, _, _) = try await api.analyzeImageStreaming(
+            images: images, systemPrompt: system, passagesText: document,
             maximumOutputTokens: maximumOutputTokens, userPrompt: prompt, onTextChunk: onText
         )
         print("📚 Study AI: tokens \(api.lastTokenUsage.summary)")
@@ -94,6 +94,8 @@ final class StudyPracticeStore: ObservableObject {
 
     private let library: StudyLibraryStore
     private var isLoaded = false
+    /// False when there was no file, or a damaged one: no cards then does not mean that they were deleted.
+    private(set) var fileWasRead = false
 
     init(library: StudyLibraryStore = .shared) {
         self.library = library
@@ -110,6 +112,7 @@ final class StudyPracticeStore: ObservableObject {
         isLoaded = true
         if let decoded = ThambiFiles.load([StudyCard].self, from: Self.cardsFile) {
             cards = decoded
+            fileWasRead = true
         }
     }
 
@@ -151,6 +154,14 @@ final class StudyPracticeStore: ObservableObject {
         guard let index = cards.firstIndex(where: { $0.id == cardID }) else { return }
         cards[index].front = front
         cards[index].back = back
+        save()
+    }
+
+    /// Cards the phone made, edited, reviewed or deleted (PhoneSyncMac.swift). Not a review of this Mac.
+    func takeFromPhone(_ actions: [SyncAction]) {
+        let changed = SyncCard.applying(actions, to: cards)
+        guard changed != cards else { return }
+        cards = changed
         save()
     }
 

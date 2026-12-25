@@ -253,7 +253,7 @@ struct TodayPage: View {
         (0..<7).reversed().compactMap { offset in
             Calendar.current.date(byAdding: .day, value: -offset, to: Calendar.current.startOfDay(for: Date())).map {
                 let key = StudyDay.key(for: $0)
-                return ($0, progress.minutesByDay[key] ?? 0, progress.reviewsByDay[key] ?? 0)
+                return ($0, progress.minutes(on: key), progress.reviews(on: key))
             }
         }
     }

@@ -286,7 +286,7 @@ private struct NotesHeaderButton: View {
     }
 }
 
-struct NotesLineView: View {
+struct NotesLineView: View, Equatable {
     let line: NotesMarkdown.Line
 
     var body: some View {

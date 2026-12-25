@@ -17,11 +17,18 @@ struct NotesPage: View {
     @ObservedObject var chat: StudyChatModel
 
     @ObservedObject private var lecture = LectureRecorder.shared
+    @ObservedObject private var revisions = RevisionStore.shared
     @State private var showsLecture = false
     @State private var selectedNoteID: UUID?
     @State private var draftTitle = ""
     @State private var draftText = ""
     @State private var isDirty = false
+    /// The title and text as they are in the file, to tell the student's edits from a note that was
+    /// only opened, and what the file held then.
+    @State private var savedTitle = ""
+    @State private var savedText = ""
+    @State private var savedFile: String?
+    @State private var saveProblem: String?
     /// The file this draft was last saved to, until the library lists it. A second save before then
     /// (autosave, or a rename) must overwrite that file, not make "Untitled note 2".
     @State private var savedPathAwaitingEntry: String?
@@ -57,14 +64,25 @@ struct NotesPage: View {
             }
         }
         .onAppear {
+            takeBackUnsavedNote()
             openRequestedNote()
             // Open on the newest note rather than an empty editor.
             if selectedNoteID == nil, !isDirty, let newest = library.notes.first { select(newest) }
         }
         .onChange(of: library.noteToOpen) { _ in openRequestedNote() }
         // The page is destroyed when another page is picked, and @State goes with it.
-        .onDisappear { saveIfDirty() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in saveIfDirty() }
+        .onDisappear {
+            saveIfDirty()
+            // Nothing typed is given up because the disk is full: it is here again when the page opens.
+            library.unsavedNote = saveProblem == nil ? nil : .init(path: openPath, title: draftTitle, text: draftText, seen: savedFile)
+            library.noteBeingEdited = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            saveIfDirty()
+            // The app's own wait may be over already.
+            ThambiFiles.waitForWrites()
+        }
+        .onChange(of: library.noteChangesBySync) { _ in showNoteFromSync() }
         .onChange(of: library.notes.map(\.id)) { _ in pickSavedNoteOnceListed() }
         .onChange(of: library.notes.first?.id) { _ in
             if selectedNoteID == nil, !isDirty, let newest = library.notes.first { select(newest) }
@@ -75,15 +93,12 @@ struct NotesPage: View {
             titleVisibility: .visible
         ) {
             Button("Delete note", role: .destructive) {
-                if let note = notePendingRemoval {
-                    library.remove(note)
-                    if selectedNoteID == note.id { selectedNoteID = nil; savedPathAwaitingEntry = nil; draftText = ""; draftTitle = ""; isDirty = false }
-                }
+                if let note = notePendingRemoval, library.remove(note), selectedNoteID == note.id { clearEditor() }
                 notePendingRemoval = nil
             }
             Button("Cancel", role: .cancel) { notePendingRemoval = nil }
         } message: {
-            Text("The Markdown file is deleted from this Mac.")
+            Text(PhoneSyncRules.noteDeletion(isSent: PhoneSync.shared.isOn && PhoneSync.shared.kinds.contains(.notes)))
         }
     }
 
@@ -151,8 +166,9 @@ struct NotesPage: View {
                     .textFieldStyle(.plain)
                     .font(DS.font(16, .semibold))
                     .foregroundColor(DS.Colors.textPrimary)
-                    .onChange(of: draftTitle) { _ in isDirty = true; scheduleAutosave() }
+                    .onChange(of: draftTitle) { _ in noteEdits(); scheduleAutosave() }
                 Spacer()
+                if let saveProblem { Text(saveProblem).font(DS.font(12)).foregroundColor(DS.Colors.destructiveText).lineLimit(1) }
                 if selectedNoteID != nil { shareMenu }
                 if let selected = library.notes.first(where: { $0.id == selectedNoteID }) {
                     WindowButton(title: "Delete") { notePendingRemoval = selected }
@@ -163,13 +179,17 @@ struct NotesPage: View {
             .padding(.horizontal, 16)
             .frame(height: 48)
             Rectangle().fill(DS.Colors.borderSubtle).frame(height: 1)
-            TextEditor(text: $draftText)
-                .font(DS.font(14))
-                .foregroundColor(DS.Colors.textPrimary)
-                .scrollContentBackground(.hidden)
-                .padding(12)
-                .onChange(of: draftText) { _ in isDirty = true; scheduleAutosave() }
-                .accessibilityLabel("Note text")
+            if let playing = revisions.playing, playing.noteID == selectedNoteID {
+                RevisionText(reading: playing.reading)
+            } else {
+                TextEditor(text: $draftText)
+                    .font(DS.font(14))
+                    .foregroundColor(DS.Colors.textPrimary)
+                    .scrollContentBackground(.hidden)
+                    .padding(12)
+                    .onChange(of: draftText) { _ in noteEdits(); scheduleAutosave() }
+                    .accessibilityLabel("Note text")
+            }
         }
         .background(DS.Colors.background)
     }
@@ -195,6 +215,9 @@ struct NotesPage: View {
                     shareStatus = "Copied. Paste it into a Notion page."
                 }
                 Button("Save as Markdown") { saveAsMarkdown() }
+                Button("Save as PDF") {
+                    Task { if let result = await ThambiExport.savePDF(markdown: noteMarkdown, title: draftTitle) { shareStatus = result } }
+                }
             } label: { Text("Share").font(DS.font(13, .medium)) }
             .menuStyle(.borderlessButton).fixedSize()
         }
@@ -206,9 +229,7 @@ struct NotesPage: View {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
         panel.canCreateDirectories = true
-        let cleanTitle = draftTitle.components(separatedBy: CharacterSet(charactersIn: "/\\:?*\"<>|")).joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        panel.nameFieldStringValue = (cleanTitle.isEmpty ? "Note" : String(cleanTitle.prefix(80))) + ".md"
+        panel.nameFieldStringValue = ThambiExport.fileName(draftTitle) + ".md"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try Data(noteMarkdown.utf8).write(to: url, options: .atomic)
@@ -229,6 +250,12 @@ struct NotesPage: View {
 
     private func select(_ note: StudyMaterial) {
         saveIfDirty()
+        // What could not be saved stays in the editor until it can.
+        guard saveProblem == nil else { return }
+        load(note)
+    }
+
+    private func load(_ note: StudyMaterial) {
         savedPathAwaitingEntry = nil
         selectedNoteID = note.id
         draftTitle = note.title
@@ -239,35 +266,77 @@ struct NotesPage: View {
         } else {
             draftText = fullText
         }
-        DispatchQueue.main.async { isDirty = false }
+        (savedTitle, savedText, savedFile) = (draftTitle, draftText, fullText)
+        noteEdits()
     }
 
     private func newNote() {
         saveIfDirty()
+        guard saveProblem == nil else { return }
+        clearEditor()
+        draftTitle = "Untitled note"
+        noteEdits()
+    }
+
+    /// What could not be saved when the page was left.
+    private func takeBackUnsavedNote() {
+        guard let unsaved = library.unsavedNote else { return }
+        library.unsavedNote = nil
+        clearEditor()
+        selectedNoteID = library.notes.first { $0.sourcePath == unsaved.path }?.id
+        if selectedNoteID == nil { savedPathAwaitingEntry = unsaved.path }
+        (draftTitle, draftText, savedFile) = (unsaved.title, unsaved.text, unsaved.seen)
+        noteEdits()
+        saveIfDirty()
+    }
+
+    private func clearEditor() {
         savedPathAwaitingEntry = nil
         selectedNoteID = nil
-        draftTitle = "Untitled note"
-        draftText = ""
-        DispatchQueue.main.async { isDirty = true }
+        (draftTitle, draftText) = ("", "")
+        (savedTitle, savedText, savedFile, saveProblem) = ("", "", nil, nil)
+        noteEdits()
+    }
+
+    /// The open note's file, if it has one yet.
+    private var openPath: String? { library.notes.first(where: { $0.id == selectedNoteID })?.sourcePath ?? savedPathAwaitingEntry }
+
+    private func noteEdits() {
+        isDirty = draftTitle != savedTitle || draftText != savedText
+        // Sync leaves a note alone while there are edits in it that are not saved.
+        library.noteBeingEdited = isDirty ? openPath.map { URL(fileURLWithPath: $0).lastPathComponent } : nil
+    }
+
+    /// Sync changed notes: an open note without edits is shown as it is now. With edits it stays, and
+    /// saving keeps both versions.
+    private func showNoteFromSync() {
+        noteEdits()
+        guard !isDirty, let selectedNoteID else { return }
+        guard let note = library.notes.first(where: { $0.id == selectedNoteID }) else { return clearEditor() }
+        if library.noteText(for: note) != savedFile { load(note) }
     }
 
     /// The student's own writing is always theirs to save, whatever the study mode.
     private func save() {
         autosaveTask?.cancel()
         let title = draftTitle.trimmingCharacters(in: .whitespaces).isEmpty ? "Untitled note" : draftTitle
-        let existingPath = library.notes.first(where: { $0.id == selectedNoteID })?.sourcePath ?? savedPathAwaitingEntry
-        let savedURL = library.saveNote(title: title, markdown: "# \(title)\n\n\(draftText)", replacing: existingPath)
-        isDirty = false
+        let markdown = "# \(title)\n\n\(draftText)"
+        guard let savedURL = library.saveNote(title: title, markdown: markdown, replacing: openPath, seen: savedFile) else {
+            saveProblem = "Not saved. Check that the disk isn't full."
+            return
+        }
+        (savedTitle, savedText, savedFile, saveProblem) = (draftTitle, draftText, markdown, nil)
+        noteEdits()
         // A new or renamed note gets its library entry once the file has been read; it is picked
         // by its file then (pickSavedNoteOnceListed), never guessed by title after a fixed delay.
-        if let savedURL, library.notes.first(where: { $0.id == selectedNoteID })?.sourcePath != savedURL.path {
+        if library.notes.first(where: { $0.id == selectedNoteID })?.sourcePath != savedURL.path {
             savedPathAwaitingEntry = savedURL.path
             pickSavedNoteOnceListed()
         }
     }
 
     private func saveIfDirty() {
-        guard isDirty else { return }
+        guard isDirty, !ThambiErase.isErasing else { return }
         // An untouched new note is not worth a file.
         if selectedNoteID == nil, savedPathAwaitingEntry == nil, draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
         save()

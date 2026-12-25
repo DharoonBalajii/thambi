@@ -14,6 +14,8 @@ struct PlanPage: View {
     @ObservedObject var planner: StudyPlanStore
     @ObservedObject var library: StudyLibraryStore
     @ObservedObject var chat: StudyChatModel
+    /// Watched for the day it is: the days to the exam change at midnight.
+    @ObservedObject private var studyDays = StudyProgressStore.shared
 
     @State private var isEditing = false
     @State private var selectedSubject: String?
@@ -175,9 +177,11 @@ private struct PlanView: View {
     @ObservedObject var planner: StudyPlanStore
     let onRemove: () -> Void
 
+    /// Watched for the day it is, so "Today" moves on at midnight.
+    @ObservedObject private var studyDays = StudyProgressStore.shared
     @State private var showsAllQuestions = false
 
-    private var todayKey: String { StudyDay.key(for: Date()) }
+    private var todayKey: String { studyDays.today }
     private var missed: Int { planner.missedCount(plan) }
 
     var body: some View {
@@ -348,6 +352,32 @@ struct PlanTaskToggle: View {
 /// Saving a file where the student chooses.
 @MainActor
 enum ThambiExport {
+    /// A title as a file name, without its ending: nothing in it that a disk refuses or that leads to
+    /// another folder.
+    static func fileName(_ title: String) -> String {
+        let refused = CharacterSet(charactersIn: "/\\:?*\"<>|").union(CharacterSet(charactersIn: "\u{0}"..."\u{1F}"))
+        let clean = title.components(separatedBy: refused).joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".").union(.whitespacesAndNewlines))
+        var name = String(clean.prefix(80))
+        // A disk takes 255 bytes, and a Tamil or Hindi letter can be six or more.
+        while name.utf8.count > 200 { name.removeLast() }
+        return name.isEmpty ? "Note" : name
+    }
+
+    /// A note as a PDF where the student chooses. What to say afterwards; nil when they changed their mind.
+    static func savePDF(markdown: String, title: String) async -> String? {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.canCreateDirectories = true
+        panel.nameFieldStringValue = fileName(title) + ".pdf"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        // A long note takes a moment to lay out.
+        return await Task.detached(priority: .userInitiated) {
+            guard let data = NotePDF.data(markdown: markdown, title: title), (try? data.write(to: url, options: .atomic)) != nil else { return "Couldn't save the file" }
+            return "Saved"
+        }.value
+    }
+
     @discardableResult
     static func save(text: String, suggestedName: String, type: UTType) -> Bool {
         save(data: Data(text.utf8), suggestedName: suggestedName, type: type)

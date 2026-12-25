@@ -124,10 +124,16 @@ struct PracticePage: View {
                             .font(DS.font(12, .medium))
                             .foregroundColor(DS.Colors.textTertiary)
                         Spacer()
-                        WindowButton(title: "Export to Anki", systemImage: "square.and.arrow.up") {
-                            ThambiExport.save(text: StudyPractice.ankiText(for: cards), suggestedName: "\(scope ?? "Thambi") cards.txt", type: .plainText)
-                        }
-                        .help("Saves a text file Anki imports: File, Import")
+                        Menu {
+                            Button("For Anki") {
+                                ThambiExport.save(text: CardExport.anki(cards, deck: scope), suggestedName: ThambiExport.fileName("\(scope ?? "Thambi") cards") + ".txt", type: .plainText)
+                            }
+                            Button("For a spreadsheet") {
+                                ThambiExport.save(text: CardExport.csv(cards), suggestedName: ThambiExport.fileName("\(scope ?? "Thambi") cards") + ".csv", type: .commaSeparatedText)
+                            }
+                        } label: { Text("Export cards").font(DS.font(13, .medium)) }
+                        .menuStyle(.borderlessButton).fixedSize()
+                        .help("Saves the cards as a file. In Anki, open it with File, Import.")
                     }
                     .padding(.top, 6)
                     VStack(spacing: 0) {
@@ -216,10 +222,16 @@ private struct ReviewView: View {
     let subject: String?
     let onFinish: () -> Void
 
-    @State private var showsAnswer = false
+    /// The card whose answer is on screen. It stays there until it is rated, whatever sync brings in, and
+    /// a card that takes its place comes without its answer.
+    @State private var answeredCardID: UUID?
     @State private var reviewed = 0
 
-    private var card: StudyCard? { practice.dueCards(subject: subject).first }
+    private var card: StudyCard? {
+        let due = practice.dueCards(subject: subject)
+        return due.first { $0.id == answeredCardID } ?? due.first
+    }
+    private var showsAnswer: Bool { answeredCardID != nil && card?.id == answeredCardID }
 
     var body: some View {
         VStack(spacing: 18) {
@@ -272,7 +284,7 @@ private struct ReviewView: View {
                         }
                     }
                 } else {
-                    WindowButton(title: "Show answer", prominence: .primary) { showsAnswer = true }
+                    WindowButton(title: "Show answer", prominence: .primary) { answeredCardID = card.id }
                         .keyboardShortcut(.space, modifiers: [])
                         .help("Press Space")
                 }
@@ -297,7 +309,7 @@ private struct ReviewView: View {
     private func rate(_ card: StudyCard, _ rating: StudyRating) {
         practice.review(card.id, rating: rating)
         reviewed += 1
-        showsAnswer = false
+        answeredCardID = nil
     }
 }
 
@@ -480,6 +492,16 @@ private struct QuizView: View {
 
 // MARK: - Focus timer in the sidebar
 
+/// Redraws what is inside it once a second, on the second, while a session runs. Nothing around it.
+struct FocusClock<Content: View>: View {
+    @ObservedObject var timer: StudyFocusTimer
+    @ViewBuilder let content: (Date) -> Content
+
+    var body: some View {
+        TimelineView(.periodic(from: timer.startedAt ?? .now, by: 1)) { content($0.date) }
+    }
+}
+
 struct FocusTimerWidget: View {
     @ObservedObject var timer: StudyFocusTimer
     @ObservedObject var progress: StudyProgressStore
@@ -501,9 +523,11 @@ struct FocusTimerWidget: View {
             }
             if timer.isRunning {
                 HStack(spacing: 10) {
-                    Text(StudyTimerRules.clockLabel(seconds: timer.remainingSeconds))
-                        .font(DS.mono(20, .semibold))
-                        .foregroundColor(DS.Colors.textPrimary)
+                    FocusClock(timer: timer) { now in
+                        Text(StudyTimerRules.clockLabel(seconds: timer.remainingSeconds(at: now)))
+                            .font(DS.mono(20, .semibold))
+                            .foregroundColor(DS.Colors.textPrimary)
+                    }
                     Spacer()
                     Button("Stop") { timer.stop() }
                         .buttonStyle(.plain)
@@ -511,14 +535,16 @@ struct FocusTimerWidget: View {
                         .foregroundColor(DS.Colors.textSecondary)
                         .pointerCursor()
                 }
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(DS.Colors.surface3)
-                        Capsule().fill(DS.Colors.cool).frame(width: proxy.size.width * timer.progress)
+                FocusClock(timer: timer) { now in
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(DS.Colors.surface3)
+                            Capsule().fill(DS.Colors.cool).frame(width: proxy.size.width * timer.progress(at: now))
+                        }
                     }
+                    .frame(height: 4)
+                    .accessibilityLabel("Focus session, \(timer.remainingSeconds(at: now) / 60) minutes left")
                 }
-                .frame(height: 4)
-                .accessibilityLabel("Focus session, \(timer.remainingSeconds / 60) minutes left")
                 if let subject = timer.subject {
                     Text(subject).font(DS.font(11)).foregroundColor(DS.Colors.textTertiary).lineLimit(1)
                 }
@@ -541,7 +567,7 @@ struct FocusTimerWidget: View {
                     }
                 }
                 if let finished = timer.lastFinishedMinutes {
-                    Text("\(finished) minutes done. Take a short break.")
+                    Text("\(finished) \(finished == 1 ? "minute" : "minutes") done. Take a short break.")
                         .font(DS.font(11))
                         .foregroundColor(DS.Colors.success)
                 }

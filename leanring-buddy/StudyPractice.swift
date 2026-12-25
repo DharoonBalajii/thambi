@@ -336,24 +336,6 @@ nonisolated enum StudyPractice {
         guard let raw, let number = Int(raw.filter(\.isNumber).prefix(2)), number >= 1, number <= count else { return nil }
         return number
     }
-
-    // MARK: Anki export
-
-    /// Tab-separated lines Anki imports as Basic notes: front, back, tags. Tabs and line breaks in a
-    /// card become spaces and <br>, which Anki shows as line breaks.
-    static func ankiText(for cards: [StudyCard]) -> String {
-        func field(_ text: String) -> String {
-            text.replacingOccurrences(of: "\t", with: " ")
-                .replacingOccurrences(of: "\r\n", with: "<br>")
-                .replacingOccurrences(of: "\n", with: "<br>")
-        }
-        func tag(_ subject: String) -> String {
-            "thambi::" + subject.replacingOccurrences(of: #"\s+"#, with: "_", options: .regularExpression)
-        }
-        var lines = ["#separator:tab", "#html:true", "#tags column:3"]
-        lines += cards.map { "\(field($0.front))\t\(field($0.back))\t\(tag($0.subject))" }
-        return lines.joined(separator: "\n") + "\n"
-    }
 }
 
 /// A small repeatable random source (SplitMix64).

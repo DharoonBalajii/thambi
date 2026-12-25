@@ -55,6 +55,7 @@ struct LibraryPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: chat.subjectScope ?? "Library", subtitle: subtitle) {
+                if let subject = chat.subjectScope { ConceptMapButton(subject: subject) }
                 PhoneImportButton(onReceive: onReceive)
                 WindowButton(title: "Add materials", systemImage: "plus", prominence: .primary, action: onAdd)
             }
@@ -98,7 +99,7 @@ struct LibraryPage: View {
             Button("Cancel", role: .cancel) { materialPendingRemoval = nil }
         } message: {
             Text(materialPendingRemoval.map(library.isSavedByThambi) == true
-                 ? "The picture Thambi saved is deleted with it."
+                 ? "The picture Thambi saved moves to the Trash."
                  : "Its passages are deleted from Thambi. The original file stays where it is.")
         }
         .confirmationDialog(
@@ -280,6 +281,20 @@ struct MaterialRow: View {
         }
     }
 
+    private var howItWasRead: String? {
+        let hidden = material.leftOutHiddenText == true ? "Some hidden text was left out." : nil
+        let pages: String?
+        if let count = material.pagesReadWithAI?.count {
+            pages = "\(count) \(count == 1 ? "page" : "pages") read with AI"
+        } else if material.pagesReadFromPictures > 0 {
+            pages = "\(material.pagesReadFromPictures) \(material.pagesReadFromPictures == 1 ? "page" : "pages") read from pictures"
+        } else {
+            pages = nil
+        }
+        guard let pages else { return hidden }
+        return hidden.map { "\(pages). \($0)" } ?? pages
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             HStack(spacing: 10) {
@@ -295,12 +310,8 @@ struct MaterialRow: View {
                     if material.looksGarbled == true {
                         Button("Text looks unreadable. Read it with AI") { onReadWithAI() }
                             .buttonStyle(.plain).font(DS.font(11)).foregroundColor(DS.Colors.warningText).pointerCursor()
-                    } else if let count = material.pagesReadWithAI?.count {
-                        Text("\(count) \(count == 1 ? "page" : "pages") read with AI").font(DS.font(11)).foregroundColor(DS.Colors.textTertiary)
-                    } else if material.pagesReadFromPictures > 0 {
-                        Text("\(material.pagesReadFromPictures) \(material.pagesReadFromPictures == 1 ? "page" : "pages") read from pictures")
-                            .font(DS.font(11))
-                            .foregroundColor(DS.Colors.textTertiary)
+                    } else if let howItWasRead {
+                        Text(howItWasRead).font(DS.font(11)).foregroundColor(DS.Colors.textTertiary).lineLimit(1).help(howItWasRead)
                     }
                 }
             }
@@ -362,6 +373,7 @@ struct MaterialRow: View {
         if material.kind == .pdf || material.kind == .image {
             Button("Read pages with AI (Tamil, Hindi, handwriting)", action: onReadWithAI)
         }
+        RevisionMenu(material: material)
         Divider()
         Button("Remove from library", role: .destructive, action: onRemove)
     }

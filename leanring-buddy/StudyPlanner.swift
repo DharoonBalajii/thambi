@@ -75,6 +75,33 @@ nonisolated enum StudyTimerRules {
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 
+    /// Whole seconds left on the clock. A clock drawn once a second lands a hair before or after the
+    /// second, and must not show the same one twice.
+    static func remainingSeconds(until end: Date, at now: Date) -> Int {
+        max(0, Int((end.timeIntervalSince(now) - 0.01).rounded(.up)))
+    }
+
+    /// The minutes a session adds to each day it touched. Only the time this Mac was awake counts, so
+    /// closing the lid is not studying, and never more than was planned. A session over midnight is
+    /// split there; time slept is taken off the end, which is where a closed lid usually falls.
+    static func credit(from start: Date, to end: Date, awakeSeconds: Double, plannedMinutes: Int, calendar: Calendar = .current) -> [(day: String, minutes: Int)] {
+        // The two clocks drift apart by a second or so in an hour: that must not cost a minute.
+        let isWhole = awakeSeconds >= Double(plannedMinutes) * 60 - 5
+        var left = isWhole ? plannedMinutes : max(0, Int(awakeSeconds / 60))
+        var credit: [(day: String, minutes: Int)] = []
+        var from = start
+        while left > 0 {
+            let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: from)) ?? end
+            let isLastDay = midnight >= end
+            let minutes = isLastDay ? left : min(left, Int((midnight.timeIntervalSince(from) / 60).rounded()))
+            if minutes > 0 { credit.append((StudyDay.key(for: from, calendar: calendar), minutes)) }
+            left -= minutes
+            if isLastDay { break }
+            from = midnight
+        }
+        return credit
+    }
+
     /// "45 min", "1 h 20 min".
     static func durationLabel(minutes: Int) -> String {
         if minutes < 60 { return "\(minutes) min" }
@@ -357,6 +384,17 @@ nonisolated enum StudyUnits {
 // MARK: - Keeping to a plan
 
 nonisolated enum StudyPlanProgress {
+
+    /// Ticks a task, or takes the tick back. True when it counts as one review: the first time a task
+    /// is ticked, on this Mac or on the phone, and never again, the same as on the phone.
+    static func tick(_ task: String, isDone: Bool, done: inout Set<String>, everTicked: inout Set<String>?) -> Bool {
+        // Plans saved before this was kept only know what is ticked now.
+        var seen = (everTicked ?? []).union(done)
+        let isFirst = isDone && seen.insert(task).inserted
+        everTicked = seen
+        if isDone { done.insert(task) } else { done.remove(task) }
+        return isFirst
+    }
 
     /// Tasks from days before today that were never ticked.
     static func missed(in days: [StudyPlanDay], done: Set<String>, todayKey: String) -> [(day: StudyPlanDay, task: StudyPlanTask)] {

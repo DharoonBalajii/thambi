@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import PDFKit
 var failures = 0, passes = 0
 func check(_ ok: Bool, _ name: String) { if ok { passes += 1 } else { failures += 1; print("FAIL:", name) } }
 
@@ -103,11 +104,115 @@ check(StudyPractice.spreadSample([1, 2], count: 5, seed: 1) == [1, 2], "small li
 check(StudyPractice.isQuizWorthy(String(repeating: "Normalisation removes redundancy from tables in a database. ", count: 5)), "real text worth a quiz")
 check(!StudyPractice.isQuizWorthy("1.1 Intro ........ 3\n1.2 Keys ....... 7\n1.3 Joins ...... 9"), "contents page not worth a quiz")
 
-// MARK: Anki
-var tabbed = StudyCard(front: "Tab\there", back: "line one\nline two", subject: "Operating Systems")
-tabbed.state = .review
-let anki = StudyPractice.ankiText(for: [tabbed])
-check(anki.hasPrefix("#separator:tab\n") && anki.contains("Tab here\tline one<br>line two\tthambi::Operating_Systems\n"), "anki export")
+// MARK: Cards as a file (the same table as CardExportTests.cs)
+func fileCard(_ front: String, _ back: String, _ subject: String = "OS") -> StudyCard {
+    var card = StudyCard(front: front, back: back, subject: subject)
+    card.due = Date(timeIntervalSince1970: 1_800_000_000)
+    return card
+}
+let cardFields: [(name: String, text: String, anki: String, csv: String)] = [
+    ("plain", "Define work", "Define work", "Define work"),
+    ("comma", "a, b", "a, b", "\"a, b\""),
+    ("quotes", "say \"hi\"", "\"say \"\"hi\"\"\"", "\"say \"\"hi\"\"\""),
+    ("accent on a quote", "\"\u{301}", "\"\"\"\u{301}\"", "\"\"\"\u{301}\""),
+    ("tab", "a\tb", "\"a\tb\"", "a\tb"),
+    ("line breaks", "one\r\ntwo\rthree\nfour", "\"one\ntwo\nthree\nfour\"", "\"one\ntwo\nthree\nfour\""),
+    ("comment", "#include <stdio.h>", "\"#include <stdio.h>\"", "#include <stdio.h>"),
+    ("html", "<b> & <br>", "<b> & <br>", "<b> & <br>"),
+    ("formula in a cell", "=HYPERLINK(\"x\",\"y\")", "\"=HYPERLINK(\"\"x\"\",\"\"y\"\")\"", "\"'=HYPERLINK(\"\"x\"\",\"\"y\"\")\""),
+    ("plus", "+1", "+1", "'+1"),
+    ("minus", "-1", "-1", "'-1"),
+    ("at", "@SUM(A1)", "@SUM(A1)", "'@SUM(A1)"),
+    ("tab first", "\t=1", "\"\t=1\"", "'\t=1"),
+    ("return first", "\r=1", "\"\n=1\"", "\"'\n=1\""),
+    ("not a formula", "a=b", "a=b", "a=b"),
+    ("letters", "ஒளிச்சேர்க்கை é", "ஒளிச்சேர்க்கை é", "ஒளிச்சேர்க்கை é"),
+    ("mathematics", "$x^2$ costs $5", "x² costs $5", "x² costs $5"),
+    ("empty", "", "", ""),
+]
+let india = TimeZone(identifier: "Asia/Kolkata")!
+for field in cardFields {
+    check(CardExport.anki([fileCard(field.text, "b")], deck: "OS") == "#separator:tab\n#html:false\n#deck:OS\n#columns:Front\tBack\n\(field.anki)\tb\n", "Anki, \(field.name)")
+    check(CardExport.anki([fileCard("a", field.text)], deck: "OS").hasSuffix("\na\t\(field.anki)\n"), "Anki back, \(field.name)")
+    check(CardExport.csv([fileCard(field.text, "b")], timeZone: india) == "\u{FEFF}Front,Back,Subject,Due\r\n\(field.csv),b,OS,2027-01-15\r\n", "spreadsheet, \(field.name)")
+}
+check(CardExport.anki([], deck: " My\n Sub ") == "#separator:tab\n#html:false\n#deck:My Sub\n#columns:Front\tBack\n", "a deck name is one line")
+check(CardExport.anki([], deck: " ").contains("#deck:Thambi\n"), "a deck has a name")
+check(CardExport.anki([fileCard("a", "b", "OS"), fileCard("c", "d", "My\tSub")], deck: nil)
+    == "#separator:tab\n#html:false\n#deck column:3\n#columns:Front\tBack\tDeck\na\tb\tOS\nc\td\tMy Sub\n", "all subjects, each in its own deck")
+check(CardExport.csv([fileCard("a", "b", "-OS")], timeZone: india).hasSuffix("a,b,'-OS,2027-01-15\r\n"), "a subject is not a formula either")
+var lateCard = fileCard("a", "b"); lateCard.due = Date(timeIntervalSince1970: 1_800_045_000)
+check(CardExport.csv([lateCard], timeZone: india).contains("2027-01-16") && CardExport.csv([lateCard], timeZone: TimeZone(identifier: "UTC")!).contains("2027-01-15"), "due on the student's day, not on London's")
+check(Array(CardExport.csv([]).utf8.prefix(3)) == [0xEF, 0xBB, 0xBF], "Excel is told that it is UTF-8")
+
+// MARK: A note as a PDF (the rules and the note are also in NotePdfTests.cs)
+check(NotePDF.withReadableFormulas("so $x^2$ is\n```\necho $a_1$ $b\n```\n$y_1$") == "so x² is\n```\necho $a_1$ $b\n```\ny₁", "formulas are readable, code is left alone")
+let widthTable: [([Double], Double, [Double])] = [([50, 60], 480, [50, 60]), ([500, 60], 480, [420, 60]), ([500, 600], 480, [240, 240]), ([100, 900, 200], 600, [100, 300, 200]), ([], 480, [])]
+for (needed, available, widths) in widthTable { check(NotePDF.columnWidths(needed: needed, available: available) == widths, "column widths \(needed)") }
+check(NotePDF.readsFromTheRight("سلام world") && NotePDF.readsFromTheRight("1. سلام") && !NotePDF.readsFromTheRight("world سلام") && !NotePDF.readsFromTheRight("12") && !NotePDF.readsFromTheRight("ஒளி"), "where a line starts")
+
+let pdfNote = """
+# Photosynthesis
+Plants make food with **light**, *water* and `CO2`, see [the page](https://example.com/leaf). The rate is $v = k_1$.
+## Steps
+1. Light reactions
+- in the grana
+2. Calvin cycle
+> Learn both.
+
+| Stage | Where it happens |
+|---|---|
+| Light | Thylakoid |
+| Calvin | Stroma |
+
+```python
+def leaf():
+\treturn "sugar"
+```
+$$E = mc^2$$
+---
+ஒளிச்சேர்க்கை தாவரங்களில் நடக்கிறது. प्रकाश संश्लेषण पौधों में होता है। یہ روشنی ہے
+"""
+/// Every /ActualText in the PDF's structure: what searching, copying and screen readers go by.
+func lettersKept(in data: Data) -> String {
+    guard let provider = CGDataProvider(data: data as CFData), let file = CGPDFDocument(provider), let catalog = file.catalog else { return "" }
+    var found = "", root: CGPDFDictionaryRef?
+    func read(_ element: CGPDFDictionaryRef, depth: Int) {
+        var string: CGPDFStringRef?, child: CGPDFDictionaryRef?, children: CGPDFArrayRef?
+        if CGPDFDictionaryGetString(element, "ActualText", &string), let string, let text = CGPDFStringCopyTextString(string) { found += (text as String) + "\n" }
+        guard depth < 8 else { return }
+        if CGPDFDictionaryGetDictionary(element, "K", &child), let child { read(child, depth: depth + 1) }
+        if CGPDFDictionaryGetArray(element, "K", &children), let children {
+            for index in 0..<CGPDFArrayGetCount(children) where CGPDFArrayGetDictionary(children, index, &child) { if let child { read(child, depth: depth + 1) } }
+        }
+    }
+    withExtendedLifetime(file) { if CGPDFDictionaryGetDictionary(catalog, "StructTreeRoot", &root), let root { read(root, depth: 0) } }
+    return found
+}
+if let made = NotePDF.data(markdown: pdfNote, title: "Photosynthesis"), let file = PDFDocument(data: made), let first = file.page(at: 0) {
+    let text = first.string ?? ""
+    check(file.pageCount == 1 && first.bounds(for: .mediaBox).size == CGSize(width: 595, height: 842), "a short note is one A4 page")
+    check(file.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == "Photosynthesis", "the PDF has the note's title")
+    for words in ["Photosynthesis", "Plants make food with light, water and CO2", "v = k₁", "1. Light reactions", "• in the grana", "2. Calvin cycle", "Learn both.", "Stage", "Where it happens", "Thylakoid", "def leaf():", "return \"sugar\"", "E = mc²"] {
+        check(text.contains(words), "the PDF keeps \"\(words)\"")
+    }
+    // PDFKit gives the drawn signs back one by one; the letters they stand for are kept beside them.
+    let letters = lettersKept(in: made)
+    for words in ["ஒளிச்சேர்க்கை", "தாவரங்களில்", "प्रकाश", "पौधों", "روشنی", "है।"] { check(letters.contains(words), "the PDF keeps the letters of \(words)") }
+    check(!text.contains("**") && !text.contains("|") && !text.contains("```") && !text.contains("$"), "no Markdown signs in the PDF")
+    check(first.annotations.contains { $0.url?.absoluteString == "https://example.com/leaf" }, "a link stays a link")
+    if let folder = ProcessInfo.processInfo.environment["THAMBI_RENDER_DIR"] { try? made.write(to: URL(fileURLWithPath: folder).appendingPathComponent("note.pdf")) }
+} else { check(false, "a note becomes a PDF") }
+let longNote = "# Long\n\n" + (1...400).map { "Sentence number \($0) of a long note that goes on over several pages.\n" }.joined(separator: "\n") + "\n| a | b |\n|---|---|\n" + (1...120).map { "| row \($0) | \(String(repeating: "word ", count: 30)) |\n" }.joined()
+if let made = NotePDF.data(markdown: longNote, title: "Long"), let file = PDFDocument(data: made) {
+    let pages = (0..<file.pageCount).map { file.page(at: $0)?.string ?? "" }
+    check(file.pageCount > 10 && pages.enumerated().allSatisfy { $0.element.contains("\($0.offset + 1)") }, "a long note goes on over numbered pages")
+    let whole = pages.joined(separator: " ")
+    check((1...400).allSatisfy { whole.contains("Sentence number \($0) of") } && (1...120).allSatisfy { whole.contains("row \($0)") }, "nothing is lost at the end of a page")
+} else { check(false, "a long note becomes a PDF") }
+for odd in ["", "|" + String(repeating: "a|", count: 40), "# " + String(repeating: "Donaudampfschiff", count: 60), "| a |\n|---|\n| " + String(repeating: "many words ", count: 2_000) + " |", "```\n" + String(repeating: "x", count: 3_000)] {
+    check(NotePDF.data(markdown: odd, title: "").flatMap(PDFDocument.init(data:)).map { $0.pageCount >= 1 } == true, "an odd note is still a PDF")
+}
 
 // MARK: Friends
 let me = StudyProfile(name: "Dharoon"), asha = UUID()
@@ -149,6 +254,34 @@ check(StudyStreak.compute(activeDays: [dayKey(0), dayKey(-1), dayKey(-2), dayKey
 check(StudyStreak.compute(activeDays: [dayKey(-1), dayKey(-2)], today: day0, calendar: cal).current == 2, "streak survives until today is studied")
 check(StudyStreak.compute(activeDays: [dayKey(-3), dayKey(-4), dayKey(-5), dayKey(-6)], today: day0, calendar: cal) == (0, 4), "broken streak, longest kept")
 check(StudyTimerRules.clockLabel(seconds: 1_499) == "24:59" && StudyTimerRules.durationLabel(minutes: 80) == "1 h 20 min", "timer labels")
+// Minutes of a focus session. Before, all of them went to the day it ended on, asleep or not.
+func at(_ hour: Int, _ minute: Int, _ second: Int = 0, day: Int = 0) -> Date {
+    cal.date(byAdding: DateComponents(day: day, hour: hour, minute: minute, second: second), to: day0)!
+}
+func credit(_ from: Date, _ to: Date, awake: Double? = nil, planned: Int = 25) -> [String] {
+    StudyTimerRules.credit(from: from, to: to, awakeSeconds: awake ?? to.timeIntervalSince(from), plannedMinutes: planned, calendar: cal).map { "\($0.day) \($0.minutes)" }
+}
+check(credit(at(20, 0), at(20, 25)) == ["2026-11-17 25"], "a whole session counts for its day")
+check(credit(at(20, 0), at(20, 25), awake: 1_498.6) == ["2026-11-17 25"], "clocks a second apart cost no minute")
+check(credit(at(20, 0), at(20, 7, 50)) == ["2026-11-17 7"], "stopping early counts whole minutes")
+check(credit(at(20, 0), at(20, 0, 40)).isEmpty, "less than a minute counts nothing")
+check(credit(at(23, 50), at(0, 15, day: 1)) == ["2026-11-17 10", "2026-11-18 15"], "a session over midnight counts for both days")
+check(credit(at(23, 59, 50), at(0, 24, 50, day: 1)) == ["2026-11-18 25"], "a few seconds before midnight are not a study day")
+check(credit(at(20, 0), at(20, 25), awake: 300) == ["2026-11-17 5"], "time asleep is not study")
+check(credit(at(23, 50), at(0, 15, day: 1), awake: 420) == ["2026-11-17 7"], "asleep before midnight: nothing for the next day")
+check(credit(at(20, 0), at(20, 25), awake: 90_000) == ["2026-11-17 25"], "never more than was planned")
+check(credit(at(20, 0), at(19, 0), awake: 600) == ["2026-11-17 10"], "a clock set back does no harm")
+check((0...25).allSatisfy { StudyTimerRules.remainingSeconds(until: at(20, 25), at: at(20, 0).addingTimeInterval(Double($0) + ($0 % 2 == 0 ? 0.0004 : -0.0004))) == 1_500 - $0 }, "the clock shows every second once")
+check(StudyTimerRules.remainingSeconds(until: at(20, 0), at: at(20, 1)) == 0, "never below zero")
+
+// Ticking a plan task counts once, as on the phone. Before, every tick counted.
+var ticked: Set<String> = ["old"], everTicked: Set<String>?
+func tick(_ task: String, _ isDone: Bool) -> Bool { StudyPlanProgress.tick(task, isDone: isDone, done: &ticked, everTicked: &everTicked) }
+check(tick("a", true) && ticked == ["old", "a"], "the first tick counts")
+check(!tick("a", true) && !tick("a", false) && ticked == ["old"], "ticking twice and taking it back count nothing")
+check(!tick("a", true) && ticked == ["old", "a"], "ticking it again counts nothing")
+check(!tick("old", false) && !tick("old", true), "a task ticked before this was kept was counted then")
+check(tick("b", true), "another task counts")
 let paper = """
 ANNA UNIVERSITY Nov/Dec 2023
 PART A
@@ -210,7 +343,6 @@ let ics = StudyPlanProgress.calendarFile(subject: "OS, DBMS; லினக்ஸ�
 check(ics.hasPrefix("BEGIN:VCALENDAR\r\n") && ics.hasSuffix("END:VCALENDAR\r\n") && ics.contains("OS\\, DBMS\\;"), "calendar file escaped")
 check(ics.components(separatedBy: "\r\n").allSatisfy { $0.utf8.count <= 75 }, "calendar lines folded")
 check(ics.components(separatedBy: "BEGIN:VEVENT").count - 1 == basePlan.filter { !$0.tasks.isEmpty }.count + 1, "one event per day plus the exam")
-check(StudyPractice.ankiText(for: [StudyCard(front: "a\tb", back: "c\nd", subject: "My Sub")]).contains("c<br>d"), "anki export")
 
 // MARK: Weak topics, mistakes, suggestions
 let nowI = Date(timeIntervalSince1970: 1_800_000_000)
@@ -594,6 +726,126 @@ check(OnlineChat.url(server: "http://example.com", path: "send") == nil, "no pla
 let seen = OnlineChat.Person(code: "B", name: "B", state: "friend", public_key: nil, online: false, last_seen: "2026-12-06T10:00:00.000Z")
 check(OnlineChat.statusLine(seen, now: OnlineChat.serverDate("2026-12-06T10:05:00.000Z")!) == "Seen 5 min ago", "last seen")
 check(OnlineChat.statusLine(OnlineChat.Person(code: "B", name: "B", state: "friend", public_key: nil, online: true, last_seen: nil)) == "Online", "online")
+
+// MARK: An answer while it is being written
+/// Feeds pieces that arrive at `times` through the gathering, with the wake-ups it asks for, and
+/// returns what is shown and when.
+func gathered(_ times: [Double]) -> [(text: String, at: Double)] {
+    var pieces = StreamGathering(), shown: [(text: String, at: Double)] = [], turnAt: Double?
+    for (index, now) in times.enumerated() {
+        if let due = turnAt, due <= now {
+            if let text = pieces.turn(at: due) { shown.append((text, due)) }
+            turnAt = nil
+        }
+        switch pieces.add("\(index)", at: now) {
+        case .show(let text): shown.append((text, now))
+        case .wait(let seconds): turnAt = now + seconds
+        case .keep: break
+        }
+    }
+    // The answer has ended.
+    if let text = pieces.turn(at: times.last ?? 0) { shown.append((text, times.last ?? 0)) }
+    return shown
+}
+let fast = gathered((0..<500).map { Double($0) * 0.01 })
+check(fast.count <= 62 && fast.count >= 55, "five seconds of fast text are drawn at most twelve times a second (\(fast.count))")
+check(fast.first?.text == "0" && fast.last?.text == "499", "the first piece shows at once and the last one always arrives")
+check(zip(fast, fast.dropFirst()).dropLast().allSatisfy { $1.at - $0.at > 1 / 12.0 - 0.000001 }, "never closer together than that")
+check(zip(fast, fast.dropFirst()).allSatisfy { Int($0.text)! < Int($1.text)! }, "never an older text after a newer one")
+check(gathered((0..<20).map { Double($0) * 0.2 }).map(\.text) == (0..<20).map(String.init), "slow text is shown as it comes")
+var ended = StreamGathering()
+check(ended.add("a", at: 0) == .show("a") && ended.turn(at: 1) == nil, "nothing waits, nothing is shown twice")
+
+let answer = "# Heat\n\nIt **flows**:\n- from hot\n- to cold\n\n$$Q = mc\\Delta T$$\n\n```swift\nlet q = 1\n\nlet r = 2\n```\n   \nDone."
+let parts = AnswerParts.read(answer)
+check(parts.count == 4, "an answer is cut into text, a formula, code and text")
+if parts.count == 4, case .lines(let lines) = parts[0], case .formula(let latex) = parts[1], case .code(let code) = parts[2], case .lines(let end) = parts[3] {
+    check(lines.map(\.kind) == [.heading, .spacer, .paragraph, .bullet(level: 0), .bullet(level: 0)] && lines[2].plainText == "It flows:", "its lines")
+    check(latex == "Q = mc\\Delta T" && code == "let q = 1\n\nlet r = 2" && end.map(\.plainText) == ["Done."], "its formula, code and end")
+} else { check(false, "the parts of an answer") }
+check(AnswerParts.of(answer) == parts && AnswerParts.of(answer) == parts, "kept parts are the same parts")
+check(AnswerParts.read("a\n```\nb").count == 2 && AnswerParts.read(" \n").isEmpty, "code that is still open, and nothing at all")
+check((0...answer.count).allSatisfy { AnswerParts.of(String(answer.prefix($0)), isGrowing: true) == AnswerParts.read(String(answer.prefix($0))) }, "an answer that grows reads the same at every length")
+
+checkEarlierAnswers()
+
+// MARK: Concept map (the same tables as ConceptMapTests.cs)
+
+let mapReply = """
+[DRAW]
+type: flow
+title: Cells
+box cell "Cell"
+box nucleus "Nucleus"
+arrow cell -> nucleus "has a"
+step
+box dna "DNA"
+arrow nucleus -> dna "holds"
+[/DRAW]
+"""
+func boxes(_ count: Int, arrows: Bool = true) -> String {
+    (1...count).map { "box b\($0) \"Idea \($0)\"" + (arrows && $0 > 1 ? "\narrow b1 -> b\($0) \"needs\"" : "") }.joined(separator: "\n")
+}
+check(ConceptMap.read(mapReply)?.drawing.stepCount == 2 && ConceptMap.read(mapReply)?.drawing.title == "Cells", "a map with two parts is read")
+check(ConceptMap.read(mapReply).map { !$0.source.contains("[") && ConceptMap.drawing(of: $0.source) != nil } == true, "what is kept is the drawing alone, and is read again")
+check(ConceptMap.read("Here it is.\n" + mapReply) != nil, "words around a map don't matter")
+check(ConceptMap.read("type: flow\n" + boxes(3)) != nil, "a map without the marks around it is read")
+check(ConceptMap.read("[DRAW]\ntype: flow\n" + boxes(20) + "\n[/DRAW]") != nil, "a few boxes too many are still a map")
+for (reply, name) in [("I can't draw that.", "words alone"), ("", "nothing"), ("[DRAW]\ntype: flow\n" + boxes(3, arrows: false) + "\n[/DRAW]", "boxes without an arrow"),
+                      ("[DRAW]\ntype: flow\nbox a \"Alone\"\n[/DRAW]", "one box"), ("[DRAW]\ntype: plot\nplot x from 0 to 1 \"x\"\n[/DRAW]", "a graph"),
+                      ("[DRAW]\ntype: model\nmodel: heart\n[/DRAW]", "a ready-made model")] {
+    check(ConceptMap.read(reply) == nil, "no map: \(name)")
+}
+check(ConceptMap.drawing(of: "type: flow\n" + boxes(3) + String(repeating: " ", count: ConceptMap.maximumSourceCharacters)) == nil, "a kept map that has grown too long is not read")
+check(ConceptMap.fileName(subject: "Physics") == "349096910d3c474b61ec0cc7.json", "file of a subject: \(ConceptMap.fileName(subject: "Physics"))")
+check(ConceptMap.fileName(subject: "../a/b") != ConceptMap.fileName(subject: "a/b") && !ConceptMap.fileName(subject: "../a/b").contains("/"), "a subject's name never becomes a path")
+check(ConceptMap.systemPrompt.hasPrefix("you draw a concept map") && ConceptMap.systemPrompt.contains("\n\ndrawing:\n"), "the drawing language follows the rules of a map")
+
+// MARK: Revision (the same tables as StudyRevisionTests.cs)
+
+let threeParts = "Osmosis is water moving through a membrane. It needs no energy.\n\nDiffusion is particles spreading out.\n\nWhy do cells swell? What stops it?"
+check(StudyRevision.script(from: threeParts) == threeParts, "a good reply is kept as it is")
+check(StudyRevision.script(from: "# Osmosis\n\n**Osmosis** is water moving.\n- It needs no energy.") == "Osmosis is water moving.\n\nIt needs no energy.", "headings and marks of Markdown go")
+check(StudyRevision.script(from: "One is first. Two is second.\n\nThree is third. And then the fo") == "One is first. Two is second.\n\nThree is third.", "a sentence cut off at the limit goes")
+check(StudyRevision.script(from: "One is first.\n\nTwo is second.\n\nand the") == "One is first.\n\nTwo is second.", "a part that is only cut off goes")
+check(StudyRevision.script(from: "A is a. B is b. C is c. D is d.") == "A is a. B is b. C is c.\n\nD is d.", "a reply in one piece becomes parts of three sentences")
+for reply in ["", "   \n", "Only one sentence.", "no end of a sentence anywhere", "# Heading"] { check(StudyRevision.script(from: reply) == nil, "too little to listen to: \(reply)") }
+check(StudyRevision.title(of: "# Revision: Unit 1\n\nText.") == "Revision: Unit 1" && StudyRevision.title(of: "Text.") == nil && StudyRevision.title(of: "") == nil, "title of a note")
+check(StudyRevision.noteTitle(for: "Unit 1") == "Revision: Unit 1", "title of a revision")
+let noteParts = StudyRevision.parts(of: "# Title\n\nOne   here. Two\nthere.\n\n## Next\n\n$$\\frac{a}{b}$$\n\n---\n\n| x | y |\n|---|---|\n| 1 | |\n")
+check(noteParts.map(\.text) == ["One here. Two there.", "Next", "a/b", "x, y. 1"], "everything in a note can be read: \(noteParts.map(\.text))")
+check(noteParts.first?.sentences == ["One here.", "Two there."], "sentences of a part")
+
+var reading = RevisionReading(parts: StudyRevision.parts(of: threeParts))!
+check(RevisionReading(parts: []) == nil, "nothing to read")
+check(reading.label == "Part 1 of 3" && reading.left.count == 5 && !reading.isAtLastPart, "a reading begins at the start")
+reading.reached(part: 0, sentence: 1)
+reading.pause()
+check(reading.isPaused && reading.left.map(\.text) == ["It needs no energy.", "Diffusion is particles spreading out.", "Why do cells swell?", "What stops it?"], "it goes on with the sentence it was in")
+reading.next()
+check(reading.isPaused && reading.label == "Part 2 of 3", "skipping while paused stays paused")
+reading.goOn()
+reading.back()
+check(!reading.isPaused && reading.part == 0 && reading.sentence == 0, "back one part begins at its start")
+reading.reached(part: 0, sentence: 1)
+reading.back()
+check(reading.part == 0 && reading.sentence == 0, "back in the first part goes to its start")
+reading.next(); reading.next(); reading.reached(part: 2, sentence: 1); reading.next()
+check(reading.isAtLastPart && reading.sentence == 1, "there is nothing after the last part")
+reading.reached(part: 3, sentence: 0); reading.reached(part: 1, sentence: 9); reading.reached(part: -1, sentence: 0)
+check(reading.part == 2 && reading.sentence == 1, "a place that does not exist is ignored")
+
+func savedRevision(_ material: UUID, _ note: UUID, _ file: String) -> SavedRevision {
+    SavedRevision(materialID: material, noteID: note, noteFile: file, pages: 12, passages: 30, characters: 9_000, madeAt: Date(timeIntervalSince1970: 0))
+}
+let (fileA, fileB, noteA, noteB) = (UUID(), UUID(), UUID(), UUID())
+let first = savedRevision(fileA, noteA, "Revision- Unit 1.md")
+check(first.isCurrent(pages: 12, passages: 30, characters: 9_000), "a file that is as it was")
+check(!first.isCurrent(pages: 13, passages: 30, characters: 9_000) && !first.isCurrent(pages: 12, passages: 31, characters: 9_000) && !first.isCurrent(pages: 12, passages: 30, characters: 9_001), "a file that has changed")
+check(SavedRevision.list([first], adding: savedRevision(fileA, noteB, "Revision- Unit 1 2.md"), notes: [noteA, noteB]).map(\.noteID) == [noteB], "a new revision takes the place of the old one")
+let sameName = savedRevision(fileB, noteB, "Revision- Unit 1.md")
+check(SavedRevision.list([first], adding: sameName, notes: [noteB]) == [sameName], "the name of a deleted note belongs to the new one")
+check(SavedRevision.list([first], adding: sameName, notes: [noteA, noteB]) == [first, sameName], "a renamed note keeps its revision")
 
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
 exit(failures == 0 ? 0 : 1)

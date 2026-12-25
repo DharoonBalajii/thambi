@@ -12,6 +12,13 @@ check(longPassages.allSatisfy { $0.count <= 900 + 160 }, "passages stay near tar
 check(StudyLibrary.passages(fromPageText: "electro-\nmagnetic waves").first == "electromagnetic waves", "hyphen joined")
 check(StudyLibrary.passages(fromPageText: "   \n  ").isEmpty, "blank page no passages")
 
+// A long book stops at the limit. It used to go on with one more passage for every page after it.
+let book = (1...30).map { "Page \($0) is about paging." }
+check(StudyLibrary.passages(ofPages: book, maximum: 10).map(\.pageIndex) == Array(0..<10), "a book stops at the passage limit")
+check(StudyLibrary.passages(ofPages: book).map(\.text) == book, "a short book is read to its end")
+let twoLongPages = StudyLibrary.passages(ofPages: [longPara, "", longPara])
+check(Set(twoLongPages.map(\.pageIndex)) == [0, 2] && twoLongPages.map(\.text) == StudyLibrary.passages(fromPageText: longPara) + StudyLibrary.passages(fromPageText: longPara), "each passage knows its page")
+
 // Words
 check(StudyLibrary.searchWords(in: "What are the Networks?") == ["network"], "stop words and stem")
 check(StudyLibrary.stem("queries") == "query", "ies stem")
@@ -63,6 +70,7 @@ check(StudyLibrary.promptSection(sources: [StudySource(number: 1, materialID: db
 check(StudyLibrary.citedSourceNumbers(in: "Keys [2] and rows [1][2]. Also [9].", sourceCount: 3) == [2, 1], "cited numbers")
 check(StudyLibrary.withoutUnknownCitations("A [1] B [7].", sourceCount: 2) == "A [1] B .", "unknown citation removed")
 check(StudyLibrary.withoutUnknownCitations("A [1].", sourceCount: 0) == "A .", "no sources no citations")
+check(StudyLibrary.citedSourceNumbers(in: StudyLibrary.withoutUnknownCitations("An array [[2]3] or [1].", sourceCount: 0), sourceCount: 0) == [], "also when taking one out leaves another behind")
 
 // Modes
 check(StudyMode.write.mayWrite && StudyMode.write.mayOperate, "write mode")
@@ -117,4 +125,7 @@ check(!htmlText.contains("alert") && !htmlText.contains("tracker") && !htmlText.
 check(FC.decodedEntities("&#0;&#27;a&#1114112;b&amp;lt;") == "ab&lt;", "control and invalid entities dropped, no double decoding")
 check(FC.maximumBytes(for: .image) < FC.maximumBytes(for: .pdf), "size caps per kind")
 
+checkSearchQuality()
+
 print(failures == 0 ? "ALL \(passes) PASSED" : "\(failures) FAILED, \(passes) passed")
+exit(failures == 0 ? 0 : 1)

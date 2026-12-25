@@ -35,11 +35,15 @@ nonisolated enum StudyMath {
         case formula(String)
     }
 
+    // Compiled once: every answer goes through them, many times while it is being written.
+    private static let formulaOnItsOwn = try? NSRegularExpression(pattern: #"\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]"#)
+    private static let formulaInLine = try? NSRegularExpression(pattern: #"`[^`\n]*`|\\\(([^\n]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^$\n]{1,300}?)(?<![\s\\])\$(?![\d$])"#)
+
     /// Splits an answer at formulas on their own ($$…$$ or \[…\]); formulas inside a line become
     /// readable Unicode in the text.
     static func pieces(of answer: String) -> [Piece] {
         guard answer.contains("$") || answer.contains("\\(") || answer.contains("\\[") else { return [.text(answer)] }
-        guard let regex = try? NSRegularExpression(pattern: #"\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]"#) else { return [.text(answer)] }
+        guard let regex = formulaOnItsOwn else { return [.text(answer)] }
         var result: [Piece] = []
         var position = answer.startIndex
         func addText(_ text: Substring) {
@@ -69,7 +73,7 @@ nonisolated enum StudyMath {
     /// "$x^2$ and \(y_1\)" → "x² and y₁". Money ("$5 to $10") and code stay as they are.
     static func withInlineFormulas(_ text: String) -> String {
         guard text.contains("$") || text.contains("\\("),
-              let regex = try? NSRegularExpression(pattern: #"`[^`\n]*`|\\\(([^\n]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^$\n]{1,300}?)(?<![\s\\])\$(?![\d$])"#) else { return text }
+              let regex = formulaInLine else { return text }
         var result = "", position = text.startIndex
         for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
             guard let whole = Range(match.range, in: text) else { continue }

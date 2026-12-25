@@ -105,7 +105,7 @@ struct LectureView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if let notes = recorder.notes {
-                        AnswerTextView(text: notes)
+                        AnswerTextView(text: notes).equatable()
                         HStack {
                             Text("Transcript").font(DS.font(13, .semibold)).foregroundColor(DS.Colors.textPrimary)
                             Spacer()

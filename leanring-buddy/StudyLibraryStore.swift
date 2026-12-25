@@ -27,6 +27,8 @@ nonisolated enum StudyMaterialReader {
     struct ReadResult: Sendable {
         var pageTexts: [String]
         var pagesReadFromPictures: Int
+        /// Something on a page can't be seen by a reader, and was left out.
+        var leftOutHiddenText = false
     }
 
     enum ReadError: LocalizedError {
@@ -66,9 +68,12 @@ nonisolated enum StudyMaterialReader {
             guard let document = PDFDocument(url: fileURL), !document.isLocked else { throw ReadError.unreadable(name) }
             var pageTexts: [String] = []
             var picturePages = 0
+            var leftOutHiddenText = false
             for pageIndex in 0..<min(document.pageCount, maximumPages) {
                 guard let page = document.page(at: pageIndex) else { pageTexts.append(""); continue }
-                var text = page.string ?? ""
+                let read = autoreleasepool { PDFPageText.read(page) }
+                var text = read.text
+                if read.leftOut { leftOutHiddenText = true }
                 // A scanned page has no text layer: read it from its picture instead.
                 if text.trimmingCharacters(in: .whitespacesAndNewlines).count < 25, picturePages < maximumPicturePages {
                     let thumbnail = page.thumbnail(of: NSSize(width: 1700, height: 2200), for: .mediaBox)
@@ -79,7 +84,7 @@ nonisolated enum StudyMaterialReader {
                 }
                 pageTexts.append(text)
             }
-            return ReadResult(pageTexts: pageTexts, pagesReadFromPictures: picturePages)
+            return ReadResult(pageTexts: pageTexts, pagesReadFromPictures: picturePages, leftOutHiddenText: leftOutHiddenText)
 
         case .image:
             return ReadResult(pageTexts: [recognizedText(in: try readingImage(of: fileURL))], pagesReadFromPictures: 1)
@@ -280,8 +285,41 @@ final class StudyLibraryStore: ObservableObject {
     /// A note to show when the Notes page opens (from ⌘K).
     @Published var noteToOpen: UUID?
 
+    /// A note that could not be written when the Notes page was left.
+    struct UnsavedNote {
+        /// The file it belongs to, if it has one yet.
+        var path: String?
+        var title: String
+        var text: String
+        /// What that file held when the student began to write.
+        var seen: String?
+    }
+    var unsavedNote: UnsavedNote?
+
+    /// A last try before Thambi quits: the disk may have room again.
+    func saveUnsavedNote() {
+        guard let note = unsavedNote else { return }
+        let title = note.title.trimmingCharacters(in: .whitespaces).isEmpty ? "Untitled note" : note.title
+        if saveNote(title: title, markdown: "# \(title)\n\n\(note.text)", replacing: note.path, seen: note.seen) != nil { unsavedNote = nil }
+    }
+
+    /// The file name of the note with edits on the Notes page that are not saved yet. Sync never
+    /// writes in that one.
+    var noteBeingEdited: String?
+    /// Goes up when sync changed note files, so that the Notes page shows an open note as it is now.
+    @Published private(set) var noteChangesBySync = 0
+
     private var passagesByMaterial: [UUID: [StudyPassage]] = [:]
     private var searchIndex = StudyLibrary.SearchIndex(passages: [])
+    /// Files whose text is being read or waits for it, by the id of their entry. Saving a note again
+    /// meanwhile reads it anew, and only the last reading counts.
+    private var reading: [UUID: (item: UUID, path: String)] = [:]
+    private var loading: Task<Void, Never>?
+    /// Until the saved list has been read nothing may be saved over it.
+    private var listWasRead = false
+    private var savesOnceRead = false
+    /// Where a deleted note goes. The tests have a folder of their own.
+    var moveToTrash: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
 
     static let notesSubject = "My notes"
     /// Files added at once (a folder can hold many more).
@@ -318,9 +356,10 @@ final class StudyLibraryStore: ObservableObject {
     // MARK: Loading
 
     func loadIfNeeded() {
-        guard !isLoaded else { return }
+        guard loading == nil else { return }
         isLoaded = true
-        Task {
+        loading = Task {
+            let noteFiles = await Task.detached(priority: .userInitiated) { Self.noteFiles() }.value
             let loaded = await Task.detached(priority: .userInitiated) { () -> ([StudyMaterial], [UUID: [StudyPassage]]) in
                 // An unreadable list is moved aside rather than overwritten by the next import.
                 guard let materials = ThambiFiles.load([StudyMaterial].self, from: Self.materialsFile) else { return ([], [:]) }
@@ -336,16 +375,58 @@ final class StudyLibraryStore: ObservableObject {
                 }
                 return (materials, passages)
             }.value
-            materials = loaded.0
-            passagesByMaterial = loaded.1
+            // What was added while the list was read stays in it.
+            materials = StudyLibrary.joined(added: materials, saved: loaded.0)
+            let listed = Set(materials.map(\.id))
+            passagesByMaterial.merge(loaded.1.filter { listed.contains($0.key) }) { added, _ in added }
+            for double in loaded.0 where !listed.contains(double.id) {
+                ThambiFiles.delete(Self.passagesFile(for: double.id))
+                savesOnceRead = true
+            }
+            listWasRead = true
+            takeInNotes(noteFiles)
+            if savesOnceRead { saveMaterialsList() }
             await rebuildIndex()
             print("📚 Library: \(materials.count) materials, \(totalPassageCount) passages")
+        }
+    }
+
+    /// Reads the saved list if that has not been done, and waits until it is there.
+    func waitUntilLoaded() async {
+        loadIfNeeded()
+        await loading?.value
+    }
+
+    /// The Markdown files in the notes folder, oldest first. No links: they could point anywhere.
+    nonisolated private static func noteFiles() -> [(file: URL, modified: Date)] {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey, .fileSizeKey]
+        let files = (try? FileManager.default.contentsOfDirectory(at: notesDirectory, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
+        return files.compactMap { file in
+            guard file.pathExtension.lowercased() == "md", let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
+                  let modified = values.contentModificationDate, (values.fileSize ?? 0) <= StudyFileCheck.maximumBytes(for: .note) else { return nil }
+            return (notesDirectory.appendingPathComponent(file.lastPathComponent), modified)
+        }
+        .sorted { $0.modified < $1.modified }
+    }
+
+    /// Lists the notes whose file is there without an entry, and reads those whose text was not read
+    /// since it was saved: Thambi was stopped in between.
+    private func takeInNotes(_ files: [(file: URL, modified: Date)]) {
+        for (file, modified) in files where FileManager.default.fileExists(atPath: file.path) {
+            let known = materials.first { $0.sourcePath == file.path }
+            if let known, known.addedAt >= modified, passagesByMaterial[known.id] != nil { continue }
+            let subject = known?.subject ?? Self.notesSubject
+            listNote(file, subject: subject, at: modified)
+            addFile(file, subject: subject, kind: .note)
+            savesOnceRead = true
         }
     }
 
     /// Limits how many files are read at once.
     private static let readingSlots = ReadingSlots(count: 2)
     private var indexIsStale = false
+    /// Goes up with every rebuild. One that began earlier can end later, and then knows less.
+    private var indexRound = 0
 
     /// The search index is rebuilt once a batch of files has been read, not after every file
     /// (each rebuild goes through every passage in the library).
@@ -358,11 +439,19 @@ final class StudyLibraryStore: ObservableObject {
     private func rebuildIndex() async {
         subjectMemoryCache.removeAll()
         let allPassages = materials.flatMap { passagesByMaterial[$0.id] ?? [] }
-        searchIndex = await Task.detached(priority: .userInitiated) { StudyLibrary.SearchIndex(passages: allPassages) }.value
+        indexRound += 1
+        let round = indexRound
+        let index = await Task.detached(priority: .userInitiated) { StudyLibrary.SearchIndex(passages: allPassages) }.value
+        if round == indexRound { searchIndex = index }
     }
 
     /// In order on ThambiFiles' queue: two imports finishing together can't leave the older list on disk.
     private func saveMaterialsList() {
+        guard listWasRead else {
+            savesOnceRead = true
+            loadIfNeeded()
+            return
+        }
         ThambiFiles.write(materials, to: Self.materialsFile)
     }
 
@@ -402,35 +491,51 @@ final class StudyLibraryStore: ObservableObject {
         }
     }
 
+    /// Adds one file and waits for it. True once it is in the library.
+    func take(_ file: URL, subject: String) async -> Bool {
+        await withCheckedContinuation { done in
+            addFile(file, subject: subject, kind: nil) { done.resume(returning: self.materials.contains { $0.sourcePath == file.path }) }
+        }
+    }
+
     @discardableResult
-    private func addFile(_ fileURL: URL, subject: String, kind requestedKind: StudyMaterial.Kind?) -> UUID? {
+    private func addFile(_ fileURL: URL, subject: String, kind requestedKind: StudyMaterial.Kind?, onEnd: (() -> Void)? = nil) -> UUID? {
         guard let kind = requestedKind ?? StudyLibrary.kind(forFileExtension: fileURL.pathExtension) else {
             importItems.append(ImportItem(fileName: fileURL.lastPathComponent, status: .failed("\(fileURL.lastPathComponent) can't be read. Thambi reads PDF, Word, PowerPoint, pictures and text files.")))
+            onEnd?()
             return nil
         }
         let importItem = ImportItem(fileName: fileURL.lastPathComponent, status: .reading)
         importItems.append(importItem)
-        // Adding the same file again replaces it.
-        let replacedID = materials.first(where: { $0.sourcePath == fileURL.path })?.id
+        // Adding the same file again replaces it, also while it is still being read.
+        let replacedID = materials.first(where: { $0.sourcePath == fileURL.path })?.id ?? reading.first { $0.value.path == fileURL.path }?.key
         let materialID = replacedID ?? UUID()
+        reading[materialID] = (importItem.id, fileURL.path)
 
         Task {
+            defer { onEnd?() }
             // Two files are read at a time: a folder of 200 PDFs and scans read all at once would
             // fill the memory and make every one of them slower.
             await Self.readingSlots.acquire()
-            let outcome = await Task.detached(priority: .userInitiated) { () -> Result<(StudyMaterial, [StudyPassage]), Error> in
+            // Saved again, renamed or removed meanwhile: there is a later reading, or nothing to read.
+            guard reading[materialID]?.item == importItem.id else {
+                await Self.readingSlots.release()
+                importItems.removeAll { $0.id == importItem.id }
+                await rebuildIndexWhenImportsFinish()
+                return
+            }
+            let outcome = await Task.detached(priority: .userInitiated) { () -> Result<(StudyMaterial, [StudyPassage], Data), Error> in
                 do {
                     let readResult = try StudyMaterialReader.read(fileURL, kind: kind)
-                    var passages: [StudyPassage] = []
-                    for (pageIndex, pageText) in readResult.pageTexts.enumerated() {
-                        let hasPages = readResult.pageTexts.count > 1 || kind == .pdf
-                        for passageText in StudyLibrary.passages(fromPageText: pageText) {
-                            passages.append(StudyPassage(materialID: materialID, page: hasPages ? pageIndex + 1 : nil, text: passageText))
-                            if passages.count >= StudyLibrary.maximumPassagesPerMaterial { break }
-                        }
+                    // The place in this list is the page a citation names, so it never gets shorter.
+                    let pageTexts = [.pdf, .slides].contains(kind) ? StudyLibrary.withoutRepeatedEdges(readResult.pageTexts) : readResult.pageTexts
+                    let hasPages = readResult.pageTexts.count > 1 || kind == .pdf
+                    var passages = StudyLibrary.passages(ofPages: pageTexts).map {
+                        StudyPassage(materialID: materialID, page: hasPages ? $0.pageIndex + 1 : nil, text: $0.text)
                     }
-                    // A picture this Mac can't read stays in the library, so it can be read with AI.
-                    guard !passages.isEmpty || readResult.pagesReadFromPictures > 0 else { throw StudyMaterialReader.ReadError.empty(fileURL.lastPathComponent) }
+                    // A picture this Mac can't read stays in the library, so it can be read with AI. A
+                    // note may be as short as the student likes.
+                    guard !passages.isEmpty || readResult.pagesReadFromPictures > 0 || kind == .note else { throw StudyMaterialReader.ReadError.empty(fileURL.lastPathComponent) }
                     let vectors = StudyMeaning.vectors(for: passages.map(\.text))
                     for index in passages.indices { passages[index].meaning = vectors[index] }
 
@@ -441,22 +546,36 @@ final class StudyLibraryStore: ObservableObject {
                         pageCount: readResult.pageTexts.count, passageCount: passages.count,
                         characterCount: passages.reduce(0) { $0 + $1.text.count }, addedAt: Date(),
                         pagesReadFromPictures: readResult.pagesReadFromPictures,
-                        looksGarbled: [.pdf, .image].contains(kind) && (passages.isEmpty || StudyPageReading.looksGarbled(passages.prefix(12).map(\.text).joined(separator: " "))) ? true : nil
+                        looksGarbled: [.pdf, .image].contains(kind) && (passages.isEmpty || StudyPageReading.looksGarbled(passages.prefix(12).map(\.text).joined(separator: " "))) ? true : nil,
+                        leftOutHiddenText: readResult.leftOutHiddenText ? true : nil
                     )
-                    try FileManager.default.createDirectory(at: Self.passagesFile(for: materialID).deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try JSONEncoder().encode(passages).write(to: Self.passagesFile(for: materialID), options: .atomic)
-                    return .success((material, passages))
+                    return .success((material, passages, try JSONEncoder().encode(passages)))
                 } catch {
                     return .failure(error)
                 }
             }.value
             await Self.readingSlots.release()
 
-            switch outcome {
-            case .success(let (material, passages)):
+            guard reading[materialID]?.item == importItem.id else {
                 importItems.removeAll { $0.id == importItem.id }
-                materials.removeAll { $0.id == material.id }
-                materials.insert(material, at: 0)
+                await rebuildIndexWhenImportsFinish()
+                return
+            }
+            reading[materialID] = nil
+            switch outcome {
+            case .success(let (material, passages, encoded)):
+                // Written only now: a reading that was overtaken must not leave its text on the disk.
+                ThambiFiles.write(encoded: encoded, to: Self.passagesFile(for: material.id))
+                importItems.removeAll { $0.id == importItem.id }
+                if kind == .note, let index = materials.firstIndex(where: { $0.id == material.id }) {
+                    // Listed since it was saved. It stays in the subject the student has put it in since.
+                    materials[index].pageCount = material.pageCount
+                    materials[index].passageCount = material.passageCount
+                    materials[index].characterCount = material.characterCount
+                } else {
+                    materials.removeAll { $0.id == material.id }
+                    materials.insert(material, at: 0)
+                }
                 passagesByMaterial[material.id] = passages
                 saveMaterialsList()
                 indexIsStale = true
@@ -519,7 +638,7 @@ final class StudyLibraryStore: ObservableObject {
     private func replaceText(of materialID: UUID, pages: [Int: String], hasPages: Bool) async {
         guard materials.contains(where: { $0.id == materialID }) else { return }
         let kept = (passagesByMaterial[materialID] ?? []).filter { passage in hasPages && pages[passage.page ?? 0] == nil }
-        let passages = await Task.detached(priority: .userInitiated) { () -> [StudyPassage] in
+        let (passages, encoded) = await Task.detached(priority: .userInitiated) { () -> ([StudyPassage], Data?) in
             var fresh: [StudyPassage] = []
             for (page, text) in pages {
                 fresh += StudyLibrary.passages(fromPageText: text).map { StudyPassage(materialID: materialID, page: hasPages ? page : nil, text: $0) }
@@ -529,13 +648,11 @@ final class StudyLibraryStore: ObservableObject {
             // Reading order, so quizzes and subject memory still run through the book.
             let all = Array((kept + fresh).enumerated()).sorted { ($0.element.page ?? 0, $0.offset) < ($1.element.page ?? 0, $1.offset) }.map(\.element)
             let limited = Array(all.prefix(StudyLibrary.maximumPassagesPerMaterial))
-            if let data = try? JSONEncoder().encode(limited) { try? data.write(to: Self.passagesFile(for: materialID), options: .atomic) }
-            return limited
+            return (limited, try? JSONEncoder().encode(limited))
         }.value
-        guard let index = materials.firstIndex(where: { $0.id == materialID }) else {
-            try? FileManager.default.removeItem(at: Self.passagesFile(for: materialID))
-            return
-        }
+        // Removed meanwhile: then nothing of it is written.
+        guard let index = materials.firstIndex(where: { $0.id == materialID }) else { return }
+        if let encoded { ThambiFiles.write(encoded: encoded, to: Self.passagesFile(for: materialID)) }
         passagesByMaterial[materialID] = passages
         materials[index].passageCount = passages.count
         materials[index].characterCount = passages.reduce(0) { $0 + $1.text.count }
@@ -549,14 +666,33 @@ final class StudyLibraryStore: ObservableObject {
         importItems.removeAll { $0.id == item.id }
     }
 
-    func remove(_ material: StudyMaterial) {
-        materials.removeAll { $0.id == material.id }
-        passagesByMaterial[material.id] = nil
-        try? FileManager.default.removeItem(at: Self.passagesFile(for: material.id))
-        // Only Thambi's own files are ever deleted, and only from its Notes folder.
-        if let ownFile = Self.ownFile(of: material) { try? FileManager.default.removeItem(atPath: ownFile) }
+    /// False when a file Thambi made could not be moved to the Trash: then it is still there and still
+    /// listed.
+    @discardableResult
+    func remove(_ material: StudyMaterial) -> Bool {
+        // Only Thambi's own files ever go to the Trash, and only from its Notes folder. A file that is
+        // listed twice goes with its last entry.
+        if let ownFile = Self.ownFile(of: material), !materials.contains(where: { $0.id != material.id && $0.sourcePath == material.sourcePath }),
+           FileManager.default.fileExists(atPath: ownFile) {
+            do { try moveToTrash(URL(fileURLWithPath: ownFile)) } catch {
+                print("⚠️ Library: a file couldn't be moved to the Trash")
+                return false
+            }
+        }
+        forget([material.id])
         saveMaterialsList()
         Task { await rebuildIndex() }
+        return true
+    }
+
+    /// Takes entries out of the list with what was read from them. Their files are not touched.
+    private func forget(_ ids: Set<UUID>) {
+        materials.removeAll { ids.contains($0.id) }
+        for id in ids {
+            passagesByMaterial[id] = nil
+            reading[id] = nil
+            ThambiFiles.delete(Self.passagesFile(for: id))
+        }
     }
 
     /// The path of a file Thambi made for the student, a note or a saved marked screen in its Notes
@@ -574,11 +710,7 @@ final class StudyLibraryStore: ObservableObject {
     func removeAllMaterials() {
         let removed = materials.filter { !isSavedByThambi($0) }
         guard !removed.isEmpty else { return }
-        for material in removed {
-            passagesByMaterial[material.id] = nil
-            try? FileManager.default.removeItem(at: Self.passagesFile(for: material.id))
-        }
-        materials.removeAll { material in removed.contains { $0.id == material.id } }
+        forget(Set(removed.map(\.id)))
         saveMaterialsList()
         Task { await rebuildIndex() }
     }
@@ -635,49 +767,114 @@ final class StudyLibraryStore: ObservableObject {
 
     // MARK: Notes
 
-    /// Saves a note as a Markdown file and adds it to the library so later questions can find it.
-    /// Only called in Write mode, or when the student saves their own note.
+    /// Saves a note as a Markdown file and lists it at once; its text is read afterwards, so that later
+    /// questions can find it. Nil when it could not be written: then the note that was there is still
+    /// there. Only called in Write mode, or when the student saves their own note or asks for a revision.
+    /// `seen` is what the file held when the student began to write in it. When it holds something else
+    /// by now (the note was changed on the phone), that version is kept in a file of its own.
     @discardableResult
-    func saveNote(title: String, markdown: String, replacing existingPath: String? = nil) -> URL? {
+    func saveNote(title: String, markdown: String, replacing existingPath: String? = nil, seen: String? = nil) -> URL? {
         let fileManager = FileManager.default
-        try? fileManager.createDirectory(at: Self.notesDirectory, withIntermediateDirectories: true)
         let safeTitle = String(title.replacingOccurrences(of: #"[/:\\?%*|"<>]"#, with: "-", options: .regularExpression)
             .trimmingCharacters(in: .whitespaces).prefix(60))
         let baseName = safeTitle.isEmpty || safeTitle.hasPrefix(".") ? "Note" : safeTitle
-        func freeFileURL() -> URL { Self.freeNotesFile(named: baseName, extension: "md") }
-        let fileURL: URL
+        // The note's own file is free for it: "Cells" may become "cells".
+        func freeFileURL() -> URL { Self.freeNotesFile(named: baseName, extension: "md", own: existingPath) }
+        var fileURL: URL
         if let existingPath {
             let existingURL = URL(fileURLWithPath: existingPath)
-            if StudyLibrary.displayTitle(forFileName: existingURL.lastPathComponent) == StudyLibrary.displayTitle(forFileName: baseName + ".md") {
-                fileURL = existingURL
-            } else {
-                // The title changed: the note's file is renamed to match, and its old entry goes.
-                fileURL = freeFileURL()
-                try? fileManager.moveItem(at: existingURL, to: fileURL)
-                if let oldMaterial = materials.first(where: { $0.sourcePath == existingPath }) {
-                    materials.removeAll { $0.id == oldMaterial.id }
-                    passagesByMaterial[oldMaterial.id] = nil
-                    try? fileManager.removeItem(at: Self.passagesFile(for: oldMaterial.id))
-                    saveMaterialsList()
-                }
+            if let seen, fileManager.fileExists(atPath: existingPath) {
+                if let now = try? String(contentsOf: existingURL, encoding: .utf8) {
+                    if now != seen, !keepOtherVersion(now, of: existingURL, unlike: markdown) { return nil }
+                } else if !keepUnreadableVersion(of: existingURL) { return nil }
+            }
+            let hasTitle = StudyLibrary.displayTitle(forFileName: existingURL.lastPathComponent) == StudyLibrary.displayTitle(forFileName: baseName + ".md")
+            // The title changed: the note's file is renamed to match, and its entry follows.
+            fileURL = hasTitle ? existingURL : freeFileURL()
+            let isRespelled = fileURL.path != existingPath && ThambiFiles.isSameFile(fileURL.path, existingPath)
+            guard ThambiFiles.replace(isRespelled ? existingURL : fileURL, with: Data(markdown.utf8)) else { return nil }
+            // The old file goes only now that the new one is on the disk.
+            if isRespelled {
+                if rename(existingPath, fileURL.path) != 0 { fileURL = existingURL }
+            } else if fileURL.path != existingPath {
+                try? fileManager.removeItem(at: existingURL)
             }
         } else {
             fileURL = freeFileURL()
+            guard ThambiFiles.replace(fileURL, with: Data(markdown.utf8)) else { return nil }
         }
-        do {
-            try markdown.write(to: fileURL, atomically: true, encoding: .utf8)
-        } catch {
-            return nil
-        }
+        listNote(fileURL, subject: Self.notesSubject, was: existingPath)
+        saveMaterialsList()
         addFile(fileURL, subject: Self.notesSubject, kind: .note)
         return fileURL
     }
 
-    /// A name in the Notes folder that is not taken: "Heaps.md", then "Heaps 2.md".
-    private static func freeNotesFile(named baseName: String, extension fileExtension: String) -> URL {
+    /// Puts a note into the list, first. The entry keeps its id when the file had another name before.
+    private func listNote(_ file: URL, subject: String, at date: Date = Date(), was before: String? = nil) {
+        let known = materials.first { $0.sourcePath == before ?? file.path } ?? materials.first { $0.sourcePath == file.path }
+        var note = known ?? StudyMaterial(id: UUID(), title: "", subject: subject, kind: .note, sourcePath: file.path, pageCount: 1, passageCount: 0, characterCount: 0, addedAt: date)
+        note.title = StudyLibrary.displayTitle(forFileName: file.lastPathComponent)
+        note.subject = subject
+        note.sourcePath = file.path
+        note.addedAt = date
+        forget(Set(materials.filter { $0.id != note.id && $0.sourcePath == file.path }.map(\.id)))
+        materials.removeAll { $0.id == note.id }
+        materials.insert(note, at: 0)
+        // What was read before is out of date. Without it the next launch reads the note again, should
+        // Thambi be stopped before that is done now.
+        ThambiFiles.delete(Self.passagesFile(for: note.id))
+    }
+
+    /// Another device changed the note while the student was writing in it here. False when its version
+    /// can't be kept: then nothing may be written over it.
+    private func keepOtherVersion(_ text: String, of file: URL, unlike markdown: String) -> Bool {
+        let title = file.deletingPathExtension().lastPathComponent
+        let document = SyncNotes.document(title: title, file: text), under = SyncNotes.hash(document).suffix(20)
+        // The same words under another heading, or none at all, are not worth a file.
+        guard under != SyncNotes.noText, under != SyncNotes.hash(markdown).suffix(20) else { return true }
+        let titles = Set(((try? FileManager.default.contentsOfDirectory(atPath: Self.notesDirectory.path)) ?? []).map { ($0 as NSString).deletingPathExtension.lowercased() })
+        let name = SyncNotes.freeTitle(SyncText.cut(title, to: 50) + " (copy)", taken: titles)
+        let copy = Self.notesDirectory.appendingPathComponent(name + ".md")
+        guard ThambiFiles.replace(copy, with: Data(SyncNotes.file(title: name, document: SyncNotes.copied(document)).utf8)) else { return false }
+        listNote(copy, subject: Self.notesSubject)
+        saveMaterialsList()
+        addFile(copy, subject: Self.notesSubject, kind: .note)
+        return true
+    }
+
+    /// The file is not text as Thambi writes it: another app saved it in another encoding, and the page
+    /// shows some letters of it wrongly, or it can't be opened just now. As above, false when it can't be kept.
+    private func keepUnreadableVersion(of file: URL) -> Bool {
+        let copy = Self.freeNotesFile(named: file.deletingPathExtension().lastPathComponent + " (copy)", extension: "md")
+        guard (try? FileManager.default.copyItem(at: file, to: copy)) != nil else { return false }
+        listNote(copy, subject: Self.notesSubject)
+        saveMaterialsList()
+        addFile(copy, subject: Self.notesSubject, kind: .note)
+        return true
+    }
+
+    /// Notes that sync wrote, renamed (`before` is the old file) or moved to the Trash. The files are in
+    /// place already.
+    func notesChangedBySync(written: [(file: URL, before: URL?)], removed: [URL]) {
+        guard !written.isEmpty || !removed.isEmpty else { return }
+        let gone = Set(removed.map(\.path))
+        forget(Set(materials.filter { $0.kind == .note && gone.contains($0.sourcePath) }.map(\.id)))
+        for (file, before) in written {
+            let subject = materials.first { $0.sourcePath == (before ?? file).path }?.subject ?? Self.notesSubject
+            listNote(file, subject: subject, was: before?.path)
+            addFile(file, subject: subject, kind: .note)
+        }
+        saveMaterialsList()
+        noteChangesBySync += 1
+        if !removed.isEmpty { Task { await rebuildIndex() } }
+    }
+
+    /// A name in the Notes folder that is not taken: "Heaps.md", then "Heaps 2.md". `own` is the file
+    /// that is getting the name, if it has one already.
+    private static func freeNotesFile(named baseName: String, extension fileExtension: String, own: String? = nil) -> URL {
         var candidate = notesDirectory.appendingPathComponent("\(baseName).\(fileExtension)")
         var counter = 2
-        while FileManager.default.fileExists(atPath: candidate.path) {
+        while FileManager.default.fileExists(atPath: candidate.path), own.map({ ThambiFiles.isSameFile(candidate.path, $0) }) != true {
             candidate = notesDirectory.appendingPathComponent("\(baseName) \(counter).\(fileExtension)")
             counter += 1
         }
@@ -698,7 +895,7 @@ final class StudyLibraryStore: ObservableObject {
     }
 
     func noteText(for material: StudyMaterial) -> String {
-        (try? String(contentsOfFile: material.sourcePath, encoding: .utf8)) ?? ""
+        (try? Data(contentsOf: URL(fileURLWithPath: material.sourcePath))).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
 
     var notes: [StudyMaterial] { materials.filter { $0.kind == .note } }
@@ -718,14 +915,16 @@ final class StudyLibraryStore: ObservableObject {
     // MARK: Searching
 
     /// The best passages for a question, numbered as sources. Free: runs on this Mac.
-    func sources(for question: String, subject: String? = nil, limit: Int = 6) async -> (sources: [StudySource], isRelevant: Bool) {
+    /// `dropsWeakOnes` for passages that go to the AI with a question, except in Restricted mode.
+    func sources(for question: String, subject: String? = nil, limit: Int = 6, dropsWeakOnes: Bool = false) async -> (sources: [StudySource], isRelevant: Bool) {
         let index = searchIndex
         guard !index.isEmpty else { return ([], false) }
         let allowed: Set<UUID>? = subject.map { chosen in Set(materials.filter { $0.subject == chosen }.map(\.id)) }
         let materialsByID = Dictionary(uniqueKeysWithValues: materials.map { ($0.id, $0) })
         return await Task.detached(priority: .userInitiated) {
             let questionMeaning = StudyMeaning.vectors(for: [question]).first ?? []
-            let matches = StudyLibrary.search(question, questionMeaning: questionMeaning, in: index, allowedMaterials: allowed, limit: limit)
+            let found = StudyLibrary.search(question, questionMeaning: questionMeaning, in: index, allowedMaterials: allowed, limit: limit)
+            let matches = dropsWeakOnes ? StudyLibrary.withoutWeakMatches(found) : found
             let sources = StudyLibrary.sources(from: matches, in: index, materials: materialsByID)
             return (sources, StudyLibrary.matchesAreRelevant(matches))
         }.value

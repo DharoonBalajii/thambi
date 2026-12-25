@@ -15,7 +15,7 @@ private extension VerticalAlignment {
     static let mathAxis = VerticalAlignment(MathAxis.self)
 }
 
-struct FormulaView: View {
+struct FormulaView: View, Equatable {
     let latex: String
     var size: CGFloat = 17
 

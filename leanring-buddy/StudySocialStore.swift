@@ -2,8 +2,8 @@
 //  StudySocialStore.swift
 //  leanring-buddy
 //
-//  Friends, their live study status, and the conversations with them. Kept in JSON files on this
-//  Mac; sent friend to friend through a StudySocialTransport (today the local network).
+//  Friends, their live study status, and the conversations with them. Kept on this Mac in sealed
+//  files (SealedFiles.swift); sent friend to friend through a StudySocialTransport (today the local network).
 //
 //  Off until the student turns it on. While on, the Mac is visible by name to others nearby who
 //  also turned it on; status and messages go only to accepted friends who showed the shared token.
@@ -70,8 +70,7 @@ final class StudySocialStore: ObservableObject {
             profile = StudyProfile(name: StudySocial.cleanedName(NSFullUserName().components(separatedBy: " ").first ?? ""))
             isSetUp = false
         }
-        if let saved = ThambiFiles.load([StudyFriend].self, from: Self.file("friends.json")) { friends = saved }
-        if let saved = ThambiFiles.load([StudyMessage].self, from: Self.file("messages.json")) { messages = saved }
+        loadSaved()
         self.transport.onEvent = { [weak self] event in self?.handle(event) }
         observers.append(NotificationCenter.default.addObserver(forName: StudyFocusTimer.changedNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.broadcastStatus() }
@@ -81,13 +80,30 @@ final class StudySocialStore: ObservableObject {
 
     // MARK: Storage
 
-    nonisolated private static func file(_ name: String) -> URL {
-        StudyLibraryStore.baseDirectory.appendingPathComponent("Friends", isDirectory: true).appendingPathComponent(name)
+    /// False while the saved friends can't be opened (the Keychain is locked). Until then no one is
+    /// connected and nothing is saved, so the saved ones are never written over.
+    private var hasLoaded = false
+    private var nextTry: Task<Void, Never>?
+
+    nonisolated private static func file(_ name: String) -> URL { SealedFiles.friendsFolder.appendingPathComponent(name) }
+
+    @discardableResult
+    private func loadSaved() -> Bool {
+        if hasLoaded { return true }
+        guard let savedFriends = SealedFiles.app.load([StudyFriend].self, from: Self.file("friends.json")).value(or: []),
+              let savedMessages = SealedFiles.app.load([StudyMessage].self, from: Self.file("messages.json")).value(or: []) else { return false }
+        friends = savedFriends
+        messages = savedMessages
+        hasLoaded = true
+        return true
     }
 
-    /// In order on ThambiFiles' queue, so an older snapshot can never land after a newer one.
+    private func saveProfile() { ThambiFiles.write(profile, to: Self.file("profile.json")) }
+
+    /// In order on one queue, so an older snapshot can never land after a newer one.
     private func save<T: Encodable & Sendable>(_ value: T, to name: String) {
-        ThambiFiles.write(value, to: Self.file(name))
+        guard hasLoaded else { return }
+        SealedFiles.app.save(value, to: Self.file(name))
     }
 
     private func saveFriends() { save(friends, to: "friends.json") }
@@ -110,14 +126,23 @@ final class StudySocialStore: ObservableObject {
         let name = StudySocial.cleanedName(rawName)
         guard !name.isEmpty, name != profile.name else { return }
         profile.name = name
-        save(profile, to: "profile.json")
+        saveProfile()
         if isEnabled { startTransport() }
     }
 
     private func startTransport() {
         // macOS makes these connections, not the network door, so ask the door here.
         guard NetworkGate.app.isOpen(.localNetwork) else { return }
-        save(profile, to: "profile.json")
+        nextTry?.cancel()
+        guard loadSaved() else {
+            nextTry = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(60))
+                guard !Task.isCancelled, let self, self.isEnabled else { return }
+                self.startTransport()
+            }
+            return
+        }
+        saveProfile()
         isSetUp = true
         NetworkUseLog.mark(.localNetwork)
         connected.removeAll()
