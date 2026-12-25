@@ -13,6 +13,7 @@ import 'core/crash_reports.dart';
 import 'core/local_store.dart';
 import 'core/phone_parts.dart';
 import 'core/session.dart';
+import 'core/study_upkeep.dart';
 import 'design/tokens.dart';
 import 'features/ask/ask_screen.dart';
 import 'features/exams/add_schedule_screen.dart';
@@ -61,11 +62,13 @@ class ThambiPhone extends StatefulWidget {
 
 class _ThambiPhoneState extends State<ThambiPhone> with WidgetsBindingObserver {
   late final GoRouter _router = buildRouter(widget.app);
+  late final _upkeep = StudyUpkeep(widget.app);
   StreamSubscription<void>? _shared;
 
   @override
   void initState() {
     super.initState();
+    _upkeep.start();
     WidgetsBinding.instance.addObserver(this);
     widget.app.addListener(_openNext);
     widget.app.openNext.addListener(_openNext);
@@ -75,6 +78,7 @@ class _ThambiPhoneState extends State<ThambiPhone> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _upkeep.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.app.removeListener(_openNext);
     widget.app.openNext.removeListener(_openNext);
@@ -85,7 +89,12 @@ class _ThambiPhoneState extends State<ThambiPhone> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Back in the app: pick up anything a nudge asked for while it was closed.
-    if (state == AppLifecycleState.resumed) widget.app.sync?.run();
+    if (state == AppLifecycleState.resumed) {
+      widget.app.sync?.run();
+      _upkeep.back();
+    } else if (state == AppLifecycleState.paused) {
+      _upkeep.left();
+    }
   }
 
   /// Something was shared into Thambi from another app: the Ask page shows it.
@@ -176,7 +185,7 @@ GoRouter buildRouter(AppController app) {
           StatefulShellBranch(routes: [GoRoute(path: '/exams', builder: (_, _) => const ExamsScreen())]),
         ],
       ),
-      GoRoute(path: '/practice/review', builder: (_, _) => const ReviewScreen()),
+      GoRoute(path: '/practice/review', builder: (_, s) => ReviewScreen(subject: s.uri.queryParameters['subject'])),
       GoRoute(path: '/practice/quiz/:id', builder: (_, s) => QuizScreen(noteId: s.pathParameters['id']!)),
       GoRoute(path: '/plan', builder: (_, _) => const PlanScreen()),
       GoRoute(path: '/focus', builder: (_, _) => const FocusScreen()),

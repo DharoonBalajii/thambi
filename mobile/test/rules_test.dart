@@ -37,6 +37,22 @@ void main() {
       expect(exams.single.flags, isEmpty); // one copy was sure
     });
 
+    test('two subjects in Tamil or Hindi on one day stay two exams', () {
+      const reply = '[{"subject":"இயற்பியல்","date":"2027-03-18","start":"09:30"},{"subject":"வேதியியல்","date":"2027-03-18","start":"14:00"},'
+          '{"subject":"इतिहास","date":"2027-03-18","start":"17:00"},{"subject":"இயற்பியல் ","date":"2027-03-18","venue":"B2"}]';
+      final exams = examsFromReply(reply, today: today, newId: newId);
+      expect(exams.map((e) => e.subject), ['இயற்பியல்', 'வேதியியல்', 'इतिहास']);
+      expect(exams.first.venue, 'B2', reason: 'the same one twice is still one');
+    });
+
+    test('C, C++ and C# on one day stay three exams', () {
+      const reply = '[{"subject":"C","date":"2027-03-18","start":"09:30"},{"subject":"C++","date":"2027-03-18","start":"14:00"},'
+          '{"subject":"C#","date":"2027-03-18","start":"17:00"},{"subject":"c","date":"2027-03-18","venue":"B2"}]';
+      final exams = examsFromReply(reply, today: today, newId: newId);
+      expect(exams.map((e) => e.subject), ['C', 'C++', 'C#']);
+      expect(exams.first.venue, 'B2');
+    });
+
     test('flags rows to check, and puts them first', () {
       const reply = '[{"subject":"Biology","date":"2027-03-10","start":"10:00","confidence":0.9},'
           '{"subject":"English","date":null,"confidence":0.9},'

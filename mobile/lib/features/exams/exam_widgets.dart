@@ -20,14 +20,19 @@ class ExamRow extends StatelessWidget {
     final date = exam.day;
     final days = exam.date == null ? null : daysUntil(exam.date!, today);
     final flagged = showFlags && exam.flags.isNotEmpty;
+    final countdown = days == null || showFlags
+        ? null
+        : Text(relativeDays(days), style: TextStyle(fontSize: 13, color: days <= 3 && days >= 0 ? c.accentText : c.textTertiary, fontWeight: days <= 3 ? FontWeight.w600 : FontWeight.w400));
+    // Beside large text it would leave no room for the subject: then it goes under it.
+    final isLarge = MediaQuery.textScalerOf(context).scale(16) > 21;
     return InkWell(
       onTap: onTap,
       child: Container(
         color: flagged ? c.accentSubtle : null,
         padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
         child: Row(children: [
-          SizedBox(
-            width: 44,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 44),
             child: date == null
                 ? Icon(Icons.event_busy_outlined, color: c.accentText)
                 : Column(children: [
@@ -46,6 +51,7 @@ class ExamRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: context.text.bodyMedium,
               ),
+              if (isLarge && countdown != null) countdown,
               if (flagged)
                 Padding(
                   padding: const EdgeInsets.only(top: Space.xs),
@@ -57,8 +63,7 @@ class ExamRow extends StatelessWidget {
                 ),
             ]),
           ),
-          if (days != null && !showFlags)
-            Text(relativeDays(days), style: TextStyle(fontSize: 13, color: days <= 3 && days >= 0 ? c.accentText : c.textTertiary, fontWeight: days <= 3 ? FontWeight.w600 : FontWeight.w400)),
+          if (!isLarge && countdown != null) countdown,
           if (showFlags) Icon(Icons.edit_outlined, size: 18, color: c.textTertiary),
         ]),
       ),
@@ -75,6 +80,7 @@ Future<void> offerReminders(BuildContext context, AppController app) async {
   final yes = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: const Text('Get reminders?'),
       content: const Text('Thambi can remind you 7 days, 3 days and the day before each exam, and on the morning of it.'),
       actions: [

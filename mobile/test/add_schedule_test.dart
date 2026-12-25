@@ -17,6 +17,7 @@ import 'package:thambi_phone/core/local_store.dart';
 import 'package:thambi_phone/core/pictures.dart';
 import 'package:thambi_phone/core/session.dart';
 import 'package:thambi_phone/design/tokens.dart';
+import 'package:thambi_phone/features/exams/add_schedule_screen.dart';
 import 'package:thambi_phone/main.dart';
 import 'package:thambi_phone/rules/exam.dart';
 
@@ -45,10 +46,12 @@ void main() {
   setUp(() => Pictures.inBackground = false);
   tearDown(() => Pictures.inBackground = true);
 
-  Future<(LocalStore, GoRouter)> open(WidgetTester tester, {bool withData = false, List<Uint8List>? pictures}) async {
-    tester.view.physicalSize = const Size(1080, 2400);
+  Future<(LocalStore, GoRouter)> open(WidgetTester tester, {bool withData = false, List<Uint8List>? pictures, Size size = const Size(1080, 2400), double textScale = 1}) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 2.625;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     ImagePickerPlatform.instance = FakePicker(pictures ?? [photo(40, 60), photo(30, 50)]);
     asked = [];
     final store = agreedStore();
@@ -70,6 +73,8 @@ void main() {
   }
 
   Future<void> pickAndRead(WidgetTester tester) async {
+    await tester.ensureVisible(find.text('Choose screenshots'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Choose screenshots'));
     await tester.pumpAndSettle();
     expect(find.text('2 of 3 · hold and drag to reorder'), findsOneWidget);
@@ -179,4 +184,21 @@ void main() {
     expect(find.text('Looks right, save 1'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (name, size, textScale) in const [
+    ('held sideways', Size(2400, 1080), 1.0),
+    ('held sideways with large letters', Size(2400, 1080), 2.0),
+    ('small with large letters', Size(945, 1680), 2.0),
+  ]) {
+    testWidgets('on a phone $name the schedule can be read and checked', (tester) async {
+      reply = jsonEncode([
+        {'subject': 'Biology', 'date': dayFromToday(12), 'start': '10:00', 'confidence': 0.95},
+      ]);
+      await open(tester, size: size, textScale: textScale);
+      await pickAndRead(tester);
+      expect(find.byType(VerifySheet), findsOneWidget);
+      expect(find.text('Looks right, save 1').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

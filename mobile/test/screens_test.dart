@@ -66,6 +66,8 @@ void main() {
     expect(find.text('History'), findsNothing, reason: 'past exams are not coming up');
     expect(find.text('Continue reading'), findsOneWidget);
     expect(find.text('Physics: motion'), findsOneWidget);
+    // The last part lies at the lower edge of the screen, or under it when the greeting is long.
+    await tester.scrollUntilVisible(find.text('Chemistry: bonding'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Chemistry: bonding'), findsOneWidget);
   });
 

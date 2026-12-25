@@ -129,11 +129,9 @@ class _AddScheduleScreenState extends ConsumerState<AddScheduleScreen> {
     final store = app.store;
     // An exam already saved (same subject and day) is updated, not added twice.
     final existing = store.exams();
-    String key(Exam e) => '${e.subject.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '')}|${e.date}';
-    final byKey = {for (final e in existing) key(e): e};
     for (final exam in exams) {
       // What the timetable does not show, such as the syllabus and the reminders, is kept.
-      store.putExam(byKey[key(exam)]?.updatedFrom(exam) ?? exam);
+      store.putExam(existing.where((e) => isSameExam(e, exam)).firstOrNull?.updatedFrom(exam) ?? exam);
     }
     HapticFeedback.lightImpact();
     if (!mounted) return;
@@ -152,64 +150,69 @@ class _AddScheduleScreenState extends ConsumerState<AddScheduleScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Add 1 to 3 screenshots of your exam timetable. If it is long, take a few that overlap a little.', style: context.text.bodyMedium),
-            const SizedBox(height: Space.xl),
-            SizedBox(
-              height: 220,
-              child: ReorderableListView(
-                scrollDirection: Axis.horizontal,
-                buildDefaultDragHandles: !_reading,
-                onReorderItem: (from, to) => setState(() => _shots.insert(to, _shots.removeAt(from))),
-                footer: _shots.length < maxScreenshots
-                    ? _AddTile(onTap: _reading || _preparing ? null : _pick, first: _shots.isEmpty)
-                    : null,
-                children: [
-                  for (var i = 0; i < _shots.length; i++)
-                    Padding(
-                      key: ObjectKey(_shots[i]),
-                      padding: const EdgeInsets.only(right: Space.md),
-                      child: Stack(children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(Radii.md),
-                          child: Image.memory(_shots[i], width: 130, height: 220, fit: BoxFit.cover, cacheWidth: 390),
-                        ),
-                        Positioned(
-                          left: Space.sm,
-                          top: Space.sm,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(Radii.sm)),
-                            child: Text('${i + 1}', style: const TextStyle(fontFamily: monoFamily, color: Colors.white, fontSize: 12)),
+            // Scrolls when the phone is held sideways or the text is large. The button stays in reach.
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('Add 1 to 3 screenshots of your exam timetable. If it is long, take a few that overlap a little.', style: context.text.bodyMedium),
+                  const SizedBox(height: Space.xl),
+                  SizedBox(
+                    height: 220,
+                    child: ReorderableListView(
+                      scrollDirection: Axis.horizontal,
+                      buildDefaultDragHandles: !_reading,
+                      onReorderItem: (from, to) => setState(() => _shots.insert(to, _shots.removeAt(from))),
+                      footer: _shots.length < maxScreenshots
+                          ? _AddTile(onTap: _reading || _preparing ? null : _pick, first: _shots.isEmpty)
+                          : null,
+                      children: [
+                        for (var i = 0; i < _shots.length; i++)
+                          Padding(
+                            key: ObjectKey(_shots[i]),
+                            padding: const EdgeInsets.only(right: Space.md),
+                            child: Stack(children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(Radii.md),
+                                child: Image.memory(_shots[i], width: 130, height: 220, fit: BoxFit.cover, cacheWidth: 390),
+                              ),
+                              Positioned(
+                                left: Space.sm,
+                                top: Space.sm,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                  decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(Radii.sm)),
+                                  child: Text('${i + 1}', style: const TextStyle(fontFamily: monoFamily, color: Colors.white, fontSize: 12)),
+                                ),
+                              ),
+                              if (!_reading)
+                                Positioned(
+                                  right: 0,
+                                  top: 0,
+                                  child: IconButton.filledTonal(
+                                    icon: const Icon(Icons.close, size: 16),
+                                    tooltip: 'Remove',
+                                    onPressed: () => setState(() => _shots.removeAt(i)),
+                                  ),
+                                ),
+                            ]),
                           ),
-                        ),
-                        if (!_reading)
-                          Positioned(
-                            right: 4,
-                            top: 4,
-                            child: IconButton.filledTonal(
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.close, size: 16),
-                              tooltip: 'Remove',
-                              onPressed: () => setState(() => _shots.removeAt(i)),
-                            ),
-                          ),
-                      ]),
+                      ],
                     ),
-                ],
+                  ),
+                  const SizedBox(height: Space.md),
+                  Text('${_shots.length} of $maxScreenshots · hold and drag to reorder', style: context.text.labelMedium),
+                  if (_error != null)
+                    Padding(padding: const EdgeInsets.only(top: Space.lg), child: Text(_error!, style: TextStyle(color: c.danger))),
+                ]),
               ),
             ),
-            const SizedBox(height: Space.md),
-            Text('${_shots.length} of $maxScreenshots · hold and drag to reorder', style: context.text.labelMedium),
-            if (_error != null)
-              Padding(padding: const EdgeInsets.only(top: Space.lg), child: Text(_error!, style: TextStyle(color: c.danger))),
-            const Spacer(),
             if (_reading || _preparing)
               Padding(
-                padding: const EdgeInsets.only(bottom: Space.lg),
+                padding: const EdgeInsets.symmetric(vertical: Space.lg),
                 child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: c.cool)),
                   const SizedBox(width: Space.md),
-                  Text(_preparing ? 'Making the pictures smaller…' : 'Reading ${_shots.length == 1 ? 'your screenshot' : 'your ${_shots.length} screenshots'}…', style: context.text.bodyMedium),
+                  Flexible(child: Text(_preparing ? 'Making the pictures smaller…' : 'Reading ${_shots.length == 1 ? 'your screenshot' : 'your ${_shots.length} screenshots'}…', style: context.text.bodyMedium)),
                 ]),
               ),
             FilledButton(onPressed: _shots.isEmpty || _reading || _preparing ? null : () => _read(), child: const Text('Read schedule')),
@@ -300,28 +303,25 @@ class _VerifySheetState extends State<VerifySheet> {
       expand: false,
       initialChildSize: 0.9,
       maxChildSize: 0.95,
-      minChildSize: 0.5,
+      // Lower than this the buttons would not fit with large text.
+      minChildSize: 0.75,
       builder: (context, scroll) => Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.md),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: context.text.titleLarge),
-            const SizedBox(height: Space.xs),
-            Text(
-              _exams.isEmpty
-                  ? 'Try clearer screenshots, or add the exams yourself.'
-                  : flagged == 0
-                      ? 'Tap any exam to fix it. Swipe one away to leave it out.'
-                      : '$flagged ${flagged == 1 ? 'needs' : 'need'} a look first. Tap to fix, swipe to leave out.',
-              style: context.text.bodyMedium,
-            ),
-          ]),
-        ),
         Expanded(
           child: ListView(
             controller: scroll,
             padding: const EdgeInsets.symmetric(horizontal: Space.xl),
             children: [
+              Text(title, style: context.text.titleLarge),
+              const SizedBox(height: Space.xs),
+              Text(
+                _exams.isEmpty
+                    ? 'Try clearer screenshots, or add the exams yourself.'
+                    : flagged == 0
+                        ? 'Tap any exam to fix it. Swipe one away to leave it out.'
+                        : '$flagged ${flagged == 1 ? 'needs' : 'need'} a look first. Tap to fix, swipe to leave out.',
+                style: context.text.bodyMedium,
+              ),
+              const SizedBox(height: Space.md),
               if (_exams.isNotEmpty)
                 Group(children: [
                   for (var i = 0; i < _exams.length; i++)
@@ -394,6 +394,7 @@ class _HintDialogState extends State<_HintDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
         title: const Text('Read again'),
         content: TextField(controller: _hint, autofocus: true, maxLength: 200, decoration: const InputDecoration(hintText: 'Anything to know? For example, the year is 2027.')),
         actions: [
@@ -414,7 +415,8 @@ class _SavedDialog extends StatefulWidget {
 class _SavedDialogState extends State<_SavedDialog> {
   // Closes itself once; started here, not in build, so a redraw doesn't start another.
   late final Timer _close = Timer(const Duration(milliseconds: 1100), () {
-    if (mounted) Navigator.of(context).maybePop();
+    // Not when a tap beside it is closing it already: that would close the page under it.
+    if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.of(context).pop();
   });
 
   @override

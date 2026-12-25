@@ -16,9 +16,13 @@ void addSample(LocalStore store) {
 }
 
 void removeSample(LocalStore store) {
-  store.remove('exam', sampleExamId);
-  store.remove('reading_pos', sampleNoteId);
-  store.remove('document', sampleNoteId);
+  store.together(() {
+    store.remove('exam', sampleExamId);
+    store.remove('reading_pos', sampleNoteId);
+    store.remove('document', sampleNoteId);
+    // The flashcards made from a quiz on it.
+    store.removeAll('card', [for (final (id, _) in store.bodies('card')) if (isSample(id)) id]);
+  });
 }
 
 /// On the Today page, only when there is no exam and no note at all.

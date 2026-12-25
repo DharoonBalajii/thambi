@@ -29,3 +29,27 @@ Uint8List withoutMetadata(Uint8List jpeg) {
   }
   throw const FormatException('damaged JPEG');
 }
+
+/// How large the picture in [jpeg] is, in pixels, or null when that cannot be read.
+({int width, int height})? jpegSize(Uint8List jpeg) {
+  if (jpeg.length < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8) return null;
+  var at = 2;
+  while (at + 9 <= jpeg.length && jpeg[at] == 0xFF) {
+    final marker = jpeg[at + 1];
+    if (marker == 0xFF) {
+      at++; // padding between blocks
+      continue;
+    }
+    // The picture data starts here: the size should have come before it.
+    if (marker == 0xDA) return null;
+    // 0xC0 to 0xCF describe the picture, except the three that hold tables.
+    if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC) {
+      final height = jpeg[at + 5] << 8 | jpeg[at + 6], width = jpeg[at + 7] << 8 | jpeg[at + 8];
+      return width > 0 && height > 0 ? (width: width, height: height) : null;
+    }
+    final length = jpeg[at + 2] << 8 | jpeg[at + 3];
+    if (length < 2) return null;
+    at += 2 + length;
+  }
+  return null;
+}

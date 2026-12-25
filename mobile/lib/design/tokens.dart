@@ -109,6 +109,13 @@ class Motion {
   static Duration of(BuildContext context, Duration d) => context.reduceMotion ? Duration.zero : d;
 }
 
+/// What Thambi marks a photo with. A mark lands on any photo, so these are the same in light and
+/// dark: the brighter of the computer's two sets (DesignSystem.swift, highlight...), which shows
+/// better on a photo, over a near-black edge.
+class MarkColors {
+  static const yellow = Color(0xFFFFD60A), tick = Color(0xFF5BDD8E), cross = Color(0xFFFF9A91), edge = Color(0xFF1A1400);
+}
+
 const monoFamily = 'monospace';
 
 ThemeData buildTheme(Brightness brightness) {

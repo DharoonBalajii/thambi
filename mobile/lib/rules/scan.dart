@@ -5,39 +5,31 @@
 import 'dart:convert';
 
 import 'exam.dart' show cleanText;
+import 'sync_format.dart';
 
 const scanKind = 'scan_page';
-const maxScanPages = 30;
+const maxScanPages = SyncScanPage.mostPages;
 
 /// A page may be 256 KB of text, and a picture grows by a third when it is written as text.
-const maxScanBody = 256 * 1024;
+const maxScanBody = SyncLimits.bodyBytes;
 const maxScanPicture = 185 * 1024;
 
 /// Longest side of a page: enough to print it again and to read small writing.
 const scanSide = 1600;
 
-const maxScanTitle = 80;
-const maxScanSubject = 80;
+const maxScanTitle = SyncScanPage.titleLength;
+const maxScanSubject = SyncScanPage.subjectLength;
 
-String scanPageId(String scan, int page) => '$scan-${page.toString().padLeft(2, '0')}';
+String scanPageId(String scan, int page) => SyncId.page(scan, page);
 
-/// The body of one page, in the format's fixed order. This is the only place that writes one: when
-/// `rules/sync_format.dart` is there, its encoder takes over here. Null when a value does not fit.
-/// [picture] is the JPEG as Base64.
+/// The body of one page, or null when a value does not fit. [picture] is the JPEG as Base64.
 String? encodeScanPage({required String scan, required int page, required int pages, required String title, String subject = '', required String picture}) {
-  final body = jsonEncode({
-    'v': 1,
-    'scan': scan,
-    'page': page,
-    'pages': pages,
-    'title': title,
-    if (subject.isNotEmpty) 'subject': subject,
-    'type': 'image/jpeg',
-    'data': picture,
-  });
-  return ScanPage.read(scanPageId(scan, page), body) == null || utf8.encode(body).length > maxScanBody ? null : body;
+  final sent = SyncScanPage(scan: scan, page: page, pages: pages, title: title, subject: subject.isEmpty ? null : subject, data: picture);
+  final body = sent.encode();
+  return SyncScanPage.decode(sent.id, body) == null || utf8.encode(body).length > maxScanBody ? null : body;
 }
 
+/// What a page says about its scan, without the picture. All of a page is a [SyncScanPage].
 class ScanPage {
   const ScanPage({required this.scan, required this.page, required this.pages, required this.title, required this.subject});
   final String scan;
@@ -50,16 +42,8 @@ class ScanPage {
 
   static final _scanId = RegExp(r'^[0-9a-f]{32}$');
 
-  /// Null when [body] is not a page of a scan.
-  static ScanPage? read(String id, String body) {
-    final json = _decoded(body);
-    // Every JPEG starts with the same three bytes: "/9j/" in Base64.
-    if (json == null || json['type'] != 'image/jpeg' || !'${json['data']}'.startsWith('/9j/')) return null;
-    return _from(id, json);
-  }
-
-  /// The same from the [start] of the body only, without the picture: a page is 250 KB of text,
-  /// and a list of waiting scans has no use for it. The picture is the last thing in a body.
+  /// Read from the [start] of a body only: a page is 250 KB of text, and a list of waiting scans has
+  /// no use for the picture. The picture is the last thing in a body. Null when it is not a page.
   static ScanPage? readStart(String id, String start) {
     final end = start.indexOf(',"data":"');
     final json = end < 0 ? null : _decoded('${start.substring(0, end)}}');

@@ -15,6 +15,7 @@ import '../../rules/answer_language.dart';
 import '../../rules/ask_history.dart';
 import '../../rules/ask_note.dart';
 import '../../rules/ask_prompt.dart';
+import '../../rules/photo_marks.dart';
 import '../../rules/writer.dart';
 
 enum AnswerState { writing, done, stopped, failed }
@@ -31,8 +32,32 @@ class AskEntry {
   final List<Uint8List> pictures;
   final bool wasSpoken;
 
-  String answer = '';
+  /// The pictures Thambi saw with this question, those of earlier questions too, oldest first. Only
+  /// they can be marked.
+  List<SentPicture> seen = const [];
+
+  /// The answer as it came, tags and all.
+  String _written = '';
+  MarkedAnswer _read = MarkedAnswer.empty;
   AnswerState state = AnswerState.writing;
+
+  /// The answer as the page shows it, with "(1)" where the mark of that number belongs.
+  String get answer => _read.text;
+
+  /// The answer for everywhere its photo is not: a note, the clipboard, a report, reading aloud.
+  String get plainWords => _read.plain;
+  List<PhotoMark> get marks => _read.marks;
+  List<PhotoMark> marksOn(int picture) => [for (final mark in marks) if (mark.picture == picture) mark];
+
+  /// How many marks of each picture have been drawn before the student's eyes. They are not drawn
+  /// again when the page scrolls back to them.
+  final marksDrawn = <int, int>{};
+  bool hidesMarks = false;
+
+  void _take(String piece) {
+    _written += piece;
+    _read = MarkedAnswer.read(_written, pictures: [for (final picture in seen) picture.size], newPictures: pictures.length, isWriting: state == AnswerState.writing);
+  }
 
   /// Why the answer ended early, for the student.
   String? problem;
@@ -138,15 +163,19 @@ class AskConversation extends ChangeNotifier {
       before: before,
       picturesLeft: api.allowance.value?.uploadsOn(DateTime.now()),
     );
+    // Thambi may mark the pictures that go along, and has to know how large they are for that.
+    final seen = SentPicture.all(turns.expand((turn) => turn.pictures)) ?? const [], canMark = seen.isNotEmpty;
+    if (canMark) turns.last = AskTurn.student('${turns.last.text}\n\n${picturesNote([for (final picture in seen) picture.size])}', pictures: turns.last.pictures);
+    entry.seen = seen;
     String? stopReason;
     entries.add(entry);
     _answering = api
         .stream(
           system: note == null
-              ? systemFor()
-              : systemFor(note: noteFor(note.markdown, entry.question, before: before.isEmpty ? '' : before.last.question), noteTitle: note.title),
+              ? systemFor(canMark: canMark)
+              : systemFor(note: noteFor(note.markdown, entry.question, before: before.isEmpty ? '' : before.last.question), noteTitle: note.title, canMark: canMark),
           turns: [for (final turn in turns) turn.isStudent ? Turn.student(turn.content) : Turn.thambi(turn.text)],
-          maxTokens: maxTokensFor(format: format, language: language, question: '${entry.words}\n${entry.shared}'),
+          maxTokens: maxTokensFor(format: format, language: language, question: '${entry.words}\n${entry.shared}', canMark: canMark),
           kind: noteId != null
               ? 'note'
               : entry.pictures.isNotEmpty
@@ -167,11 +196,11 @@ class AskConversation extends ChangeNotifier {
   }
 
   void _take(AskEntry entry, String piece) {
-    if (entry.answer.length + _arrived.length > _maxAnswer) return;
+    if (entry._written.length + _arrived.length > _maxAnswer) return;
     _arrived += piece;
     _showing ??= Timer(_gather, () {
       _showing = null;
-      entry.answer += _arrived;
+      entry._take(_arrived);
       _arrived = '';
       notifyListeners();
     });
@@ -180,7 +209,8 @@ class AskConversation extends ChangeNotifier {
   /// Ends the answer and keeps what was written.
   void stop() {
     if (!isAnswering) return;
-    unawaited(_answering?.cancel());
+    // A connection that breaks after this is of no interest to anyone.
+    _answering?.cancel().ignore();
     _end(entries.last, AnswerState.stopped, null);
   }
 
@@ -188,9 +218,11 @@ class AskConversation extends ChangeNotifier {
     _showing?.cancel();
     _showing = null;
     _answering = null;
-    entry.answer += _arrived;
+    entry
+      ..state = state
+      .._take(_arrived);
     _arrived = '';
-    if (entry.answer.trim().isEmpty) {
+    if (entry.answer.trim().isEmpty && entry.marks.isEmpty) {
       // Nothing came: the question goes back into the field, so no word is lost.
       entries.remove(entry);
       _giveBack(entry);
@@ -201,7 +233,6 @@ class AskConversation extends ChangeNotifier {
             _ => 'No answer came. Try again.',
           };
     } else {
-      entry.state = state;
       entry.problem = why ?? (state == AnswerState.failed ? 'The answer stopped. What was written is kept.' : null);
     }
     notifyListeners();
@@ -215,6 +246,12 @@ class AskConversation extends ChangeNotifier {
     if (pictures.isEmpty) pictures = entry.pictures;
     if (shared.isEmpty) shared = entry.shared;
     wasSpoken = entry.wasSpoken;
+  }
+
+  /// The marks on the photos of [entry] are shown, or not.
+  void showMarks(AskEntry entry, {required bool shown}) {
+    entry.hidesMarks = !shown;
+    notifyListeners();
   }
 
   /// The student saved [entry] as a note.
@@ -246,7 +283,7 @@ class AskConversation extends ChangeNotifier {
   }
 
   void _drop() {
-    unawaited(_answering?.cancel());
+    _answering?.cancel().ignore();
     _answering = null;
     _showing?.cancel();
     _showing = null;

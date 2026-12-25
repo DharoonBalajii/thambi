@@ -88,7 +88,7 @@ void main() {
 
   testWidgets('leaving the note stops the voice', (tester) async {
     final heard = FakeVoice(tester);
-    final phone = PhoneHarness(withData: true);
+    final phone = AskPhone(withData: true);
     await withCloud(phone.cloud, () async {
       await phone.open(tester, '/notes/d-chem');
       await tester.tap(find.byType(PopupMenuButton<String>));

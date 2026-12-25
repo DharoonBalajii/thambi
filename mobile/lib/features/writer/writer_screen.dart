@@ -41,9 +41,13 @@ class _WriterScreenState extends ConsumerState<WriterScreen> {
   StreamSubscription<String>? _subscription;
   Timer? _pacer;
 
+  /// Counts the presses of Write and Stop. A plan that arrives after another press is not used.
+  int _run = 0;
+
   @override
   void dispose() {
-    _subscription?.cancel();
+    // A connection that breaks after this is of no interest to anyone.
+    _subscription?.cancel().ignore();
     _pacer?.cancel();
     _topic.dispose();
     _scroll.dispose();
@@ -55,26 +59,30 @@ class _WriterScreenState extends ConsumerState<WriterScreen> {
     final topic = cleanText(_topic.text, 300);
     if (api == null || topic.isEmpty) return;
     FocusScope.of(context).unfocus();
+    final run = ++_run;
     setState(() {
       _phase = _Phase.planning;
+      _outline = null;
       _error = null;
       _shown = '';
       _pending = '';
       _stopped = false;
       _section = 0;
     });
+    final Outline outline;
     try {
       final reply = await api.ask(system: writerSystem, content: [{'type': 'text', 'text': outlinePrompt(topic, _length, subject: _subject)}], maxTokens: 300, kind: 'writer');
-      _outline = parseOutline(reply, topic, max: _length.sections);
+      outline = parseOutline(reply, topic, max: _length.sections);
     } on ApiError catch (e) {
-      _fail(e.message);
+      if (run == _run) _fail(e.message);
       return;
     } catch (_) {
-      _fail('Could not reach Thambi Cloud. Check your connection.');
+      if (run == _run) _fail('Could not reach Thambi Cloud. Check your connection.');
       return;
     }
-    if (!mounted || _stopped) return;
-    _shown = '# ${_outline!.title}\n\n';
+    if (!mounted || run != _run) return;
+    _outline = outline;
+    _shown = '# ${outline.title}\n\n';
     setState(() => _phase = _Phase.writing);
     _startPacer();
     _writeSection(api);
@@ -137,8 +145,10 @@ class _WriterScreenState extends ConsumerState<WriterScreen> {
   }
 
   void _stop() {
+    _run++;
     _stopped = true;
-    _subscription?.cancel();
+    _subscription?.cancel().ignore();
+    _pacer?.cancel();
     _streamDone = true;
     setState(() {
       _shown += _pending;
@@ -149,7 +159,8 @@ class _WriterScreenState extends ConsumerState<WriterScreen> {
 
   void _fail(String message) {
     if (!mounted) return;
-    _subscription?.cancel();
+    _subscription?.cancel().ignore();
+    _pacer?.cancel();
     _streamDone = true;
     _stopped = true;
     setState(() {

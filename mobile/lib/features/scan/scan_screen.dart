@@ -196,6 +196,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     final isSure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Remove this scan?'),
         content: Text('"${scan.title}" is removed from this phone and from Thambi Cloud. If your computer has not taken it yet, it does not get it.'),
         actions: [

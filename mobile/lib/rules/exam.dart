@@ -289,14 +289,19 @@ String? _nextOccurrence(String monthDay, DateTime today) {
   return null;
 }
 
-String _subjectKey(String subject) => subject.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+/// A subject without spaces, signs and capitals, for comparing. Letters of every script count: two
+/// Tamil subjects on one day are two exams. So are C, C++ and C#.
+String subjectKey(String subject) => subject.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}+#]', unicode: true), '');
+
+/// Two rows of the same subject on the same day. A name without any letter says nothing, so it matches none.
+bool isSameExam(Exam a, Exam b) => a.date != null && a.date == b.date && subjectKey(a.subject).isNotEmpty && subjectKey(a.subject) == subjectKey(b.subject);
 
 /// The same exam read from two overlapping screenshots becomes one row, keeping whatever either
 /// copy knew (time, venue, code). Flags join, except "unsure" when one copy was sure.
 List<Exam> mergeDuplicates(List<Exam> exams) {
   final out = <Exam>[];
   for (final exam in exams) {
-    final index = out.indexWhere((e) => e.date != null && e.date == exam.date && _subjectKey(e.subject) == _subjectKey(exam.subject));
+    final index = out.indexWhere((e) => isSameExam(e, exam));
     if (index < 0) {
       out.add(exam);
       continue;

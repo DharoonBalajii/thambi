@@ -10,8 +10,8 @@ import 'package:thambi_phone/rules/scan.dart';
 import 'support/fake_phone.dart';
 
 void main() {
-  late PhoneHarness phone;
-  setUp(() => phone = PhoneHarness());
+  late AskPhone phone;
+  setUp(() => phone = AskPhone());
 
   group('the welcome pages', () {
     setUp(() => phone.app.settings.welcomeDone = false);

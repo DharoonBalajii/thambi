@@ -1,6 +1,7 @@
 // A small sample to try Thambi with before there is anything of the student's own: one note and one
 // exam, written for this app (the same subject as the Mac's StudySample.swift, shorter). They stay on
-// this phone: the store never marks these two ids to be sent. Pure Dart, unit-tested.
+// this phone, and so do flashcards made from the note: the store never marks their ids to be sent.
+// Pure Dart, unit-tested.
 import 'exam.dart';
 
 const sampleNoteId = 'sample-note';
@@ -9,7 +10,13 @@ const sampleExamId = 'sample-exam';
 /// Never sent anywhere, also not after the student changed them.
 const staysOnThisPhone = {sampleNoteId, sampleExamId};
 
-bool isSample(String id) => staysOnThisPhone.contains(id);
+/// Cards need a UUID, so the ones made from the sample note all start with this one.
+const sampleCardStart = '5a3b1e00-5a3b-4a3b-8a3b-';
+
+/// The id of a card made from the sample note. [uuid] is a new one: its last part is used.
+String sampleCardId(String uuid) => '$sampleCardStart${uuid.substring(24)}';
+
+bool isSample(String id) => staysOnThisPhone.contains(id) || id.startsWith(sampleCardStart);
 
 const _sampleSubject = 'Sample: Operating systems';
 

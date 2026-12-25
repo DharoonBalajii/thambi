@@ -59,25 +59,29 @@ class PushService {
   /// Signed in: tell the server where to send this phone's notifications.
   Future<void> attach(ThambiApi api) async {
     _api = api;
-    if (!available) {
-      await _reportTimeZoneOnly();
-      return;
-    }
     // Only registers if permission was already given; asking happens after the first exam save.
-    final settings = await FirebaseMessaging.instance.getNotificationSettings();
-    if (wanted() && settings.authorizationStatus == AuthorizationStatus.authorized) {
-      await _report(await FirebaseMessaging.instance.getToken());
-    } else {
-      await _reportTimeZoneOnly();
+    if (wanted() && await isAllowed) {
+      try {
+        await _report(await FirebaseMessaging.instance.getToken());
+        return;
+      } catch (e) {
+        // No connection, or a phone without Google's services. Tried again at the next start.
+        debugPrint('No address for notifications yet: ${e.runtimeType}');
+      }
     }
+    await _reportTimeZoneOnly();
   }
 
   void detach() => _api = null;
 
   Future<bool> get isAllowed async {
     if (!available) return false;
-    final settings = await FirebaseMessaging.instance.getNotificationSettings();
-    return settings.authorizationStatus == AuthorizationStatus.authorized;
+    try {
+      final settings = await FirebaseMessaging.instance.getNotificationSettings();
+      return settings.authorizationStatus == AuthorizationStatus.authorized;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Asks Android 13+ for permission (once; afterwards it only opens if allowed) and registers.

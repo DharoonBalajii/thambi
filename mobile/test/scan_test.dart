@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thambi_phone/rules/scan.dart';
+import 'package:thambi_phone/rules/sync_format.dart';
 
 const _scan = '9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d';
 
@@ -14,15 +15,14 @@ const _scan = '9f1b7c2d3e4f5a6b7c8d9e0f1a2b3c4d';
 }
 
 void main() {
-  test('the shared examples are read, or refused, as the format says', () {
-    final items = (jsonDecode(File('../Tests/fixtures/sync/items.json').readAsStringSync()) as Map)['items'] as List;
-    final pages = items.whereType<Map>().where((i) => i['kind'] == scanKind).toList();
-    expect(pages, isNotEmpty);
-    for (final item in pages) {
-      final body = item['body'];
-      if (body is! String) continue;
-      expect(ScanPage.read('${item['id']}', body) != null, item['ok'], reason: '${item['name']}');
-    }
+  test('the list of waiting scans reads a page without its picture', () {
+    final body = encodeScanPage(scan: _scan, page: 2, pages: 3, title: 'Unit 3, "fast"', subject: 'DBMS', picture: '/9j/${'A' * 4000}')!;
+    final whole = SyncScanPage.decode(scanPageId(_scan, 2), body)!;
+    final start = ScanPage.readStart(scanPageId(_scan, 2), body.substring(0, ScanPage.startCharacters))!;
+    expect((start.scan, start.page, start.pages, start.title, start.subject), (whole.scan, whole.page, whole.pages, whole.title, whole.subject));
+    expect(ScanPage.readStart(scanPageId(_scan, 1), body), isNull, reason: 'the id is of another page');
+    expect(ScanPage.readStart(scanPageId(_scan, 2), body.substring(0, 60)), isNull, reason: 'cut off before the picture');
+    expect(ScanPage.readStart('x', 'not json,"data":"'), isNull);
   });
 
   test('a page is written exactly like the example', () {

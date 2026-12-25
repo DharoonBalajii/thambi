@@ -180,7 +180,8 @@ Future<void> _showAddSheet(BuildContext context) async {
   final location = await showModalBottomSheet<String>(
     context: context,
     useSafeArea: true,
-    builder: (context) => Padding(
+    isScrollControlled: true,
+    builder: (context) => SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
       child: Group(children: [
         for (final (icon, title, text, page) in const [
@@ -488,9 +489,13 @@ class BlockView extends StatelessWidget {
         return Padding(
           padding: EdgeInsets.only(left: block.level * 18.0, bottom: Space.xs),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(
-              width: 24,
-              child: Text(block.kind == BlockKind.bullet ? '•' : '${block.number}.', style: body.copyWith(color: c.textTertiary, fontFamily: block.kind == BlockKind.numbered ? monoFamily : null, fontSize: block.kind == BlockKind.numbered ? 14 : null)),
+            // Wider for "10." and for large text, so the number stays on one line.
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 24),
+              child: Padding(
+                padding: const EdgeInsets.only(right: Space.xs),
+                child: Text(block.kind == BlockKind.bullet ? '•' : '${block.number}.', style: body.copyWith(color: c.textTertiary, fontFamily: block.kind == BlockKind.numbered ? monoFamily : null, fontSize: block.kind == BlockKind.numbered ? 14 : null)),
+              ),
             ),
             Expanded(child: Text.rich(spans(context, block.text, body))),
           ]),
@@ -584,11 +589,12 @@ Future<void> showExportSheet(BuildContext context, StoredDocument doc) {
   return showModalBottomSheet<void>(
     context: context,
     useSafeArea: true,
+    isScrollControlled: true,
     builder: (context) => FutureBuilder<List<ExportedFile>>(
       future: files,
       builder: (context, snap) {
         final c = context.colors;
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('Share as', style: context.text.titleLarge),

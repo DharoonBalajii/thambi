@@ -55,6 +55,7 @@ class SignOutButton extends ConsumerWidget {
         final ok = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
+            scrollable: true,
             title: const Text('Sign out of this phone?'),
             content: const Text('This phone is removed from your account and its copy of your exams, notes and cards is deleted. What was synced stays on your computer and in Thambi Cloud.'),
             actions: [

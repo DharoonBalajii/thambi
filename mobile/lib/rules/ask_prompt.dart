@@ -4,6 +4,7 @@
 import 'answer_format.dart';
 import 'answer_language.dart';
 import 'ask_note.dart';
+import 'photo_marks.dart' show marksSection;
 
 /// The longest question that can be typed. Longer texts come in through Share.
 const maxQuestionCharacters = 4000;
@@ -39,10 +40,10 @@ The student is asking about one of their own notes. It is below, between <note> 
 
 const _cutNoteRule = '- The note is long, so only the parts closest to the question are below. When something is missing, it may be in another part: say which heading to ask about.\n';
 
-/// The instructions for one question. With a [note] they are a list of two texts, so the note can
-/// be kept ready on the server for the next question about it.
-Object systemFor({NoteForAsk? note, String noteTitle = ''}) {
-  if (note == null) return askSystem;
+/// The instructions for one question. With a [note] they are a list of texts, so the note can be
+/// kept ready on the server for the next question about it. [canMark]: a picture goes along.
+Object systemFor({NoteForAsk? note, String noteTitle = '', bool canMark = false}) {
+  if (note == null) return canMark ? '$askSystem$marksSection' : askSystem;
   return [
     {'type': 'text', 'text': '$askSystem$_noteRules${note.isWhole ? '' : _cutNoteRule}'},
     {
@@ -50,6 +51,8 @@ Object systemFor({NoteForAsk? note, String noteTitle = ''}) {
       'text': asMaterial('note', note.text, title: noteTitle),
       if (note.keepReady) 'cache_control': {'type': 'ephemeral'},
     },
+    // After the note, so that what is kept ready stays the same with and without a picture.
+    if (canMark) {'type': 'text', 'text': marksSection.trim()},
   ];
 }
 
@@ -76,5 +79,8 @@ String howToAnswer({required AnswerFormat format, required AnswerLanguage langua
 /// Words in the question win over the choice in the settings, for that question.
 AnswerFormat formatFor(String question, AnswerFormat chosen) => AnswerFormat.detected(question) ?? chosen;
 
-int maxTokensFor({required AnswerFormat format, required AnswerLanguage language, required String question}) =>
-    (format.maxTokens * language.roomFor(question)).round().clamp(1, _serverMaxTokens);
+/// Eight marks take about this much room, which the words must not lose.
+const _marksTokens = 240;
+
+int maxTokensFor({required AnswerFormat format, required AnswerLanguage language, required String question, bool canMark = false}) =>
+    ((format.maxTokens * language.roomFor(question)).round() + (canMark ? _marksTokens : 0)).clamp(1, _serverMaxTokens);

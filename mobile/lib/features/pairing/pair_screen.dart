@@ -103,6 +103,12 @@ class _PairScreenState extends ConsumerState<PairScreen> {
     }
   }
 
+  /// A second press, while the page is still closing, changes nothing.
+  void _cancelBrowser() {
+    final wait = _browserWait;
+    if (wait != null && !wait.isCompleted) wait.complete();
+  }
+
   Future<String?> _askForInvite() => showDialog<String>(context: context, builder: (_) => const _InviteDialog());
 
   /// Android asks for the camera only once or twice in the life of an app, so the student first
@@ -114,6 +120,7 @@ class _PairScreenState extends ConsumerState<PairScreen> {
       final go = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: const Text('Scan with the camera'),
           content: const Text('Thambi uses the camera here only to read the code on your computer. No picture is kept or sent. Android asks you next.'),
           actions: [
@@ -195,7 +202,7 @@ class _PairScreenState extends ConsumerState<PairScreen> {
                 const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                 const SizedBox(width: Space.md),
                 Expanded(child: Text('Finish signing in in your browser, then come back here.', style: context.text.bodyMedium)),
-                TextButton(onPressed: () => _browserWait?.complete(), child: const Text('Cancel')),
+                TextButton(onPressed: _cancelBrowser, child: const Text('Cancel')),
               ]),
             AnimatedSize(
               duration: Motion.of(context, Motion.fast),
@@ -255,6 +262,7 @@ class _InviteDialogState extends State<_InviteDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
         title: const Text('Invite code'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Enter your invite code once to turn on Thambi Cloud for this account. Do it within a minute, or sign in again.'),

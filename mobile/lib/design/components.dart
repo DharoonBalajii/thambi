@@ -29,6 +29,30 @@ class Group extends StatelessWidget {
   }
 }
 
+/// A [Group] for a list that may be long: a row is built only when it comes near the screen.
+class SliverGroup extends StatelessWidget {
+  const SliverGroup({super.key, required this.count, required this.row});
+  final int count;
+  final Widget Function(BuildContext context, int index) row;
+
+  @override
+  Widget build(BuildContext context) {
+    const round = Radius.circular(Radii.lg);
+    return SliverList.builder(
+      itemCount: count,
+      itemBuilder: (context, i) => Material(
+        color: context.colors.surface1,
+        borderRadius: BorderRadius.vertical(top: i == 0 ? round : Radius.zero, bottom: i == count - 1 ? round : Radius.zero),
+        clipBehavior: Clip.antiAlias,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (i > 0) Divider(indent: Space.lg, color: context.colors.border),
+          row(context, i),
+        ]),
+      ),
+    );
+  }
+}
+
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key, this.trailing});
   final String text;

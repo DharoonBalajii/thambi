@@ -22,7 +22,8 @@ class ExamsScreen extends ConsumerWidget {
     final byHand = await showModalBottomSheet<bool>(
       context: context,
       useSafeArea: true,
-      builder: (context) => Padding(
+      isScrollControlled: true,
+      builder: (context) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
         child: Group(children: [
           ListTile(

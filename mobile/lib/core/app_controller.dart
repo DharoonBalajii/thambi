@@ -15,6 +15,9 @@ import 'phone_settings.dart';
 import 'push.dart';
 import 'sent_counter.dart';
 import 'session.dart';
+import 'study_focus.dart';
+import 'study_reminder.dart';
+import 'study_store.dart';
 import 'sync_engine.dart';
 
 class AppController extends ChangeNotifier {
@@ -37,6 +40,10 @@ class AppController extends ChangeNotifier {
   /// What left this phone today, as numbers.
   late final SentCounter sent = SentCounter(store);
 
+  /// Flashcards, plans and study days in the phone's own copy, and the focus timer.
+  late final StudyStore study = StudyStore(store);
+  late final StudyFocus focus = StudyFocus(study, notices);
+
   /// Whatever waits for the app to be usable (a tapped reminder, a share) also waits for this.
   late final AppLock lock = AppLock(settings)..addListener(notifyListeners);
 
@@ -57,8 +64,13 @@ class AppController extends ChangeNotifier {
   Future<void> start() async {
     settings.addListener(_onSettings);
     unawaited(notices.start());
-    final saved = await vault.load();
-    if (saved != null) _useSession(saved);
+    try {
+      final saved = await vault.load();
+      if (saved != null) _useSession(saved);
+    } catch (e) {
+      // Android can lose the key to its safe storage. Signing in again helps, an empty page does not.
+      debugPrint('The sign-in could not be read: ${e.runtimeType}');
+    }
     ready = true;
     notifyListeners();
   }
@@ -103,12 +115,9 @@ class AppController extends ChangeNotifier {
     if (sync?.state == SyncState.signedOut) scheduleMicrotask(() => unawaited(signOut(serverToo: false)));
   }
 
-  int _lastDirtyCheck = 0;
   void _onLocalEdit() {
     // Local edits mark rows dirty; send them shortly. Remote changes don't, so this stays quiet.
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (now - _lastDirtyCheck < 200) return;
-    _lastDirtyCheck = now;
+    // Looked at every time: an edit right after another change must not wait for the next one.
     if (store.dirtyItems(limit: 1).isNotEmpty) sync?.soon();
   }
 
@@ -193,6 +202,13 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What studying planned on this phone goes with the data it was about: the daily reminders, a
+  /// running focus session and its notification.
+  void _forgetStudy() {
+    focus.forget();
+    unawaited(notices.reschedule(studyNotices, const []));
+  }
+
   /// Deletes what was synced from Thambi Cloud, and only when that worked also from this phone.
   Future<void> deleteSynced() async {
     final api = this.api;
@@ -201,6 +217,7 @@ class AppController extends ChangeNotifier {
     try {
       await api.deleteSynced();
       store.forgetSynced();
+      _forgetStudy();
       unawaited(PhoneWidget.clear());
     } finally {
       _releaseSync();
@@ -214,7 +231,9 @@ class AppController extends ChangeNotifier {
     if (api == null) return null;
     await _holdSync();
     try {
-      return await api.deleteAccount();
+      final left = await api.deleteAccount();
+      _forgetStudy();
+      return left;
     } catch (_) {
       _releaseSync();
       rethrow;
@@ -238,6 +257,7 @@ class AppController extends ChangeNotifier {
     await vault.clear();
     // The welcome pages are about the app, not about the student who was signed in.
     final welcomed = settings.welcomeDone;
+    _forgetStudy();
     store.wipe();
     settings.cleared(welcomeDone: welcomed);
     unawaited(PhoneWidget.clear());

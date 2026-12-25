@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -55,6 +56,21 @@ void main() {
     test('a server failure without a body gets a plain message', () async {
       final api = ThambiApi(client: MockClient((_) async => http.Response('<html>bad gateway</html>', 502)));
       expect(() => api.me(), throwsA(isA<ApiError>().having((e) => e.message, 'message', contains('not answering'))));
+    });
+
+    testWidgets('an answer that is slow is waited for, one that stops in the middle is not', (tester) async {
+      final body = StreamController<List<int>>();
+      final api = ThambiApi(token: 'thb_phone', client: MockClient.streaming((_, _) async => http.StreamedResponse(body.stream, 200)));
+      Object? problem;
+      unawaited(api.me().then((_) {}, onError: (Object error) {
+        problem = error;
+      }));
+      await tester.pump(const Duration(seconds: 20));
+      body.add(utf8.encode('{"name":'));
+      await tester.pump(const Duration(seconds: 20));
+      expect(problem, isNull);
+      await tester.pump(const Duration(seconds: 20));
+      expect(problem, isA<TimeoutException>());
     });
 
     test('account sign-in sends the Clerk pass, the device and the invite', () async {

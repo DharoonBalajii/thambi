@@ -3,24 +3,17 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:thambi_phone/core/api.dart';
-import 'package:thambi_phone/core/app_controller.dart';
 import 'package:thambi_phone/core/pictures.dart';
-import 'package:thambi_phone/core/session.dart';
-import 'package:thambi_phone/design/tokens.dart';
-import 'package:thambi_phone/main.dart';
 
-import 'sample_data.dart';
+import 'harness.dart';
 
 /// One piece of an answer as the server sends it.
 List<int> piece(String text) => utf8.encode('event: content_block_delta\ndata: ${jsonEncode({'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': text}})}\n\n');
@@ -144,33 +137,16 @@ class FakeVoice {
   }
 }
 
-/// The app on a phone-sized screen, signed in, with [cloud] behind it.
-class PhoneHarness {
-  PhoneHarness({AskCloud? cloud, bool withData = false}) : cloud = cloud ?? AskCloud() {
-    if (withData) loadSampleData(store);
-    app
-      ..ready = true
-      ..session = const Session(token: 'thb_phone', name: 'asha', deviceId: 1, server: 'https://api.dhelix.site')
-      ..api = ThambiApi(token: 'thb_phone', client: this.cloud.client());
-  }
+/// The app signed in, with [cloud] behind it, and pictures made ready without waiting.
+class AskPhone extends PhoneHarness {
+  AskPhone({AskCloud? cloud, bool withData = false}) : this._(cloud ?? AskCloud(), withData);
+  AskPhone._(this.cloud, bool withData) : super(withData: withData, api: ThambiApi(token: 'thb_phone', client: cloud.client()));
   final AskCloud cloud;
-  final store = agreedStore();
-  late final app = AppController(store: store, vault: SessionVault());
-  late final GoRouter router = buildRouter(app);
 
-  Future<void> open(WidgetTester tester, String location, {Brightness brightness = Brightness.light, double textScale = 1, Size size = const Size(1080, 2400)}) async {
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 2.625;
-    tester.platformDispatcher.textScaleFactorTestValue = textScale;
-    addTearDown(tester.view.reset);
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  Future<void> open(WidgetTester tester, String location, {Brightness brightness = Brightness.light, double textScale = 1, Size size = const Size(1080, 2400), bool still = false}) async {
     Pictures.inBackground = false;
     addTearDown(() => Pictures.inBackground = true);
-    router.go(location);
-    await tester.pumpWidget(ProviderScope(
-      overrides: [appProvider.overrideWith((ref) => app), storeProvider.overrideWith((ref) => store)],
-      child: MaterialApp.router(theme: buildTheme(brightness), routerConfig: router),
-    ));
+    await pump(tester, location: location, brightness: brightness, textScale: textScale, size: size, still: still);
     await arrive(tester);
   }
 }

@@ -8,14 +8,15 @@ import 'package:image_picker_platform_interface/image_picker_platform_interface.
 import 'package:thambi_phone/core/local_store.dart';
 import 'package:thambi_phone/core/sync_engine.dart';
 import 'package:thambi_phone/rules/scan.dart';
+import 'package:thambi_phone/rules/sync_format.dart';
 
 import 'support/fake_phone.dart';
 
 void main() {
-  late PhoneHarness phone;
+  late AskPhone phone;
   late FakePicker picker;
   setUp(() {
-    phone = PhoneHarness(withData: true);
+    phone = AskPhone(withData: true);
     phone.store.markPushed(phone.store.dirtyItems());
     picker = FakePicker([photo(shade: 10), photo(shade: 120), photo(shade: 240)]);
     ImagePickerPlatform.instance = picker;
@@ -56,7 +57,7 @@ void main() {
         for (var i = 1; i <= 3; i++) (i, 3, 'Unit 3 notes', 'Physics', 'image/jpeg'),
       ]);
       for (final item in phone.store.dirtyItems()) {
-        expect(ScanPage.read(item.id, item.body!), isNotNull);
+        expect(SyncScanPage.decode(item.id, item.body!), isNotNull);
         expect(utf8.encode(item.body!).length, lessThanOrEqualTo(maxScanBody));
         expect(holds(base64Decode('${(jsonDecode(item.body!) as Map)['data']}'), 'GPS'), isFalse);
       }

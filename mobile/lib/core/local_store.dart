@@ -89,16 +89,28 @@ class LocalStore extends ChangeNotifier {
 
   // ---- local edits
 
+  bool _isTogether = false;
+
+  /// Several changes as one: all of them are saved or none, and whoever listens hears of it once.
+  void together(void Function() work) {
+    _together(work);
+    _changed();
+  }
+
+  void _changed() {
+    if (!_isTogether) notifyListeners();
+  }
+
   /// Saves a change of the student and marks it to be sent. What belongs to the sample stays here.
   void put(String kind, String id, String body) {
     _write(kind, id, body, send: !isSample(id));
-    notifyListeners();
+    _changed();
   }
 
   /// Saves something that stays on this phone and is never sent.
   void putHere(String kind, String id, String body) {
     _write(kind, id, body, send: false);
-    notifyListeners();
+    _changed();
   }
 
   void _write(String kind, String id, String body, {required bool send}) {
@@ -119,18 +131,26 @@ class LocalStore extends ChangeNotifier {
         }
       }
     });
-    notifyListeners();
+    _changed();
   }
 
   /// All of [work] or nothing of it, also when Android ends the app in the middle.
   void _together(void Function() work) {
-    _db.execute('BEGIN');
+    // Already inside: it belongs to the same change.
+    if (_isTogether) return work();
+    _isTogether = true;
     try {
-      work();
-      _db.execute('COMMIT');
-    } catch (_) {
-      _db.execute('ROLLBACK');
-      rethrow;
+      _db.execute('BEGIN');
+      try {
+        work();
+        _db.execute('COMMIT');
+      } catch (_) {
+        _db.execute('ROLLBACK');
+        _undone++;
+        rethrow;
+      }
+    } finally {
+      _isTogether = false;
     }
   }
 
@@ -211,6 +231,16 @@ class LocalStore extends ChangeNotifier {
 
   // ---- reads
 
+  /// Goes up with every row written or deleted, whoever did it. As long as it stays the same, what
+  /// was read before is still right.
+  int get changes => (_db.select('SELECT total_changes() AS n').first['n'] as int) + _undone;
+
+  /// SQLite does not count a change that was taken back whole.
+  int _undone = 0;
+
+  /// Id and body of everything of one [kind] that is not deleted.
+  List<(String, String)> bodies(String kind) => [for (final (id, body, _) in _live(kind)) (id, body)];
+
   List<(String, String, String)> _live(String kind) => _db
       .select('SELECT id, body, updated_at FROM items WHERE kind = ? AND deleted = 0 AND body IS NOT NULL', [kind])
       .map((r) => (r['id'] as String, r['body'] as String, r['updated_at'] as String))
@@ -276,7 +306,7 @@ class LocalStore extends ChangeNotifier {
   /// What was written here and never sent stays, and so does the sample: they were never in that data.
   void forgetSyncedElsewhere() {
     _together(() {
-      _db.execute('DELETE FROM items WHERE (dirty = 0 OR deleted = 1) AND id NOT IN (?, ?)', staysOnThisPhone.toList());
+      _db.execute('DELETE FROM items WHERE (dirty = 0 OR deleted = 1) AND id NOT IN (?, ?) AND id NOT LIKE ?', [...staysOnThisPhone, '$sampleCardStart%']);
       _db.execute("DELETE FROM meta WHERE key IN ('rev', 'epoch')");
     });
     notifyListeners();

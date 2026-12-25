@@ -7,11 +7,23 @@ import '../../rules/ask_history.dart' show shortened;
 import '../../rules/markdown_blocks.dart';
 import '../notes/notes_screen.dart' show BlockView;
 import 'ask_conversation.dart';
+import 'ask_marks.dart';
 
 /// What the buttons under an answer do.
 class AnswerActions {
-  const AnswerActions({required this.copy, required this.listen, required this.save, required this.openNote, required this.report, required this.askAgain});
+  const AnswerActions({
+    required this.copy,
+    required this.listen,
+    required this.save,
+    required this.openNote,
+    required this.report,
+    required this.askAgain,
+    required this.showMarks,
+    required this.openPhoto,
+  });
   final ValueChanged<AskEntry> copy, listen, save, openNote, report, askAgain;
+  final void Function(AskEntry entry, {required bool shown}) showMarks;
+  final void Function(AskEntry entry, int picture) openPhoto;
 }
 
 class AskEntryView extends StatefulWidget {
@@ -49,6 +61,10 @@ class _AskEntryViewState extends State<AskEntryView> {
             for (final block in _blocks) BlockView(block),
           ]),
         ),
+        // Under the words, where the page is while they are written, and where a photo that arrives
+        // with its first mark pushes nothing away that is being read.
+        for (var i = 0; i < entry.seen.length; i++)
+          if (entry.marksOn(i).isNotEmpty) MarkedPhoto(key: ValueKey(i), entry: entry, picture: i, actions: widget.actions),
         if (isWriting)
           Semantics(
             liveRegion: true,

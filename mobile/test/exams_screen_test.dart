@@ -31,6 +31,15 @@ void main() {
     expect(h.store.dirtyItems().where((item) => item.id == botany.id), hasLength(1), reason: 'it goes to the other devices');
   });
 
+  testWidgets('Add can be used on a phone held sideways, with large letters', (tester) async {
+    final h = PhoneHarness();
+    await h.pump(tester, location: '/exams', textScale: 2, size: const Size(2400, 1080));
+    await tap(tester, find.text('Add'));
+    await tap(tester, find.text('By hand'));
+    expect(find.text('Add an exam'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('with no exams yet both ways are there too', (tester) async {
     final h = PhoneHarness(withData: false);
     await h.pump(tester, location: '/exams');

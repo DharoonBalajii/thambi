@@ -28,12 +28,16 @@ String sse(String text) => [
 class WriterCloud {
   int sections = 0;
   bool failPlan = false;
+
+  /// When set, a plan is sent only once this is done.
+  Completer<void>? plan;
   http.Client client() => MockClient.streaming((request, body) async {
         final sent = jsonDecode(await body.bytesToString()) as Map<String, dynamic>;
         if (failPlan) {
           return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'error': {'type': 'rate_limit_error', 'message': 'You have used today’s questions.'}}))), 429);
         }
         if (sent['stream'] != true) {
+          await plan?.future;
           final outline = '# Photosynthesis\n## Light reactions\n## Dark reactions\n## Why it matters';
           return http.StreamedResponse(Stream.value(utf8.encode(jsonEncode({'content': [{'type': 'text', 'text': outline}]}))), 200);
         }
@@ -99,6 +103,31 @@ void main() {
     }
     expect(find.textContaining('today’s questions'), findsOneWidget);
     expect(store.documents(), isEmpty);
+  });
+
+  testWidgets('Stop while planning, then Write again: only the second one is written', (tester) async {
+    final cloud = WriterCloud()..plan = Completer<void>();
+    await http.runWithClient(() async {
+      final (store, _) = await open(tester, cloud);
+      await tester.enterText(find.byType(TextField), 'Photosynthesis');
+      await tester.pump();
+      await tester.tap(find.text('Write'));
+      await tester.pump();
+      await tester.tap(find.text('Stop'));
+      await tester.pump();
+      await tester.tap(find.text('Write'));
+      await tester.pump();
+      // Both plans arrive now.
+      cloud.plan!.complete();
+      for (var i = 0; i < 100 && find.text('Save note').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(cloud.sections, 3);
+      await tester.tap(find.text('Save note'));
+      await tester.pumpAndSettle();
+      expect('## Light reactions'.allMatches(store.documents().single.markdown), hasLength(1));
+    }, cloud.client);
   });
 
   testWidgets('Write stays off until there is a topic', (tester) async {

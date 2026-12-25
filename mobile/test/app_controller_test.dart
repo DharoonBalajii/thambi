@@ -2,6 +2,7 @@
 // Thambi Cloud.
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,12 @@ import 'package:thambi_phone/core/session.dart';
 import 'package:thambi_phone/rules/policy.dart';
 
 import 'support/sample_data.dart';
+
+/// Android lost the key to its safe storage.
+class _LostVault extends SessionVault {
+  @override
+  Future<Session?> load() async => throw PlatformException(code: 'read');
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -161,6 +168,27 @@ void main() {
         await app.sync!.run();
         expect(calls, contains('POST /v1/sync'));
       }, () => cloud));
+
+  test('an edit right after something that stays on the phone is sent too', () => http.runWithClient(() async {
+        final store = agreedStore();
+        final app = AppController(store: store, vault: SessionVault());
+        await app.start();
+        await app.pair('ABCDE-FGHJK', 'Android phone');
+        await app.sync!.run();
+        calls.clear();
+        store.putHere('document', 'here', '# Stays here');
+        store.put('document', 'd1', '# A note');
+        // It waits two seconds for more edits.
+        await Future<void>.delayed(const Duration(milliseconds: 2300));
+        expect(calls, contains('POST /v1/sync'));
+      }, () => cloud));
+
+  test('a sign-in that cannot be read any more asks for a new one', () async {
+    final app = AppController(store: agreedStore(), vault: _LostVault());
+    await app.start();
+    expect(app.ready, isTrue);
+    expect(app.signedIn, isFalse);
+  });
 
   test('signing out asks the next student for the policy, but does not show the welcome pages again', () => http.runWithClient(() async {
         final app = AppController(store: agreedStore(), vault: SessionVault());

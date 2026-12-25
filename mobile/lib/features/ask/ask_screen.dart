@@ -21,6 +21,7 @@ import '../scan/scan_intake.dart';
 import 'ask_answer.dart';
 import 'ask_composer.dart';
 import 'ask_conversation.dart';
+import 'ask_marks.dart';
 import 'ask_microphone.dart';
 import 'ask_shared.dart';
 import 'report_sheet.dart';
@@ -39,7 +40,16 @@ class _AskScreenState extends ConsumerState<AskScreen> {
   late final AskConversation _talk;
   late final AskMicrophone _microphone;
   late final PicturePicker _picker;
-  late final AnswerActions _actions = AnswerActions(copy: _copy, listen: _readAloud, save: _save, openNote: _openNote, report: _report, askAgain: _talk.askAgain);
+  late final AnswerActions _actions = AnswerActions(
+    copy: _copy,
+    listen: _readAloud,
+    save: _save,
+    openNote: _openNote,
+    report: _report,
+    askAgain: _talk.askAgain,
+    showMarks: _talk.showMarks,
+    openPhoto: (entry, picture) => openPhoto(context, talk: _talk, entry: entry, picture: picture),
+  );
   final _scroll = ScrollController();
   final _focus = FocusNode();
 
@@ -271,7 +281,7 @@ class _AskScreenState extends ConsumerState<AskScreen> {
     ..showSnackBar(SnackBar(content: Text(text)));
 
   void _copy(AskEntry entry) {
-    unawaited(Clipboard.setData(ClipboardData(text: plainAnswer(entry.answer))));
+    unawaited(Clipboard.setData(ClipboardData(text: plainAnswer(entry.plainWords))));
     _say('Answer copied');
   }
 
@@ -279,13 +289,13 @@ class _AskScreenState extends ConsumerState<AskScreen> {
     _microphone.cancel();
     setState(() {
       _spoken = entry;
-      _spokenBlocks = parseBlocks(entry.answer);
+      _spokenBlocks = parseBlocks(entry.plainWords);
     });
   }
 
   void _save(AskEntry entry) {
     final id = const Uuid().v4();
-    _app.store.put('document', id, noteFromAnswer(entry.question, entry.answer));
+    _app.store.put('document', id, noteFromAnswer(entry.question, entry.plainWords));
     _talk.savedAs(entry, id);
     HapticFeedback.lightImpact();
     _say('Saved in your notes');
@@ -296,7 +306,7 @@ class _AskScreenState extends ConsumerState<AskScreen> {
   Future<void> _report(AskEntry entry) async {
     final api = _app.api;
     if (api == null) return;
-    final sent = await showReportSheet(context, api: api, question: entry.question, answer: entry.answer, hasSharedText: entry.shared.isNotEmpty);
+    final sent = await showReportSheet(context, api: api, question: entry.question, answer: entry.plainWords, hasSharedText: entry.shared.isNotEmpty);
     if (!sent) return;
     _talk.reported(entry);
     if (mounted) _say('Report sent. Thank you.');

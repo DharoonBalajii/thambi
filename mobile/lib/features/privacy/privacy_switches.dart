@@ -80,7 +80,8 @@ class _RemindersSwitchState extends ConsumerState<RemindersSwitch> {
     try {
       final comes = await app.turnReminders(on: on);
       if (on && !comes) {
-        say = const SnackBar(content: Text('Android does not let Thambi show notifications.'), action: SnackBarAction(label: 'Open settings', onPressed: PhoneApp.openSettings));
+        // Without `persist: false` a message with a button stays until it is pressed.
+        say = const SnackBar(persist: false, content: Text('Android does not let Thambi show notifications.'), action: SnackBarAction(label: 'Open settings', onPressed: PhoneApp.openSettings));
       }
     } catch (e) {
       say = SnackBar(content: Text(whyNot(e, nothing: on ? 'Reminders start when Thambi opens with a connection.' : 'Reminders stay on.')));

@@ -224,7 +224,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
         ),
         body: SafeArea(
           top: false,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child: _Room(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (_isRestored)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Space.xl),
@@ -269,9 +269,23 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
                 IconButton(icon: const Icon(Icons.format_bold), tooltip: 'Bold', onPressed: () => _apply(toggleBold)),
               ]),
             ),
-          ]),
+          ])),
         ),
       ),
     );
   }
+}
+
+/// All the room there is. Between the keyboard and the top of a phone held sideways that can be too
+/// little for the title, a line of text and the buttons: then the page scrolls.
+class _Room extends StatelessWidget {
+  const _Room({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          child: SizedBox(height: max(box.maxHeight, MediaQuery.textScalerOf(context).scale(14) * 18), child: child),
+        ),
+      );
 }

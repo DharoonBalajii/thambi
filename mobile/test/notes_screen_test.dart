@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thambi_phone/core/local_store.dart';
 import 'package:thambi_phone/design/tokens.dart';
 import 'package:thambi_phone/features/notes/notes_screen.dart';
+import 'package:thambi_phone/rules/markdown_blocks.dart';
 
 import 'support/harness.dart';
 import 'support/sample_data.dart';
@@ -132,5 +133,23 @@ void main() {
     h.store.setReadingPlace('d-physics', 5);
     await h.pump(tester, location: '/notes/d-physics');
     expect(tester.getTopLeft(find.text('Physics: motion')).dy, inInclusiveRange(50, 120));
+  });
+
+  testWidgets('every way to add a note can be reached on a phone held sideways, with large letters', (tester) async {
+    await PhoneHarness().pump(tester, location: '/notes', textScale: 2, size: const Size(2400, 1080));
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Scan into my library'));
+    await tester.pumpAndSettle();
+    expect(find.text('Scan into my library').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the number in a list stays on one line, also a long one in large letters', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final blocks = parseBlocks([for (var i = 1; i <= 10; i++) '$i. Water'].join('\n'));
+    await tester.pumpWidget(MaterialApp(theme: buildTheme(Brightness.light), home: Scaffold(body: ListView(children: [for (final block in blocks) BlockView(block)]))));
+    expect(tester.getSize(find.text('10.')).height, tester.getSize(find.text('1.')).height);
   });
 }

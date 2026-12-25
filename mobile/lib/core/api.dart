@@ -134,11 +134,20 @@ class ThambiApi {
         if (token != null) 'authorization': 'Bearer $token',
       };
 
+  /// Sends [request] and reads the whole answer. Each piece of it may take [timeout], not all of them
+  /// together: a slow connection gets there, and one that died in the middle does not hold the app up
+  /// for ever (a sync that never ends would be the last one).
+  Future<http.Response> _answerTo(http.Request request, Duration timeout) async {
+    final answer = await _client.send(request).timeout(timeout);
+    final bytes = await http.ByteStream(answer.stream.timeout(timeout)).toBytes();
+    return http.Response.bytes(bytes, answer.statusCode, headers: answer.headers);
+  }
+
   Future<Map<String, dynamic>> _json(String method, String path, [Object? body, String? kind, Duration timeout = _timeout]) async {
     final request = http.Request(method, Uri.parse('$baseUrl$path'))..headers.addAll(_headers);
     if (kind != null) request.headers['x-thambi-kind'] = kind;
     if (body != null) request.body = jsonEncode(body);
-    final response = await http.Response.fromStream(await _client.send(request).timeout(timeout));
+    final response = await _answerTo(request, timeout);
     _readAllowance(response.headers);
     // JSON is always UTF-8 (RFC 8259); don't let a missing charset turn it into Latin-1.
     final text = utf8.decode(response.bodyBytes, allowMalformed: true);
@@ -177,7 +186,7 @@ class ThambiApi {
         'device': {'name': deviceName, 'platform': 'android'},
         if (invite != null && invite.trim().isNotEmpty) 'invite': invite.trim(),
       });
-    final response = await http.Response.fromStream(await _client.send(request).timeout(_timeout));
+    final response = await _answerTo(request, _timeout);
     Object? decoded;
     try {
       decoded = jsonDecode(utf8.decode(response.bodyBytes, allowMalformed: true));

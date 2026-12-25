@@ -37,6 +37,7 @@ void main() {
     expect(find.text('Before you start'), findsOneWidget);
     expect(find.text('Nothing has been sent yet.'), findsOneWidget);
     await tester.ensureVisible(find.text('I agree'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('I agree'));
     await tester.pumpAndSettle();
     expect(h.app.settings.agreedPolicy, currentPolicyVersion);
@@ -47,6 +48,7 @@ void main() {
     final h = PhoneHarness(store: welcomed(), signedIn: false, withData: false);
     await h.pump(tester);
     await tester.ensureVisible(find.text('Read the privacy policy'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Read the privacy policy'));
     await tester.pumpAndSettle();
     expect(find.text('Thambi Privacy Policy'), findsOneWidget);
@@ -68,6 +70,7 @@ void main() {
     expect(find.text('Nothing is sent until you agree.'), findsOneWidget);
     expect(find.text('Nothing has been sent yet.'), findsNothing);
     await tester.ensureVisible(find.text('I agree'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('I agree'));
     await tester.pumpAndSettle();
     expect(h.location, '/today');
@@ -78,6 +81,7 @@ void main() {
     await h.pump(tester, textScale: 2, brightness: Brightness.dark);
     expect(tester.takeException(), isNull);
     await tester.scrollUntilVisible(find.text('I agree'), 400, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('I agree'));
     await tester.pumpAndSettle();
     expect(h.app.hasAgreed, isTrue);

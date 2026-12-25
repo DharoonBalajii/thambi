@@ -22,10 +22,10 @@ String asSent(String question) => '$question\n\n${howToAnswer(format: AnswerForm
 
 void main() {
   late AskCloud cloud;
-  late PhoneHarness phone;
+  late AskPhone phone;
   setUp(() {
     cloud = AskCloud();
-    phone = PhoneHarness(cloud: cloud, withData: true);
+    phone = AskPhone(cloud: cloud, withData: true);
   });
 
   Finder field() => find.byType(TextField);

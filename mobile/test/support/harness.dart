@@ -28,9 +28,9 @@ class PhoneHarness {
   /// Where the app is now.
   String get location => router.state.matchedLocation;
 
-  Future<void> pump(WidgetTester tester, {String? location, Brightness brightness = Brightness.light, double textScale = 1}) async {
+  Future<void> pump(WidgetTester tester, {String? location, Brightness brightness = Brightness.light, double textScale = 1, Size size = const Size(1080, 2400), bool still = false}) async {
     // A phone-sized screen (Medium Phone), not the 800x600 test default.
-    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 2.625;
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(() {
@@ -42,7 +42,12 @@ class PhoneHarness {
     if (location != null) router.go(location);
     await tester.pumpWidget(ProviderScope(
       overrides: [appProvider.overrideWith((ref) => app), storeProvider.overrideWith((ref) => store)],
-      child: MaterialApp.router(theme: buildTheme(brightness), routerConfig: router),
+      child: MaterialApp.router(
+        theme: buildTheme(brightness),
+        routerConfig: router,
+        // Android's "Remove animations".
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: still), child: child ?? const SizedBox.shrink()),
+      ),
     ));
     await tester.pumpAndSettle();
   }
