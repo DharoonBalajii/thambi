@@ -21,6 +21,8 @@ public interface IStudentSketches
     IReadOnlyList<StudentSketch> Snapshot();
     /// <summary>The answer is over: the marks fade a few seconds later, like Thambi's own.</summary>
     void ClearSoon();
+    /// <summary>The answer was stopped, or the screen was switched off: the marks go at once.</summary>
+    void Drop();
 }
 
 /// <summary>Draws the strokes into a screenshot (Services, with Skia).</summary>

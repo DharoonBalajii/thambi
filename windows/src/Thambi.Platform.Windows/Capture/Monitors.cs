@@ -14,6 +14,36 @@ public sealed record MonitorInfo(IntPtr Handle, RectD Bounds, double Scale, stri
     public PointD ToPhysical(PointD local) => new(Bounds.X + local.X * Scale, Bounds.Y + local.Y * Scale);
 }
 
+/// <summary>
+/// The monitors as they were at the last look, for whoever asks at every frame. Asking Windows for the
+/// monitor under the pointer and for its scale are three calls each time, and the answer is nearly always
+/// the same. <see cref="Forget"/> when Windows says that something changed; besides that it looks again
+/// every few seconds, because not every change of a scale is told to every window. For one thread.
+/// </summary>
+internal sealed class MonitorMemory
+{
+    private const long GoodForMilliseconds = 5_000;
+
+    private IReadOnlyList<MonitorInfo> _monitors = [];
+    private RectD[] _bounds = [];
+    private long _lookedAt;
+
+    public void Forget() => _monitors = [];
+
+    /// <summary>The monitor a physical point is on, or else the nearest. Null when Windows names none.</summary>
+    public MonitorInfo? At(PointD physical)
+    {
+        var now = Environment.TickCount64;
+        if (_monitors.Count == 0 || now - _lookedAt > GoodForMilliseconds)
+        {
+            _monitors = Monitors.All();
+            _bounds = _monitors.Select(monitor => monitor.Bounds).ToArray();
+            _lookedAt = now;
+        }
+        return RectD.IndexAt(_bounds, physical) is >= 0 and var index ? _monitors[index] : null;
+    }
+}
+
 /// <summary>Monitor enumeration, cursor and DPI. Needs per-monitor DPI awareness v2 (set in the app manifest).</summary>
 public static class Monitors
 {
@@ -46,4 +76,11 @@ public static class Monitors
 
     /// <summary>"Show animations in Windows" off means reduce motion (the Mac's accessibility setting).</summary>
     public static bool ReduceMotion() => SystemParametersInfo(SPI_GETCLIENTAREAANIMATION, 0, out var enabled, 0) && enabled == 0;
+
+    /// <summary>A contrast theme is on: lines over the screen are drawn thicker, on a solid edge.</summary>
+    public static bool IncreaseContrast()
+    {
+        var contrast = new HIGHCONTRAST { cbSize = (uint)Marshal.SizeOf<HIGHCONTRAST>() };
+        return SystemParametersInfo(SPI_GETHIGHCONTRAST, contrast.cbSize, ref contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON) != 0;
+    }
 }

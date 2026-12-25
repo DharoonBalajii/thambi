@@ -88,12 +88,6 @@ public sealed record ScreenMark(int MonitorIndex, MarkKind Kind, RectD LocalRect
 /// </summary>
 public static class ScreenMapping
 {
-    /// <summary>Labels for the screenshots, the same words as the Mac so the prompt stays valid.</summary>
-    public static string LabelFor(int index, int count, bool isCursorScreen) =>
-        count == 1 ? "user's screen (cursor is here)"
-        : isCursorScreen ? $"screen {index + 1} of {count} — cursor is on this screen (primary focus)"
-        : $"screen {index + 1} of {count} — secondary screen";
-
     /// <summary>The screenshot size for a monitor: longest side <paramref name="maxDimension"/>, aspect kept.</summary>
     public static (int Width, int Height) ScreenshotSize(int monitorWidth, int monitorHeight, int maxDimension)
     {

@@ -21,8 +21,9 @@ internal sealed class LayeredWindow : IDisposable
     private int _width;
     private int _height;
     private bool _visible;
+    private POINT _position;
 
-    /// <param name="clickThrough">False for a window that catches the mouse (the drawing surface).</param>
+    /// <param name="clickThrough">False for a window that catches the mouse (the "Clear" button).</param>
     public LayeredWindow(bool clickThrough = true)
     {
         Win32Thread.EnsureWindowClass();
@@ -35,16 +36,11 @@ internal sealed class LayeredWindow : IDisposable
     }
 
     public IntPtr Handle => _hwnd;
-
-    /// <summary>Lets the mouse through to what is underneath, or catches it.</summary>
-    public void SetClickThrough(bool clickThrough)
-    {
-        var style = GetWindowLong(_hwnd, GWL_EXSTYLE);
-        SetWindowLong(_hwnd, GWL_EXSTYLE, clickThrough ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT);
-    }
+    public bool IsVisible => _visible;
 
     /// <summary>Shows <paramref name="bitmap"/> with its top-left corner at a physical virtual-screen point.</summary>
-    public unsafe void Show(SKBitmap bitmap, int x, int y)
+    /// <param name="opacity">Of the whole picture, 0 to 1.</param>
+    public unsafe void Show(SKBitmap bitmap, int x, int y, double opacity = 1)
     {
         if (bitmap.ColorType != SKColorType.Bgra8888 || bitmap.AlphaType != SKAlphaType.Premul)
             throw new ArgumentException("UpdateLayeredWindow needs premultiplied BGRA", nameof(bitmap));
@@ -56,18 +52,72 @@ internal sealed class LayeredWindow : IDisposable
         for (var row = 0; row < _height; row++)
             source.Slice(row * bitmap.RowBytes, rowBytes).CopyTo(destination.Slice(row * rowBytes, rowBytes));
 
-        var position = new POINT(x, y);
+        _position = new POINT(x, y);
+        SetOpacity(opacity);
+        Appear();
+    }
+
+    private void Appear()
+    {
+        if (_visible) return;
+        ShowWindow(_hwnd, SW_SHOWNOACTIVATE);
+        Raise();
+        _visible = true;
+    }
+
+    /// <summary>An empty picture that is drawn straight into the window's own memory, for one as large as a
+    /// screen: there is no second copy of it, and only what changes is handed on (<see cref="ShowPart"/>).
+    /// Dispose it before the window.</summary>
+    public SKSurface OpenPicture(int width, int height, int x, int y)
+    {
+        ReleaseSurface();   // new memory from Windows is empty
+        EnsureSurface(width, height);
+        _position = new POINT(x, y);
+        return SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), _dibBits, width * 4)
+            ?? throw new InvalidOperationException("The picture of a window could not be opened");
+    }
+
+    /// <summary>Shows what was drawn into <see cref="OpenPicture"/>. Outside this part nothing has changed.</summary>
+    public unsafe void ShowPart(int left, int top, int right, int bottom)
+    {
+        if (_dib == IntPtr.Zero) return;
+        if (_visible)
+        {
+            var position = _position;
+            var size = new SIZE(_width, _height);
+            var origin = new POINT(0, 0);
+            var blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
+            var part = new RECT { Left = left, Top = top, Right = right, Bottom = bottom };
+            var update = new UPDATELAYEREDWINDOWINFO
+            {
+                cbSize = (uint)sizeof(UPDATELAYEREDWINDOWINFO),
+                pptDst = &position,
+                psize = &size,
+                hdcSrc = _memoryDc,
+                pptSrc = &origin,
+                pblend = &blend,
+                dwFlags = ULW_ALPHA,
+                prcDirty = &part,
+            };
+            if (UpdateLayeredWindowIndirect(_hwnd, ref update)) return;
+        }
+        // The first time, or when Windows would not take a part: all of it.
+        SetOpacity(1);
+        Appear();
+    }
+
+    /// <summary>The picture it has, more or less see-through. Nothing is drawn again.</summary>
+    public void SetOpacity(double opacity)
+    {
+        if (_dib == IntPtr.Zero) return;
         var size = new SIZE(_width, _height);
         var origin = new POINT(0, 0);
-        var blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = 255, AlphaFormat = AC_SRC_ALPHA };
-        UpdateLayeredWindow(_hwnd, IntPtr.Zero, ref position, ref size, _memoryDc, ref origin, 0, ref blend, ULW_ALPHA);
-        if (!_visible)
-        {
-            ShowWindow(_hwnd, SW_SHOWNOACTIVATE);
-            SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            _visible = true;
-        }
+        var blend = new BLENDFUNCTION { BlendOp = AC_SRC_OVER, SourceConstantAlpha = (byte)Math.Round(255 * Math.Clamp(opacity, 0, 1)), AlphaFormat = AC_SRC_ALPHA };
+        UpdateLayeredWindow(_hwnd, IntPtr.Zero, ref _position, ref size, _memoryDc, ref origin, 0, ref blend, ULW_ALPHA);
     }
+
+    /// <summary>Puts it above everything else, Thambi's own windows too.</summary>
+    public void Raise() => SetWindowPos(_hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 
     public void Hide()
     {

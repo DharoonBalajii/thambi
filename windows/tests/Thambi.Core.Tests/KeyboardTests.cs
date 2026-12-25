@@ -86,6 +86,41 @@ public class KeyboardTests
     }
 
     [Fact]
+    public void CtrlAltX_ClearsTheMarks()
+    {
+        Down(LeftControl);
+        Down(LeftMenu);
+        Assert.Equal([ShortcutSignal.Cancelled, ShortcutSignal.ClearMarks], Down(X));
+        Up(X);
+        Up(LeftMenu);
+        Up(LeftControl);
+        Assert.Empty(Down(X)); // an ordinary x
+        Up(X);
+        // AltGr + X types a character on some keyboards.
+        Down(LeftControl, 5000);
+        Down(RightMenu, 5000);
+        Assert.Empty(Down(X));
+    }
+
+    [Fact]
+    public void PageKeys_AreOnlyReportedWhileSomebodyFollowsThePage()
+    {
+        const int Right = 0x27, Left = 0x25;
+        Assert.Empty(Down(Right));
+        Up(Right);
+        _machine.FollowsPageKeys = true;
+        Assert.Equal([ShortcutSignal.TurnsPage], Down(Right));
+        Assert.Empty(Down(Right)); // held down
+        Up(Right);
+        Assert.Equal([ShortcutSignal.TurnsPage], Down(Space));
+        Up(Space);
+        Assert.Empty(Down(0x41));
+        Up(0x41);
+        Down(LeftMenu);
+        Assert.Empty(Down(Left)); // Alt + Left goes back in a browser: the window tells of that by itself
+    }
+
+    [Fact]
     public void Escape_IsAlwaysReported()
     {
         Assert.Equal([ShortcutSignal.Escape], Down(Escape));
@@ -145,6 +180,13 @@ public class KeyboardTests
     {
         Down(Control);
         Assert.Contains(ShortcutSignal.Pressed, Down(Menu));
+    }
+
+    [Fact]
+    public void Shift_CanMeanAStraightLine_OnlyWhenItIsNotATalkKey()
+    {
+        foreach (var option in PushToTalkShortcut.MenuOrder)
+            Assert.Equal(option.MenuTitle().Contains("Shift", StringComparison.Ordinal), option.HoldsShift());
     }
 
     [Fact]

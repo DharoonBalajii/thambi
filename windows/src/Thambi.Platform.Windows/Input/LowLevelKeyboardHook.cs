@@ -12,7 +12,8 @@ namespace Thambi.Platform.Windows.Input;
 /// WH_KEYBOARD_LL hook on its own thread and message loop: it feeds <see cref="KeyboardStateMachine"/>
 /// and posts the resulting signals to a channel, so the callback stays far below LowLevelHooksTimeout
 /// (Windows silently unhooks slow callbacks). It swallows no key, except a plain Enter or Escape
-/// that <see cref="Interceptor"/> takes while a "do it for me" task runs.
+/// that <see cref="Interceptor"/> takes while a "do it for me" task runs, and an Escape that takes
+/// back a stroke while the student draws (<see cref="EscapeWhileHeld"/>).
 /// </summary>
 public sealed class LowLevelKeyboardHook : IDisposable
 {
@@ -55,6 +56,15 @@ public sealed class LowLevelKeyboardHook : IDisposable
     /// </summary>
     public Func<int, bool>? Interceptor { get; set; }
     private int _swallowedKey;
+
+    /// <summary>Offered an Escape press while the talk keys are held. True when the student is drawing and it
+    /// took a stroke back: then it does not cancel the question, and no program sees it. Must return at once.</summary>
+    public Func<bool>? EscapeWhileHeld { get; set; }
+    private bool _isEscapeTaken;
+
+    /// <summary>Whether the keys that turn a slideshow's page matter just now. Asked for every key, so it must
+    /// answer from memory.</summary>
+    public Func<bool>? IsPageFollowed { get; set; }
 
     public bool IsInstalled => _hook != IntPtr.Zero;
 
@@ -115,6 +125,8 @@ public sealed class LowLevelKeyboardHook : IDisposable
                 {
                     var vk = (int)data.vkCode;
                     var isOurs = data.dwExtraInfo == InjectedMarker;
+                    if (vk == VK_ESCAPE && !isOurs && TakesEscape(isDown)) return 1;
+                    _machine.FollowsPageKeys = IsPageFollowed?.Invoke() == true;
                     // Key-ups can be lost (Ctrl + Alt + Del, UAC, lock screen): drop stuck keys first.
                     if (isDown && VirtualKeys.IsModifier(vk))
                     {
@@ -140,6 +152,18 @@ public sealed class LowLevelKeyboardHook : IDisposable
         // Injecting from inside the callback re-enters the hook; do it from the loop instead.
         if (signal == ShortcutSignal.InjectMenuMask) PostThreadMessage(_threadId, InjectMenuMaskMessage, IntPtr.Zero, IntPtr.Zero);
         else _signals.Writer.TryWrite((signal, isDictation));
+    }
+
+    /// <summary>The whole press belongs to the drawing: down, held and up again.</summary>
+    private bool TakesEscape(bool isDown)
+    {
+        if (_isEscapeTaken)
+        {
+            _isEscapeTaken = isDown;
+            return true;
+        }
+        _isEscapeTaken = isDown && _machine.IsHeld && EscapeWhileHeld?.Invoke() == true;
+        return _isEscapeTaken;
     }
 
     private bool ShouldSwallow(int vk, bool isDown, bool isInjected)

@@ -40,4 +40,27 @@ public readonly record struct RectD(double X, double Y, double Width, double Hei
         Math.Min(Left, other.Left), Math.Min(Top, other.Top), Math.Max(Right, other.Right), Math.Max(Bottom, other.Bottom));
 
     public RectD Inflate(double amount) => new(X - amount, Y - amount, Width + 2 * amount, Height + 2 * amount);
+
+    /// <summary>How far a point is outside this rectangle. 0 inside it and on its edges.</summary>
+    public double DistanceTo(PointD point)
+    {
+        var x = Math.Max(0, Math.Max(Left - point.X, point.X - Right));
+        var y = Math.Max(0, Math.Max(Top - point.Y, point.Y - Bottom));
+        return Math.Sqrt(x * x + y * y);
+    }
+
+    /// <summary>Which of these rectangles a point is in, or else is nearest to. -1 when there are none.</summary>
+    public static int IndexAt(IReadOnlyList<RectD> rects, PointD point)
+    {
+        var nearest = -1;
+        var distance = double.PositiveInfinity;
+        for (var index = 0; index < rects.Count; index++)
+        {
+            if (rects[index].Contains(point)) return index;
+            var away = rects[index].DistanceTo(point);
+            if (away >= distance) continue;
+            (nearest, distance) = (index, away);
+        }
+        return nearest;
+    }
 }

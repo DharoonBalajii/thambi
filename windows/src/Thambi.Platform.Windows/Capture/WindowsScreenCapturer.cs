@@ -1,5 +1,9 @@
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Thambi.Core;
+using Thambi.Core.Ask;
 using Thambi.Core.Pointing;
 using Thambi.Core.Privacy;
 using Thambi.Services.Rendering;
@@ -12,7 +16,7 @@ using static Thambi.Platform.Windows.Interop.NativeMethods;
 namespace Thambi.Platform.Windows.Capture;
 
 /// <summary>
-/// Screenshots of every monitor for a question, cursor monitor first (the Mac's
+/// Screenshots of the monitors a question needs, side by side (the Mac's
 /// CompanionScreenCaptureUtility). Windows.Graphics.Capture takes one frame per monitor; if it is
 /// not available (Windows 10 before 1903, remote sessions, a GPU driver refusing it) GDI BitBlt is
 /// used instead. Thambi's own windows use WDA_EXCLUDEFROMCAPTURE, so neither path sees them.
@@ -29,8 +33,10 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
     private readonly IThambiLog _log;
     private readonly Func<PrivacyRules> _rules;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private IDirect3DDevice? _device;
-    private bool _graphicsCaptureFailed;
+    /// <summary>The ones nobody uses now. A device can't be used by two captures at once, so there are as
+    /// many as monitors were ever taken side by side.</summary>
+    private readonly ConcurrentBag<IDirect3DDevice> _devices = new();
+    private volatile bool _graphicsCaptureFailed;
     private bool _borderlessRequested;
 
     public WindowsScreenCapturer(IScreenEye eye, IThambiLog? log = null, Func<PrivacyRules>? rules = null)
@@ -41,48 +47,59 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
         PrivateWindows.WarmUp();
     }
 
-    public async Task<IReadOnlyList<ScreenCapture>> CaptureAllAsync(int maxDimension, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ScreenCapture>> CaptureAllAsync(int maxDimension, CancellationToken cancellationToken) => TakeAsync(null, maxDimension, cancellationToken);
+
+    public Task<IReadOnlyList<ScreenCapture>> CaptureAsync(IReadOnlyList<RectD> monitors, int maxDimension, CancellationToken cancellationToken) => TakeAsync(monitors, maxDimension, cancellationToken);
+
+    /// <param name="wanted">In the order the pictures come back. Null for every monitor, the cursor's first.</param>
+    private async Task<IReadOnlyList<ScreenCapture>> TakeAsync(IReadOnlyList<RectD>? wanted, int maxDimension, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             // Before anything is looked at, the list of open windows too.
             _eye.RequireOpen();
-            var cursor = Monitors.CursorPosition();
-            var cursorMonitor = Monitors.At(cursor);
-            var monitors = Monitors.All()
-                .OrderByDescending(m => cursorMonitor is not null && m.Handle == cursorMonitor.Handle)
-                .ThenBy(m => m.Bounds.X).ThenBy(m => m.Bounds.Y)
-                .ToList();
+            var cursorMonitor = Monitors.At(Monitors.CursorPosition());
+            bool HasCursor(MonitorInfo monitor) => cursorMonitor is not null && monitor.Handle == cursorMonitor.Handle;
+            var all = Monitors.All();
+            var monitors = wanted is null
+                ? all.OrderByDescending(HasCursor).ThenBy(m => m.Bounds.X).ThenBy(m => m.Bounds.Y).ToArray()
+                : wanted.Select(bounds => all.FirstOrDefault(m => m.Bounds == bounds)).OfType<MonitorInfo>().ToArray();
 
+            // May ask the student something the first time, so it comes before the windows are looked through.
+            await RequestBorderlessOnceAsync().ConfigureAwait(false);
             // Found once for all monitors, just before the pictures are taken.
             var rules = _rules();
             var hidden = await Task.Run(() => PrivateWindows.Find(rules, _log), cancellationToken).ConfigureAwait(false);
-            var captures = new List<ScreenCapture>();
-            for (var index = 0; index < monitors.Count; index++)
+            // Side by side: with two monitors the second one doesn't wait for the first.
+            var pictures = await Task.WhenAll(monitors.Select(monitor => Task.Run(async () =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 _eye.RequireOpen();
-                var monitor = monitors[index];
                 var (width, height) = ScreenMapping.ScreenshotSize((int)monitor.Bounds.Width, (int)monitor.Bounds.Height, maxDimension);
                 var (here, leftOut) = ScreenPrivacy.OnMonitor(hidden, monitor.Bounds);
                 var jpeg = await CaptureMonitorAsync(monitor, width, height, here, cancellationToken).ConfigureAwait(false);
-                if (jpeg is null) continue;
-                var isCursor = index == 0 && cursorMonitor is not null;
-                captures.Add(new ScreenCapture(jpeg, ScreenMapping.LabelFor(captures.Count, monitors.Count, isCursor), isCursor,
-                    monitor.Bounds, monitor.Scale, width, height) { LeftOutNote = ScreenPrivacy.LeftOutNote(leftOut) });
-            }
+                return jpeg is null ? null : new ScreenCapture(jpeg, "", HasCursor(monitor), monitor.Bounds, monitor.Scale, width, height) { LeftOutNote = ScreenPrivacy.LeftOutNote(leftOut) };
+            }, cancellationToken))).ConfigureAwait(false);
             // Switched off while they were being taken: those pictures go nowhere.
             _eye.RequireOpen();
-            // Labels count monitors that were captured, so fix them if one failed.
-            if (captures.Count != monitors.Count)
-                captures = captures.Select((c, i) => c with { Label = ScreenMapping.LabelFor(i, captures.Count, c.IsCursorScreen) }).ToList();
-            return captures;
+            // Labels count the monitors that could be captured.
+            var captures = pictures.OfType<ScreenCapture>().ToArray();
+            return captures.Select((capture, i) => capture with { Label = ScreenChoice.Label(i, captures.Length, capture.IsCursorScreen) }).ToArray();
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>Asks Windows how the monitors stand, which says nothing about what is on them.</summary>
+    public ScreenPlaces Places()
+    {
+        var cursorMonitor = Monitors.At(Monitors.CursorPosition());
+        var all = Monitors.All();
+        var withCursor = Enumerable.Range(0, all.Count).Where(i => all[i].Handle == cursorMonitor?.Handle).Select(i => (int?)i).FirstOrDefault();
+        return new ScreenPlaces(all.Select(monitor => monitor.Bounds).ToArray(), withCursor);
     }
 
     private async Task<byte[]?> CaptureMonitorAsync(MonitorInfo monitor, int width, int height, IReadOnlyList<RectD> hidden, CancellationToken cancellationToken)
@@ -124,11 +141,18 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
 
     private async Task<byte[]> CaptureWithGraphicsCaptureAsync(MonitorInfo monitor, int width, int height, IReadOnlyList<RectD> hidden, CancellationToken cancellationToken)
     {
-        _device ??= GraphicsCaptureInterop.CreateDevice();
-        await RequestBorderlessOnceAsync().ConfigureAwait(false);
+        if (!_devices.TryTake(out var device)) device = GraphicsCaptureInterop.CreateDevice();
+        try
+        {
+            return await CaptureOnAsync(device, monitor, width, height, hidden, cancellationToken).ConfigureAwait(false);
+        }
+        finally { _devices.Add(device); }
+    }
 
+    private static async Task<byte[]> CaptureOnAsync(IDirect3DDevice device, MonitorInfo monitor, int width, int height, IReadOnlyList<RectD> hidden, CancellationToken cancellationToken)
+    {
         var item = GraphicsCaptureInterop.CreateItemForMonitor(monitor.Handle);
-        using var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 1, item.Size);
+        using var pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 1, item.Size);
         using var session = pool.CreateCaptureSession(item);
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348))
         {
@@ -150,13 +174,20 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
         using var bitmap = await SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface, BitmapAlphaMode.Premultiplied);
         var pixelWidth = bitmap.PixelWidth;
         var pixelHeight = bitmap.PixelHeight;
-        var pixels = new byte[pixelWidth * pixelHeight * 4];
-        var buffer = new global::Windows.Storage.Streams.Buffer((uint)pixels.Length);
-        bitmap.CopyToBuffer(buffer);
-        using (var reader = global::Windows.Storage.Streams.DataReader.FromBuffer(buffer))
-            reader.ReadBytes(pixels);
-        ScreenPrivacy.Paint(pixels, pixelWidth, pixelHeight, pixelWidth * 4, monitor.Bounds, hidden);
-        return ScreenshotEncoder.Encode(pixels, pixelWidth, pixelHeight, pixelWidth * 4, width, height);
+        var length = pixelWidth * pixelHeight * 4;
+        // Lent, not made anew for each question: a 4K screen is 33 MB.
+        var pixels = ArrayPool<byte>.Shared.Rent(length);
+        try
+        {
+            bitmap.CopyToBuffer(pixels.AsBuffer(0, length));
+            ScreenPrivacy.Paint(pixels.AsSpan(0, length), pixelWidth, pixelHeight, pixelWidth * 4, monitor.Bounds, hidden);
+            return ScreenshotEncoder.Encode(pixels.AsSpan(0, length), pixelWidth, pixelHeight, pixelWidth * 4, width, height);
+        }
+        finally
+        {
+            // What was on the screen doesn't stay behind in it.
+            ArrayPool<byte>.Shared.Return(pixels, clearArray: true);
+        }
     }
 
     private async Task RequestBorderlessOnceAsync()
@@ -203,7 +234,7 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
 
     public void Dispose()
     {
-        _device?.Dispose();
+        while (_devices.TryTake(out var device)) device.Dispose();
         _gate.Dispose();
     }
 }

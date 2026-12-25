@@ -520,7 +520,7 @@ public class ControlInTheAskFlowTests
         control.IsSwitchedOn = false;
         await pipeline.AskAsync("open calculator");
         // Not shipped: the AI is not told it could be switched on.
-        Assert.DoesNotContain("do it for me", f.Model.Requests[^1].SystemPrompt);
+        Assert.DoesNotContain("do it for me", f.Model.Requests[^1].SystemPrompt + f.Model.Requests[^1].PersonalInstructions);
         control.IsSwitchedOn = true;
         f.Settings.StudyMode = StudyMode.Read;
         await pipeline.AskAsync("open calculator");
@@ -551,7 +551,7 @@ public class ControlInTheAskFlowTests
         var outcome = await pipeline.AskAsync("open question, is it plus");
         Assert.Equal("Press the plus key.", outcome!.SpokenText);
         Assert.Single(control.Tasks);
-        Assert.DoesNotContain("[OPERATE]", f.Model.Requests[^1].SystemPrompt);
+        Assert.DoesNotContain("[OPERATE]", f.Model.Requests[^1].SystemPrompt + f.Model.Requests[^1].PersonalInstructions);
     }
 
     [Fact]

@@ -73,16 +73,16 @@ public static class CaptionRenderer
         return [.. lines.Take(MaximumLines - 1), lines[MaximumLines - 1] + "…"];
     }
 
-    private sealed record Run(string Text, SKTypeface Face);
+    internal sealed record Run(string Text, SKTypeface Face);
 
-    private static float Measure(Run run, SKFont like)
+    internal static float Measure(Run run, SKFont like)
     {
         using var font = new SKFont(run.Face, like.Size) { Subpixel = true };
         return font.MeasureText(run.Text);
     }
 
-    /// <summary>Pieces that one typeface can draw: the caption font where it has the letters, another where it doesn't.</summary>
-    private static IEnumerable<Run> Runs(string text, SKFont font)
+    /// <summary>Pieces that one typeface can draw: the given font where it has the letters, another where it doesn't.</summary>
+    internal static IEnumerable<Run> Runs(string text, SKFont font)
     {
         var start = 0;
         SKTypeface? current = null;

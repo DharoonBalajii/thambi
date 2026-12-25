@@ -116,6 +116,14 @@ public sealed class MarkBoard
     private bool _pageIsThere = true;
     private bool _pageWasTurned;
 
+    /// <summary>The board as it is now. What happens to one of the two changes nothing on the other.</summary>
+    internal MarkBoard Copy()
+    {
+        var copy = new MarkBoard { _current = _current, _page = _page, _pageIsThere = _pageIsThere, _pageWasTurned = _pageWasTurned, NextNumber = NextNumber, IsAnswering = IsAnswering };
+        copy._marks.AddRange(_marks);
+        return copy;
+    }
+
     /// <summary>Oldest first. A mark that is leaving stays in the list until it has gone.</summary>
     public IReadOnlyList<ShownMark> Marks => _marks;
     /// <summary>The number the next number mark gets.</summary>

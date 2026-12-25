@@ -15,6 +15,14 @@ internal static class NativeMethods
     public const int WM_RBUTTONUP = 0x0205;
     public const int WM_CONTEXTMENU = 0x007B;
     public const int WM_DISPLAYCHANGE = 0x007E;
+    public const int WM_SETTINGCHANGE = 0x001A;
+    public const int WM_DPICHANGED = 0x02E0;
+    public const int WM_SETCURSOR = 0x0020;
+    public const int WM_MOUSEACTIVATE = 0x0021;
+    public const int WM_INPUT = 0x00FF;
+    public const int WM_MOUSEMOVE = 0x0200;
+    public const int WM_LBUTTONDOWN = 0x0201;
+    public const int WM_MOUSELEAVE = 0x02A3;
     public const int WM_APP = 0x8000;
     public const int WM_QUIT = 0x0012;
 
@@ -37,6 +45,7 @@ internal static class NativeMethods
     public const int ULW_ALPHA = 0x00000002;
     public const byte AC_SRC_OVER = 0x00;
     public const byte AC_SRC_ALPHA = 0x01;
+    public const uint LWA_ALPHA = 0x00000002;
 
     /// <summary>The window is left out of every screen capture (Windows 10 2004+).</summary>
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
@@ -161,6 +170,30 @@ internal static class NativeMethods
     public static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize,
         IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, int flags);
 
+    /// <summary>What <see cref="UpdateLayeredWindow"/> takes, and the part of the picture that has changed.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public unsafe struct UPDATELAYEREDWINDOWINFO
+    {
+        public uint cbSize;
+        public IntPtr hdcDst;
+        public POINT* pptDst;
+        public SIZE* psize;
+        public IntPtr hdcSrc;
+        public POINT* pptSrc;
+        public uint crKey;
+        public BLENDFUNCTION* pblend;
+        public uint dwFlags;
+        public RECT* prcDirty;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UpdateLayeredWindowIndirect(IntPtr hwnd, ref UPDATELAYEREDWINDOWINFO info);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint colorKey, byte alpha, uint flags);
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
@@ -216,6 +249,62 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SystemParametersInfo(int action, int param, out int value, int winIni);
+
+    public const int SPI_GETHIGHCONTRAST = 0x0042;
+    public const uint HCF_HIGHCONTRASTON = 0x00000001;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct HIGHCONTRAST
+    {
+        public uint cbSize;
+        public uint dwFlags;
+        public IntPtr lpszDefaultScheme;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SystemParametersInfo(int action, uint param, ref HIGHCONTRAST value, int winIni);
+
+    // ------------------------------------------------------------------ the mouse
+
+    public const int MA_NOACTIVATE = 3;
+    public const int IDC_HAND = 32649;
+    public const uint TME_LEAVE = 0x00000002;
+    public const ushort HID_USAGE_PAGE_GENERIC = 0x01;
+    public const ushort HID_USAGE_GENERIC_MOUSE = 0x02;
+    public const uint RIDEV_INPUTSINK = 0x00000100;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct TRACKMOUSEEVENT
+    {
+        public uint cbSize;
+        public uint dwFlags;
+        public IntPtr hwndTrack;
+        public uint dwHoverTime;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RAWINPUTDEVICE
+    {
+        public ushort usUsagePage;
+        public ushort usUsage;
+        public uint dwFlags;
+        public IntPtr hwndTarget;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool TrackMouseEvent(ref TRACKMOUSEEVENT tracking);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
+
+    [DllImport("user32.dll", EntryPoint = "LoadCursorW")]
+    public static extern IntPtr LoadCursor(IntPtr instance, IntPtr name);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetCursor(IntPtr cursor);
 
     // ------------------------------------------------------------------ GDI
 
@@ -317,6 +406,58 @@ internal static class NativeMethods
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern int DrawText(IntPtr hdc, string text, int length, ref RECT bounds, uint format);
+
+    // ------------------------------------------------------------------ joining letters (Uniscribe)
+
+    public const uint GGI_MARK_NONEXISTING_GLYPHS = 1;
+
+    [DllImport("gdi32.dll", EntryPoint = "GetGlyphIndicesW", CharSet = CharSet.Unicode)]
+    public static extern uint GetGlyphIndices(IntPtr hdc, string text, int length, [Out] ushort[] glyphs, uint flags);
+
+    /// <summary>What ScriptItemize found out about a part of a text. Handed on as it is.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SCRIPT_ANALYSIS
+    {
+        public ushort Flags;
+        public ushort State;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SCRIPT_ITEM
+    {
+        public int CharacterPosition;
+        public SCRIPT_ANALYSIS Analysis;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GOFFSET
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ABC
+    {
+        public int A;
+        public uint B;
+        public int C;
+    }
+
+    /// <summary>The array needs room for one item more than <paramref name="maximumItems"/>, and that is at least 2.</summary>
+    [DllImport("usp10.dll", CharSet = CharSet.Unicode)]
+    public static extern int ScriptItemize(string text, int length, int maximumItems, ref uint control, ref ushort state, [Out] SCRIPT_ITEM[] items, out int count);
+
+    [DllImport("usp10.dll", CharSet = CharSet.Unicode)]
+    public static extern int ScriptShape(IntPtr hdc, ref IntPtr cache, string text, int length, int maximumGlyphs, ref SCRIPT_ANALYSIS analysis,
+        [Out] ushort[] glyphs, [Out] ushort[] clusters, [Out] ushort[] attributes, out int count);
+
+    [DllImport("usp10.dll")]
+    public static extern int ScriptPlace(IntPtr hdc, ref IntPtr cache, ushort[] glyphs, int count, ushort[] attributes, ref SCRIPT_ANALYSIS analysis,
+        [Out] int[] advances, [Out] GOFFSET[] offsets, out ABC width);
+
+    [DllImport("usp10.dll")]
+    public static extern int ScriptFreeCache(ref IntPtr cache);
 
     // ------------------------------------------------------------------ keyboard
 
@@ -425,6 +566,31 @@ internal static class NativeMethods
 
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
+
+    // Which window is in front, and when that changes.
+
+    public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    public const uint EVENT_OBJECT_LOCATIONCHANGE = 0x800B;
+    public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+    public const int OBJID_WINDOW = 0;
+    public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+
+    public delegate void WinEventProc(IntPtr hook, uint eventType, IntPtr hwnd, int objectId, int childId, uint eventThread, uint eventTime);
+
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr module, WinEventProc callback, uint processId, uint threadId, uint flags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnhookWinEvent(IntPtr hook);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out RECT value, int size);
 
     [DllImport("user32.dll")]
     public static extern IntPtr WindowFromPoint(POINT point);
@@ -575,6 +741,43 @@ internal static class NativeMethods
 
     [DllImport("advapi32.dll")]
     public static extern void CredFree(IntPtr buffer);
+
+    // ------------------------------------------------------------------ data protection, sleep
+
+    /// <summary>DATA_BLOB: a length and the bytes.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DATA_BLOB
+    {
+        public uint cbData;
+        public IntPtr pbData;
+    }
+
+    public const uint CRYPTPROTECT_UI_FORBIDDEN = 0x1;
+
+    /// <summary>Encrypts for the signed-in Windows user. Free the output's pbData with <see cref="LocalFree"/>.</summary>
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CryptProtectData(ref DATA_BLOB dataIn, string? description, IntPtr optionalEntropy, IntPtr reserved, IntPtr prompt, uint flags, out DATA_BLOB dataOut);
+
+    /// <summary>The description is not asked for (null), so there is only pbData to free.</summary>
+    [DllImport("crypt32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CryptUnprotectData(ref DATA_BLOB dataIn, IntPtr description, IntPtr optionalEntropy, IntPtr reserved, IntPtr prompt, uint flags, out DATA_BLOB dataOut);
+
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr LocalFree(IntPtr memory);
+
+    public const uint ES_SYSTEM_REQUIRED = 0x00000001;
+    public const uint ES_DISPLAY_REQUIRED = 0x00000002;
+    public const uint ES_CONTINUOUS = 0x80000000;
+
+    /// <summary>With ES_CONTINUOUS it holds for the calling thread until that thread clears it. 0 means that it failed.</summary>
+    [DllImport("kernel32.dll")]
+    public static extern uint SetThreadExecutionState(uint flags);
+
+    /// <summary>Milliseconds since Windows started, with the time the PC slept.</summary>
+    [DllImport("kernel32.dll")]
+    public static extern ulong GetTickCount64();
 
     // ------------------------------------------------------------------ WinRT activation and Direct3D (Graphics.Capture)
 

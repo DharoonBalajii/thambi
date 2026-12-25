@@ -1,7 +1,7 @@
 using SkiaSharp;
 using Thambi.Core;
+using Thambi.Core.Design;
 using Thambi.Core.Pointing;
-using Thambi.Core.Tags;
 using Thambi.Services.Rendering;
 
 namespace Thambi.Services.Tests;
@@ -39,7 +39,7 @@ public class RenderingTests
     public void Pointer_DrawsTheArrowAndLabelInsideItsBounds()
     {
         var scene = PointerScene.For(new PointD(600, 400), "Save button", new SizeD(1280, 800), null);
-        var region = OverlayFrame.RegionFor(scene.Buddy, scene, []);
+        var region = OverlayFrame.RegionFor(scene.Buddy, scene);
         Assert.True(region.Contains(scene.Target));
         var frame = new OverlayFrame { Region = region, Buddy = scene.Buddy, Pointer = scene, Status = BuddyStatus.Speaking };
         using var bitmap = OverlayRenderer.Render(frame);
@@ -52,21 +52,27 @@ public class RenderingTests
         MaybeSave(bitmap, "pointer");
     }
 
-    [Theory]
-    [InlineData(MarkKind.Box)]
-    [InlineData(MarkKind.Underline)]
-    [InlineData(MarkKind.Circle)]
-    public void Marks_AreDrawn(MarkKind kind)
+    [Fact]
+    public void Pointer_DrawsItself_BobsTwice_AndIsThenStill()
     {
-        var mark = new ScreenMark(0, kind, new RectD(200, 200, 160, kind == MarkKind.Underline ? 0 : 60), "this part");
-        var region = OverlayFrame.RegionFor(null, null, [mark]);
-        using var bitmap = OverlayRenderer.Render(new OverlayFrame { Region = region, Marks = [mark] });
-        var drawn = 0;
-        for (var x = 0; x < bitmap.Width; x += 2)
-            for (var y = 0; y < bitmap.Height; y += 2)
-                if (!IsTransparent(bitmap, x, y)) drawn++;
-        Assert.True(drawn > 30, $"{kind} mark drew {drawn} sampled pixels");
-        MaybeSave(bitmap, "mark-" + kind);
+        var scene = PointerScene.For(new PointD(600, 400), "Save button", new SizeD(1280, 800), null);
+        var region = OverlayFrame.RegionFor(scene.Buddy, scene);
+        byte[] At(double time, bool reduceMotion = false)
+        {
+            using var bitmap = OverlayRenderer.Render(new OverlayFrame { Region = region, Buddy = scene.Buddy, Pointer = scene, PointerTime = time, ReduceMotion = reduceMotion });
+            return bitmap.Bytes;
+        }
+        var still = At(100);
+        var bobsFrom = OverlayFrame.PointerIsDrawnAfter;
+        Assert.NotEqual(still, At(0.1));                                          // the line is on its way
+        Assert.NotEqual(still, At(bobsFrom + MarkMotion.PointerBobDuration / 2)); // the far end of a bob
+        Assert.False(OverlayFrame.PointerIsStill(bobsFrom + 0.9, reduceMotion: false));
+        var end = bobsFrom + MarkMotion.PointerBobs * MarkMotion.PointerBobDuration + 0.01;
+        Assert.True(OverlayFrame.PointerIsStill(end, reduceMotion: false));
+        Assert.Equal(still, At(end));
+        // Without animations it is there at once.
+        Assert.True(OverlayFrame.PointerIsStill(0, reduceMotion: true));
+        Assert.Equal(still, At(0, reduceMotion: true));
     }
 
     [Theory]

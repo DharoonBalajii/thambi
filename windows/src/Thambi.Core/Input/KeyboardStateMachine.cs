@@ -1,3 +1,5 @@
+using Thambi.Core.Marks;
+
 namespace Thambi.Core.Input;
 
 /// <summary>The push-to-talk keys. The Windows counterparts of BuddyPushToTalkShortcut.ShortcutOption.</summary>
@@ -26,6 +28,9 @@ public static class PushToTalkShortcut
         _ => "Shift + Ctrl + Space",
     };
 
+    /// <summary>Shift is one of the keys that are held to talk, so it can't mean anything else meanwhile.</summary>
+    public static bool HoldsShift(this PushToTalkShortcutOption option) => option is PushToTalkShortcutOption.ShiftControl or PushToTalkShortcutOption.ShiftControlSpace;
+
     /// <summary>How the shortcut is said in prompts and hints: "ctrl + alt".</summary>
     public static string DisplayText(this PushToTalkShortcutOption option) => option.MenuTitle().ToLowerInvariant();
 
@@ -34,6 +39,7 @@ public static class PushToTalkShortcut
         Enum.TryParse<PushToTalkShortcutOption>(stored, ignoreCase: true, out var option) && Enum.IsDefined(option) ? option : Default;
 
     public const string TypeQuestionShortcutDisplayText = "Ctrl + Alt + T";
+    public const string ClearMarksShortcutDisplayText = "Ctrl + Alt + X";
 }
 
 /// <summary>Virtual-key codes the state machine cares about (winuser.h).</summary>
@@ -42,6 +48,7 @@ public static class VirtualKeys
     public const int Escape = 0x1B;
     public const int Space = 0x20;
     public const int T = 0x54;
+    public const int X = 0x58;
     public const int LeftWindows = 0x5B;
     public const int RightWindows = 0x5C;
     public const int Shift = 0x10;
@@ -79,7 +86,11 @@ public enum ShortcutSignal
     Cancelled,
     /// <summary>Ctrl + Alt + T: open the typed-question box.</summary>
     TypeQuestion,
-    /// <summary>Escape anywhere: stop the answer. The key still reaches the app in front.</summary>
+    /// <summary>Ctrl + Alt + X: take Thambi's marks off the screen.</summary>
+    ClearMarks,
+    /// <summary>A key that turns the page of a slideshow, while <see cref="KeyboardStateMachine.FollowsPageKeys"/>.</summary>
+    TurnsPage,
+    /// <summary>Escape anywhere: stop the answer, or else clear the marks. The key still reaches the app in front.</summary>
     Escape,
     /// <summary>The platform layer should inject <see cref="VirtualKeys.MenuMask"/> now.</summary>
     InjectMenuMask,
@@ -90,7 +101,7 @@ public enum ShortcutSignal
 /// unit-tested here rather than discovered on a student's laptop:
 ///  • the hold starts the moment the keys are down (the microphone opens at once, as on the Mac);
 ///  • any other key while held cancels it, so Ctrl + Alt + Del, AltGr characters and app shortcuts
-///    never send a question (T is the exception: it opens the typed-question box);
+///    never send a question (T then opens the typed-question box, X clears Thambi's marks);
 ///  • AltGr (a synthetic Left Ctrl with the same timestamp as Right Alt) never counts as Ctrl + Alt;
 ///  • auto-repeat downs and Thambi's own injected keys are ignored;
 ///  • after a cancel, nothing starts again until the keys are let go;
@@ -109,6 +120,10 @@ public sealed class KeyboardStateMachine
 
     public PushToTalkShortcutOption Option { get; private set; }
     public bool IsHeld => _isHeld;
+
+    /// <summary>There are marks that belong to the page in front, so the keys that turn a slideshow's page
+    /// matter. While false they are nobody's business and no signal is made of them.</summary>
+    public bool FollowsPageKeys { get; set; }
 
     /// <summary>Changes the shortcut; a half-held old shortcut is not left "pressed".</summary>
     public void ChangeOption(PushToTalkShortcutOption option)
@@ -173,7 +188,7 @@ public sealed class KeyboardStateMachine
 
             if (!VirtualKeys.IsModifier(vk))
             {
-                var isTypeQuestion = vk == VirtualKeys.T && IsControlDown && IsAltDown && !IsWindowsDown;
+                var isWithControlAndAlt = IsControlDown && IsAltDown && !IsWindowsDown;
                 var isShortcutSpace = UsesSpace && vk == VirtualKeys.Space && !_isHeld && !_isSuppressedUntilRelease && ModifiersMatch && !IsOtherKeyDown(except: VirtualKeys.Space);
                 if (isShortcutSpace)
                 {
@@ -193,7 +208,9 @@ public sealed class KeyboardStateMachine
                     // Keys pressed with the modifiers before the hold began (Ctrl + Alt + Del typed fast).
                     _isSuppressedUntilRelease = true;
                 }
-                if (isTypeQuestion) signals.Add(ShortcutSignal.TypeQuestion);
+                if (isWithControlAndAlt && vk == VirtualKeys.T) signals.Add(ShortcutSignal.TypeQuestion);
+                if (isWithControlAndAlt && vk == VirtualKeys.X) signals.Add(ShortcutSignal.ClearMarks);
+                if (FollowsPageKeys && MarkPersistence.TurnsThePage(vk) && !IsControlDown && !IsAltDown && !IsWindowsDown) signals.Add(ShortcutSignal.TurnsPage);
                 return signals;
             }
 

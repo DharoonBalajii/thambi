@@ -52,7 +52,7 @@ public sealed class SketchStamper : ISketchStamper
     }
 
     /// <summary>A stroke's number in a filled circle: "mark 2" in the question.</summary>
-    private static void DrawNumber(SKCanvas canvas, int number, RectD badge, float lineWidth)
+    public static void DrawNumber(SKCanvas canvas, int number, RectD badge, float lineWidth)
     {
         var center = new SKPoint((float)badge.Center.X, (float)badge.Center.Y);
         var radius = (float)badge.Width / 2;

@@ -91,6 +91,8 @@ public class SketchPipelineTests
         public int ClearedSoon;
         public IReadOnlyList<StudentSketch> Snapshot() => sketches;
         public void ClearSoon() => ClearedSoon++;
+        public int Dropped;
+        public void Drop() => Dropped++;
     }
 
     private sealed class Stamper : ISketchStamper
@@ -115,6 +117,11 @@ public class SketchPipelineTests
         Assert.Contains("a line over the area", request.UserPrompt);
         Assert.Equal(1, board.ClearedSoon);
         Assert.Equal("what is this", pipeline.History[0].UserText);
+        // The next press of the keys starts a new drawing, so only Stop takes the marks away at once.
+        pipeline.Interrupt();
+        Assert.Equal(0, board.Dropped);
+        pipeline.Stop();
+        Assert.Equal(1, board.Dropped);
     }
 
     private sealed class NoMapsForSketch : IBusynessMapBuilder

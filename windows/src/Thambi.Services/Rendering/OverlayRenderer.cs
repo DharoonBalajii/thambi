@@ -2,12 +2,12 @@ using SkiaSharp;
 using Thambi.Core;
 using Thambi.Core.Design;
 using Thambi.Core.Pointing;
-using Thambi.Core.Tags;
 
 namespace Thambi.Services.Rendering;
 
 /// <summary>
-/// One frame of the overlay on one monitor. Everything is in that monitor's logical units;
+/// One frame of the buddy and his pointer on one monitor. Marks are drawn by <see cref="MarkPainter"/>,
+/// each in a window of its own. Everything is in that monitor's logical units;
 /// <see cref="Region"/> is the part of the monitor the frame covers (the overlay window is only
 /// as big as what it draws, so a frame is usually a few hundred pixels across, not the screen).
 /// </summary>
@@ -23,33 +23,35 @@ public sealed record OverlayFrame
     public bool EyesClosed { get; init; }
     /// <summary>The pointer to draw (arrow and label); null while the mascot is flying or resting.</summary>
     public PointerScene? Pointer { get; init; }
-    public IReadOnlyList<ScreenMark> Marks { get; init; } = [];
+    /// <summary>Seconds since the buddy landed. The arrow draws itself, bobs twice toward the target, and is
+    /// then perfectly still.</summary>
+    public double PointerTime { get; init; } = double.PositiveInfinity;
     /// <summary>Seconds since the status began, for the thinking spinner. Ignored when <see cref="ReduceMotion"/>.</summary>
     public double AnimationTime { get; init; }
     public bool ReduceMotion { get; init; }
 
+    /// <summary>The shaft, then the head.</summary>
+    public const double PointerIsDrawnAfter = MarkMotion.Slow + MarkMotion.Quick;
+
+    /// <summary>True when the arrow does not move any more, so nothing has to be redrawn.</summary>
+    public static bool PointerIsStill(double time, bool reduceMotion) => reduceMotion || MarkMotion.PointerIsSettled(time - PointerIsDrawnAfter, reduceMotion);
+
     /// <summary>The smallest region that holds everything this frame draws.</summary>
-    public static RectD RegionFor(PointD? buddy, PointerScene? pointer, IEnumerable<ScreenMark> marks)
+    public static RectD RegionFor(PointD? buddy, PointerScene? pointer)
     {
         RectD? region = null;
         void Include(RectD rect) => region = region is { } r ? r.Union(rect) : rect;
         if (buddy is { } b) Include(new RectD(b.X - 40, b.Y - 30, 80, 60)); // the face plus the listening bars
         if (pointer is not null) Include(pointer.Bounds);
-        foreach (var mark in marks) Include(MarkBounds(mark));
         return region ?? new RectD(0, 0, 1, 1);
     }
-
-    public static RectD MarkBounds(ScreenMark mark) =>
-        new RectD(mark.LocalRect.X, mark.LocalRect.Y - (string.IsNullOrEmpty(mark.Label) ? 0 : 26), Math.Max(mark.LocalRect.Width, MarkLabelWidth(mark.Label)), mark.LocalRect.Height + (string.IsNullOrEmpty(mark.Label) ? 0 : 26)).Inflate(8);
-
-    private static double MarkLabelWidth(string label) => string.IsNullOrEmpty(label) ? 0 : TargetArrowLayout.EstimatedBubbleSize(label).Width;
 }
 
 /// <summary>
 /// Draws overlay frames with SkiaSharp into a premultiplied BGRA bitmap, which the Windows layer
 /// hands to UpdateLayeredWindow as is. Portable, so frames are rendered and checked in tests.
-/// Thambi's colour (cool blue) is used for everything it draws; amber is never used here because
-/// amber means the person.
+/// Thambi's own colour (cool blue) is used for the buddy and his arrow. What he marks is yellow
+/// (<see cref="Thambi.Core.Marks.MarkPalette"/>); amber is never used here because amber means the person.
 /// </summary>
 public static class OverlayRenderer
 {
@@ -73,14 +75,14 @@ public static class OverlayRenderer
         canvas.Scale((float)frame.Scale);
         canvas.Translate((float)-frame.Region.X, (float)-frame.Region.Y);
 
-        foreach (var mark in frame.Marks) DrawMark(canvas, mark);
-        if (frame.Pointer is { } pointer) DrawArrow(canvas, pointer);
+        if (frame.Pointer is { } pointer) DrawArrow(canvas, pointer, frame.ReduceMotion ? double.PositiveInfinity : frame.PointerTime);
         if (frame.Buddy is { } buddy) DrawBuddy(canvas, buddy, frame);
         if (frame.Pointer is { LabelRect: { } labelRect, Label: { } label }) DrawLabel(canvas, labelRect, label);
         return bitmap;
     }
 
-    private static void DrawArrow(SKCanvas canvas, PointerScene pointer)
+    /// <param name="time">Seconds since he landed.</param>
+    private static void DrawArrow(SKCanvas canvas, PointerScene pointer, double time)
     {
         var tail = new SKPoint((float)pointer.ArrowTail.X, (float)pointer.ArrowTail.Y);
         var head = new SKPoint((float)pointer.ArrowHead.X, (float)pointer.ArrowHead.Y);
@@ -88,6 +90,9 @@ public static class OverlayRenderer
         var length = direction.Length;
         if (length < 1) return;
         var unit = new SKPoint(direction.X / length, direction.Y / length);
+        var bob = (float)MarkMotion.PointerBob(time - OverlayFrame.PointerIsDrawnAfter, reduceMotion: false);
+        tail += new SKPoint(unit.X * bob, unit.Y * bob);
+        head += new SKPoint(unit.X * bob, unit.Y * bob);
         var normal = new SKPoint(-unit.Y, unit.X);
         const float headLength = 12, headHalfWidth = 7;
         var headBase = head - new SKPoint(unit.X * headLength, unit.Y * headLength);
@@ -95,16 +100,23 @@ public static class OverlayRenderer
         // A thin dark outline under the blue line keeps it readable on any background.
         using var outline = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 90), StrokeWidth = 5.5f, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
         using var line = new SKPaint { IsAntialias = true, Color = Cool, StrokeWidth = 3.5f, Style = SKPaintStyle.Stroke, StrokeCap = SKStrokeCap.Round };
-        canvas.DrawLine(tail, headBase, outline);
-        canvas.DrawLine(tail, headBase, line);
+        var part = (float)MarkMotion.Out(time / MarkMotion.Slow);
+        if (part <= 0) return;
+        var end = tail + new SKPoint((headBase.X - tail.X) * part, (headBase.Y - tail.Y) * part);
+        canvas.DrawLine(tail, end, outline);
+        canvas.DrawLine(tail, end, line);
+
+        // The head comes when the shaft is there.
+        var opacity = MarkMotion.Out((time - MarkMotion.Slow) / MarkMotion.Quick);
+        if (opacity <= 0) return;
 
         using var arrowHead = new SKPath();
         arrowHead.MoveTo(head);
         arrowHead.LineTo(headBase + new SKPoint(normal.X * headHalfWidth, normal.Y * headHalfWidth));
         arrowHead.LineTo(headBase - new SKPoint(normal.X * headHalfWidth, normal.Y * headHalfWidth));
         arrowHead.Close();
-        using var fill = new SKPaint { IsAntialias = true, Color = Cool, Style = SKPaintStyle.Fill };
-        using var headOutline = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 90), Style = SKPaintStyle.Stroke, StrokeWidth = 2, StrokeJoin = SKStrokeJoin.Round };
+        using var fill = new SKPaint { IsAntialias = true, Color = Cool.WithAlpha((byte)Math.Round(255 * opacity)), Style = SKPaintStyle.Fill };
+        using var headOutline = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, (byte)Math.Round(90 * opacity)), Style = SKPaintStyle.Stroke, StrokeWidth = 2, StrokeJoin = SKStrokeJoin.Round };
         canvas.DrawPath(arrowHead, headOutline);
         canvas.DrawPath(arrowHead, fill);
     }
@@ -170,38 +182,6 @@ public static class OverlayRenderer
         var metrics = font.Metrics;
         var baseline = bubble.MidY - (metrics.Ascent + metrics.Descent) / 2;
         canvas.DrawText(shown, bubble.MidX - width / 2, baseline, SKTextAlign.Left, font, text);
-    }
-
-    private static void DrawMark(SKCanvas canvas, ScreenMark mark)
-    {
-        var rect = new SKRect((float)mark.LocalRect.Left, (float)mark.LocalRect.Top, (float)mark.LocalRect.Right, (float)mark.LocalRect.Bottom);
-        using var outline = new SKPaint { IsAntialias = true, Color = new SKColor(0, 0, 0, 80), Style = SKPaintStyle.Stroke, StrokeWidth = 5, StrokeCap = SKStrokeCap.Round };
-        using var stroke = new SKPaint { IsAntialias = true, Color = Cool, Style = SKPaintStyle.Stroke, StrokeWidth = 3, StrokeCap = SKStrokeCap.Round };
-        using var tint = new SKPaint { IsAntialias = true, Color = Cool.WithAlpha(28), Style = SKPaintStyle.Fill };
-        switch (mark.Kind)
-        {
-            case MarkKind.Circle:
-                canvas.DrawOval(rect, tint);
-                canvas.DrawOval(rect, outline);
-                canvas.DrawOval(rect, stroke);
-                break;
-            case MarkKind.Underline:
-                var y = rect.Bottom + 3;
-                canvas.DrawLine(rect.Left, y, rect.Right, y, outline);
-                canvas.DrawLine(rect.Left, y, rect.Right, y, stroke);
-                break;
-            default: // a box, and until the overlay draws from MarkShape the newer kinds too
-                var padded = SKRect.Inflate(rect, 3, 3);
-                canvas.DrawRoundRect(padded, 6, 6, tint);
-                canvas.DrawRoundRect(padded, 6, 6, outline);
-                canvas.DrawRoundRect(padded, 6, 6, stroke);
-                break;
-        }
-        if (!string.IsNullOrEmpty(mark.Label))
-        {
-            var size = TargetArrowLayout.EstimatedBubbleSize(mark.Label);
-            DrawLabel(canvas, new RectD(mark.LocalRect.X, mark.LocalRect.Y - size.Height - 6, size.Width, size.Height), mark.Label);
-        }
     }
 
     private static string Ellipsized(string text, SKFont font, float maximumWidth)
