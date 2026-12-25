@@ -5,11 +5,13 @@ what it is talking about and answers from your own notes. Hold **Ctrl + Alt**, a
 
 This folder is a separate .NET solution next to the Mac app. Why it is built the way it is
 (C# / .NET 10, WinUI 3, Win32 overlay, the alternatives considered) is in
-[ARCHITECTURE.md](ARCHITECTURE.md). What still has to be checked on a real PC is in
+[ARCHITECTURE.md](ARCHITECTURE.md). What to do on a real PC, step by step, is in
+[windows-to-test.md](../windows-to-test.md); the longer list of the older features is in
 [WINDOWS-CHECKLIST.md](WINDOWS-CHECKLIST.md).
 
-> **Status:** written and unit-tested on a Mac. The portable layers and the Windows platform
-> layer compile there and 466 tests pass. The app itself has not yet been built or run on Windows.
+> **Status:** written on a Mac. An early version of the layers without windows was compiled and
+> tested there. Everything added since (December 2026) has been read against the types it uses, but
+> not compiled, and none of its tests has run. The app has not yet been built or run on Windows.
 
 ## What it does today
 
@@ -17,9 +19,13 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 |---|---|
 | Push-to-talk | Hold Ctrl + Alt (or Shift + Ctrl, or either with Space) anywhere; Thambi listens while held and answers when you let go. Any other key while holding cancels, so Ctrl + Alt + Del and AltGr letters never ask anything. |
 | Typed questions | Ctrl + Alt + T opens the Ask box. "Ask about my screen" answers out loud like the shortcut; "Ask my notes" gives a written answer with numbered sources. |
-| Screen reading | One screenshot per monitor, cursor monitor first, sent with the question. Thambi's own windows are left out, and so are password managers, programs you add to "Never capture", private browser windows and the program you are typing a password into (painted over, and the AI is told why). |
-| Draw while talking | While you hold the talk keys, drag the mouse to circle or underline what you mean. Your marks go into the screenshot in amber and nothing underneath is clicked. |
-| Pointing | The buddy flies to what it is talking about, points with an arrow and a label, and draws boxes, underlines and circles, each timed to the sentence that mentions it. |
+| Screen reading | A screenshot of the monitors your question is about: the one with the cursor, the one with the window in front, and any you drew on. The others follow when you mention them or the AI needs them. Thambi's own windows are left out, and so are password managers, programs you add to "Never capture", private browser windows and the program you are typing a password into (painted over, and the AI is told why). |
+| Draw while talking | While you hold the talk keys, drag the mouse to circle or underline what you mean. Your marks go into the screenshot and nothing underneath is clicked. A rough circle becomes a clean one, Shift draws a straight line, Escape takes the last stroke back. |
+| Pointing | The buddy flies to what it is talking about, points with an arrow and a label, each timed to the sentence that mentions it. |
+| Highlighting | Ten kinds of marks drawn live on your screen: highlighter, box, circle, underline, arrow, numbers, bracket, spotlight, tick and cross. Four colours, clean or hand-drawn, and you choose how long they stay. Ctrl + Alt + X clears them; "Save as picture" keeps the page. |
+| Thambi's eyes | "Thambi can see my screen" in the menu of the icon near the clock: off for an hour, or until you turn it on. |
+| What leaves this PC | A page with every outside address, what goes there, when it was last used and a switch for each. Private mode closes them all. |
+| Free answers | Sums, "say that again", "open my notes", a focus timer, and a question you asked before are answered on the PC. |
 | Your notes | Add PDFs (scans are read with Windows OCR), .pptx slides with speaker notes, .docx, text and pictures in Library. Answers cite them; Restricted mode answers only from them. |
 | Voice | Thambi's own voice (Kyutai's Pocket TTS, on the CPU through sherpa-onnx), downloaded once (98 MB) and checked by SHA-256. The Windows voice speaks until it is ready, and on ARM64 PCs for now. |
 | Hearing you | Spoken questions go to AssemblyAI with a short-lived pass from Thambi Cloud, so there is no key to add. Or hear them on the PC with Moonshine (downloaded once, 111 MB), which dictation uses too. |
@@ -27,14 +33,20 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 | Drawings and 3D | Ask for a diagram, a graph or a 3D model (heart, cell, engine, pendulum, gears, lungs and 14 more) and it is drawn in its own window, part by part as Thambi explains. |
 | Type by voice | Off by default. Hold the chosen keys in any app and your words are typed where the cursor is. |
 | Captions | What Thambi says, at the bottom of the screen. |
-| Practice | Flashcards on a spaced schedule (free), quizzes from your own notes and answers checked by the AI (a few paise each). |
+| Notes | Write, edit, search, copy into Word, save as PDF or Markdown, and a small box that stays on top. |
+| Today | Cards due, today's plan tasks, streak, focus timer, and one reminder a day if you want it. |
+| Practice | Flashcards on a spaced schedule (free), quizzes from your own notes, answers checked by the AI (a few paise each), explaining it back, a mistake notebook, and export for Anki or a spreadsheet. |
+| Concept map, spoken revision | A subject drawn as a map; a file read to you as a short revision. |
+| Skills, routines, longer jobs | Your own instructions, things done at a set time, and a question bank worked through with the price shown first. |
+| Lectures | Written down on the PC while you listen, then made into notes. The sound is not kept. Not on Arm PCs yet. |
+| Send to my phone | Off by default. Notes, cards, plans and exam dates through your Thambi server. |
 | Exam plan | Units and past papers in, a day-by-day plan out, with the questions that keep coming back. Exports to your calendar. |
 | Friends | Off by default. **Online**: add friends anywhere by friend code and chat through your Thambi server, encrypted end to end (the server can't read messages), with who is online and a safety code to check. Works with Thambi on a Mac too. **Same Wi-Fi**: see what friends are studying, chat, focus together and share notes, drawings and cards, PC to PC with no server (PCs only). |
 | Thambi Cloud | Sign in with a Thambi account in Settings (it opens your browser), or paste an access token. Answers come through the Thambi server, which chooses the model. No AI key on your PC. |
 | Erase everything | Settings, Privacy: removes your online friends profile from the server, every token and key from Credential Manager, and the whole Thambi folder, then closes. |
 
-Not yet on Windows: barge-in, reading an open PDF, teach-back, lecture capture and iPhone import.
-See ARCHITECTURE.md §7.
+Not on Windows: reading the PDF that is open in another program (drop it on the Ask page instead)
+and iPhone import (scan with the phone app instead). See ARCHITECTURE.md §7.
 
 ## What you need
 
@@ -61,8 +73,11 @@ set **Thambi.App** as the startup project and press F5 (Visual Studio deploys th
 the command line:
 
 ```powershell
-dotnet publish src/Thambi.App -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true
+dotnet publish src/Thambi.App -c Release -r win-x64 -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true
 ```
+
+`-r win-x64` is what puts ready-made machine code in, so that it starts faster. Before handing out a
+build, let `scripts/check-release.ps1` look through it (with `-Build` it also takes the `.msix`).
 
 A package needs a signing certificate whose subject matches `Publisher` in
 `src/Thambi.App/Package.appxmanifest` before it can be installed.
@@ -96,7 +111,8 @@ chat, issues or commits.
 
 `%LOCALAPPDATA%\Thambi`: `settings.json`, `memory.txt`, `dictionary.txt`, `Library\` (your
 materials' text and an index, in the same format as the Mac app), `Notes\`, `Practice\`
-(flashcards and exam plans in the Mac's format, and study progress), `Friends\` (your name,
+(flashcards, exam plans, mistakes and skills in the Mac's format, and study progress), `Conversations\`
+(sealed: only your Windows account on this PC can open them), `Friends\` (your name,
 friends and messages, only if you turn friends on; online friends in `Friends\Online`) and
 `thambi.log` (counts and labels only: no keys, transcripts or screen text).
 

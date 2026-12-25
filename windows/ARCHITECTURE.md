@@ -11,7 +11,7 @@ Studying the Mac app gives the jobs the Windows build has to do, in the order st
 | # | Job | Mac implementation | Hard part on Windows |
 |---|---|---|---|
 | 1 | **Push-to-talk ask**: hold Control + Option anywhere, speak, let go | Listen-only `CGEvent` tap, AVAudioEngine, AssemblyAI websocket (`u3-rt-pro`), audio buffered until the socket is ready | A global hold of Ctrl + Alt with no focus, without breaking AltGr, Ctrl + Alt + Del or the Alt menu |
-| 2 | **Screen read**: a screenshot of every display, cursor display first, sent with the question | ScreenCaptureKit, own windows excluded, 1152 px long side, JPEG 0.8 | Per-monitor DPI, mixed-DPI setups, excluding our own overlay from the capture |
+| 2 | **Screen read**: a screenshot of the displays the question is about (the cursor's, the front window's, any that were drawn on), cursor display first, sent with the question; the others follow when the AI asks for them | ScreenCaptureKit, own windows excluded, 1152 px long side, JPEG 0.8 | Per-monitor DPI, mixed-DPI setups, excluding our own overlay from the capture |
 | 3 | **Overlay drawing**: an arrow, the mascot and a label land on the thing the voice is naming; boxes, underlines and circles (`[POINT]`, `[MARK]`) | Borderless click-through `NSPanel` per screen, SwiftUI `Canvas`, `TargetArrowLayout` + `ScreenBusynessMap` | A transparent, click-through, always-on-top window that is cheap to redraw and invisible to our own screenshots |
 | 4 | **Answer from own notes**: passages from the student's PPTs, PDFs and notes ride along with the question | `StudyLibrary` (BM25 + on-device meaning vectors), PDFKit, Vision OCR, unzip for .pptx | Reading .pptx/.docx/.pdf without Office installed; OCR for scans |
 | 5 | Voice: answers spoken sentence by sentence, the arrow moving as each sentence starts | Pocket TTS inside the app through sherpa-onnx, macOS voice fallback | Same engine on Windows: sherpa-onnx ships a win-x64 runtime |
@@ -31,7 +31,7 @@ MSIX packaging.**
 |---|---|
 | Language and runtime | C# 14, .NET 10 LTS (`net10.0` for the portable layers, `net10.0-windows10.0.22621.0` for Windows layers, minimum Windows 10 2004 / build 19041) |
 | App UI (study window, settings) | WinUI 3, Windows App SDK 1.8 (pinned to `1.8.260921001`) |
-| Global Ctrl + Alt hold | `SetWindowsHookEx(WH_KEYBOARD_LL)` on its own thread with its own message loop, listen-only (always `CallNextHookEx`) |
+| Global Ctrl + Alt hold | `SetWindowsHookEx(WH_KEYBOARD_LL)` on its own thread with its own message loop, listen-only (`CallNextHookEx`), except an Escape that takes back a stroke while the student draws, and Enter and Escape while a "do it for me" task runs |
 | Screen reading | `Windows.Graphics.Capture` per monitor (`IGraphicsCaptureItemInterop.CreateForMonitor`), one frame, no border; GDI `BitBlt` fallback |
 | Microphone | WASAPI shared-mode capture through NAudio's `WasapiCapture` (MIT), converted to 16 kHz mono PCM in the portable core |
 | Speech to text | AssemblyAI streaming v3 (`u3-rt-pro`) with a temporary token from Thambi Cloud's `POST /v1/speech/token`, same as the Mac; or Moonshine v2 Base (English, MIT) on the PC through sherpa-onnx, which dictation uses too. Windows' recogniser only while Moonshine downloads, and on ARM64 |
@@ -144,6 +144,10 @@ not only on a Windows machine.
 | `ScreenBrightness` (light or dark places, page fingerprints) | `Core/Pointing/ScreenBrightness` |
 | `MarkMotion` (timeline, pulses, shared timings) | `Core/Design/MarkMotion` |
 | `MarkOptions`, `MarkPalette`, `MarkShape`, `MarkSnapping`, `MarkPersistence` (`MarkBoard`) | the same names in `Core/Marks` |
+| `MarkController`, `MarkGuide`, `MarkTextLines` | `Core/Marks` (same names) + `Platform/Ocr/WindowsTextLines` |
+| `MarkPainting`, `MarkLayer`, `MarkSample` | `Services/Rendering/MarkPainter`, `MarkChipRenderer`, `MarkSample` + `Platform/Overlay/MarkWindows` |
+| `FrontPage` | `Platform/Overlay/FrontPage` |
+| `HighlightingSettings` | `App/Pages/Settings/HighlightingSection` |
 | `SketchShapes` (rough circles and boxes made clean) | `Core/Sketch/SketchShapes` |
 | `TargetArrowLayout`, `ScreenBusynessMap` | `Core/Pointing/TargetArrowLayout`, `ScreenBusynessMap` |
 | `ClaudeAPI.makeRequestBody` + SSE loop | `Core/Ai/AnthropicRequest`, `Core/Ai/SseReader`, `Services/Ai/CloudAnswerModel` (through Thambi Cloud) |
@@ -165,7 +169,7 @@ not only on a Windows machine.
 | `MicrophoneAudioHandoff`, `BuddyAudioConversionSupport` | `Core/Audio/AudioHandoffBuffer`, `PcmConverter` |
 | `AssemblyAIStreamingTranscriptionProvider` | `Core/Transcription/TurnTranscriptAssembler` + `Services/Transcription/AssemblyAITranscriber` |
 | `CompanionScreenCaptureUtility` | `Platform/Capture/WindowsScreenCapturer` |
-| `OverlayWindow` (cursor, arrow, marks) | `Services/Rendering/OverlayRenderer` + `Platform/Overlay/LayeredOverlayWindow` |
+| `OverlayWindow` (cursor, arrow, marks) | `Services/Rendering/OverlayRenderer` + `Platform/Overlay/OverlayPresenter`, `LayeredWindow` |
 | `ThambiMascot` (head path, eyes) | `Services/Rendering/MascotArt` (same ratios: corner 0.30, eyes 0.37 / 0.65, sharp top-left) |
 | `ThambiKeychain` | `Platform/Security/CredentialManagerSecretStore` |
 | `DesignSystem.DS.Colors` | `Core/Design/DesignTokens` + `App/Themes/Tokens.xaml` |
@@ -180,7 +184,8 @@ layouts (including Indian language layouts such as InScript), the secure attenti
 - starts the hold the moment both keys are down (the microphone starts at once, as on the Mac);
 - cancels it, without asking anything, if any other key is pressed while they are held (so
   Ctrl + Alt + T, Ctrl + Alt + Del or an AltGr character never sends a question), except T,
-  which opens the typed-question box (the Mac's Control + Option + T);
+  which opens the typed-question box (the Mac's Control + Option + T), and X, which clears
+  Thambi's marks (Control + Option + X);
 - ignores AltGr: Windows reports AltGr as a synthetic Left Ctrl immediately followed by Right Alt
   with the same timestamp; that pair never counts as the shortcut;
 - never starts while another key is already down, and a modifier that breaks the combination
@@ -237,6 +242,30 @@ layered window on every monitor (alpha 1, so it catches the mouse; never activat
 capture). Strokes are kept in virtual-screen pixels, simplified, drawn into that monitor's JPEG by
 `SketchStamper` and described in the question by `ScreenSketchRules.PromptNote`.
 
+With Shift a stroke is a straight line (not when Shift is one of the talk keys), Escape takes the
+last stroke back, and two or more show the numbers the question calls them by.
+
+**Marks have windows of their own.** Every mark is one small layered window, so a mark that is
+being drawn costs no more than its own size. A spotlight has a second window that darkens its
+monitor: one picture, whose opacity changes. From back to front: darkened screens, marks, the
+buddy, the "Clear" button. That button is the only one that takes a click, and it never takes the
+keyboard. `MarkController` in Core decides what is shown and when it goes; the windows only show it.
+
+**The overlay's clock runs only while something moves.** `OverlayPresenter.NextTick` says when the
+next frame is needed: in 16 ms, when a mark is due to go, or never. The mouse wakes the buddy with
+raw input (`RIDEV_INPUTSINK`; what the event holds is not read), and once a second he looks for
+himself, because a touch or another program can move the pointer too.
+
+**Marks belong to a page.** `FrontPageWatch` listens for another window coming to the front and for
+the front one being moved (`SetWinEventHook`), only while there are marks that depend on it. Titles
+and contents are not read and the screen is not looked at. A page of a slideshow is turned by a key:
+the hook reports those keys only while marks are on a window that fills a monitor, and they are
+ignored while a text field has the keyboard (UI Automation says what kind of field it is).
+
+**Saving marks as a picture** uses the screenshot of the question, which stays in memory for as long
+as its marks can be on the screen. It is dropped at the next question and when "Thambi can see my
+screen" is switched off.
+
 **Capture border.** Windows 11 draws a yellow border while a Graphics.Capture session runs. The
 session lives for one frame (tens of milliseconds) and `IsBorderRequired = false` is set where the
 OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, after
@@ -264,8 +293,8 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 - "Erase everything" leaves online friends first (or asks, when the server can't be reached),
   deletes every secret, then deletes `%LOCALAPPDATA%\Thambi` as the app closes.
 - `AnthropicRequest.Build` enforces the model allowlist, the output cap (1,500 tokens unless a
-  feature asks for more), `thinking: disabled` for Haiku and prompt caching, as
-  `ClaudeAPI.makeRequestBody` does. The Mac's list also holds DeepSeek; the server picks the model
+  feature asks for more), `thinking: disabled` for Haiku and prompt caching, as the Mac's
+  `AnthropicRequest.makeRequestBody` does. The Mac's list also holds DeepSeek; the server picks the model
   that answers whatever the app asks for.
 - Memory and dictionary are written only when the user's own words say "remember"/"forget" or
   "dictionary"/"spell"; anything that looks like a key, password or long number is refused.
@@ -292,7 +321,8 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 | Push-to-talk ask (Ctrl + Alt hold, mic, AssemblyAI, model routing, memory, dictionary) | Ported |
 | Typed question (Ctrl + Alt + T, Ask page) | Ported |
 | Screen read (all monitors, cursor monitor first, 1152 px, labelled) | Ported |
-| Overlay: arrow + mascot + label synced to the voice, boxes/underlines/circles | Ported |
+| Overlay: arrow + mascot + label synced to the voice | Ported |
+| Highlighting: ten kinds of marks drawn as Thambi speaks, colour, style, line, blinking, keeping and clearing, saving as a picture | Ported |
 | Answer from own notes (library import, BM25 search, sources, Restricted mode, subject memory) | Ported (word search; meaning vectors are optional, see below) |
 | Voice (local server protocol + Windows voices, speed, acronyms spelled) | Ported |
 | Notes box (`[NOTES]`) and Notes page | Ported (shown in the study window rather than a floating box) |
@@ -301,6 +331,9 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 | Type anywhere by voice (hold a key, words typed where the cursor is) | Ported; off by default |
 | Captions | Ported; Hindi, Tamil and Urdu are shaped by Windows' own text drawing (GDI), since Skia does not shape them |
 | Flashcards (FSRS) and quizzes | Ported (`PracticeStore`, Practice page), cards in the Mac's `Practice\cards.json` format |
+| Concept map of a subject, kept so that opening it again is free | Ported (`ConceptMap`, `ConceptMapStore`, Library page), in the Mac's `ConceptMaps\` format |
+| Spoken revision of a file, kept as a note and read part by part | Ported (`StudyRevision`, `RevisionStore`, Library page, bar below the pages, reading view on the Notes page) |
+| Notes as PDF, flashcards for Anki and for a spreadsheet | Ported (`NotePdf`, `WindowsWordShaper`, `CardExport`) |
 | Exam planner from past papers | Ported (`PlanStore`, Exam plan page), plans in the Mac's `Practice\plans.json` format; ticks made on the Mac match |
 | Study streak and focus timer | Ported (`StudyProgressStore`, `FocusTimer`) |
 | Thambi Cloud answers and account sign-in (server chooses the model) | Ported (`CloudAnswerModel`, `CloudAccount`, `LoopbackSignin`, Settings) |
@@ -309,7 +342,17 @@ OS allows it (packaged app with the `graphicsCaptureWithoutBorder` capability, a
 | Screenshot privacy and Erase everything | Ported (painted over, see §5) |
 | Draw while talking | Ported (`SketchSurface`, `SketchStamper`) |
 | The 20 ready-made 3D models | Ported, including pendulum, transverse wave, gears, bar magnet, flower and lungs |
-| Barge-in, open-PDF reading, teach-back, lecture capture, iPhone import | Later |
+| Today page, daily reminder, usage page | Ported (`TodayOverview`, `StudyReminder`, `AppNotifications`, `MeteredAnswerModel` writes `usage.jsonl`: counts, never words) |
+| Notes list and editor, a source at its page, the notes box | Ported (`NoteDesk` keeps the note being written outside the page, `WindowsPagePictures`) |
+| Teach-back, mistake notebook, weak topics | Ported (`InsightsStore`, `SpokenAnswer` is the one way a page listens) |
+| Skills, routines, longer jobs | Ported (`SkillStore`, Skills page) |
+| Lecture capture | Ported (`LectureRecorder`, `LectureQueue`; Moonshine, not on Arm PCs) |
+| Barge-in | Ported, off by default (`BargeInMonitor`) |
+| Answers without the AI | Ported (`Core/Ask/LocalReply`, `LocalSum`, `AskPipeline.Here`, `Services/Ask/LocalReplies`; `RememberingSpeech` keeps the last thing said) |
+| Screen switch, private mode, what leaves this PC | Ported (`ScreenEye`, `ScreenEyeControl`, `NetworkDoor`, `NetworkGate`, `PrivateModeControl`); a test reads the source so that nothing goes around them |
+| Send to my phone | Ported (`Core/Sync`, `Services/Sync`; format in `docs/SYNC-FORMAT.md`) |
+| Sealed conversations and friends' files | Ported (`SealedFiles`, `ConversationKeyFile`, `AccountProtection`) |
+| The PDF open in front, iPhone import | No equivalent: drop the file on the Ask page, or scan with the phone app |
 
 **Meaning search.** The Mac adds Apple's on-device sentence embeddings (`NLEmbedding`) to word
 search. Windows has no built-in equivalent. `StudyLibrary.Search` already falls back to words
@@ -321,10 +364,15 @@ needs a model file whose licence has been checked, so it was not added blind.
 
 Written on a Mac. `scripts/test.sh` builds Core, Services, the Windows platform layer and the
 tests there (the platform layer compiles against the Windows SDK with `EnableWindowsTargeting`) and
-runs 453 unit tests (Core 347, Services 106). Friends are tested with two real stores over loopback:
+runs the unit tests (about 1,270 test methods, most of them new and not yet compiled). Friends are tested with two real stores over loopback:
 real sockets and real encryption, but no broadcast discovery. Online friends are tested against a
 fake server; the chat encryption was also checked both ways against the Mac app (a box sealed on
 one side opened on the other).
+
+Those numbers are from November. The code added in December 2026 (highlighting, the study pages, the
+network door, sync, sealed files, answers without the AI) was written where no .NET SDK was
+installed: it was read against the types it uses, not compiled, and its tests have not run.
+`../windows-to-test.md` starts with exactly that.
 
 Nothing in `Thambi.Platform.Windows` or `Thambi.App` has run yet, and the WinUI project has not
 been compiled (its XAML compiler only runs on Windows; the XAML files are checked to be well

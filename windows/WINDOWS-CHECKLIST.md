@@ -1,13 +1,15 @@
 # Windows checklist
 
-Everything here was written on a Mac. The portable layers and `Thambi.Platform.Windows` compile
-there and the unit tests pass, but **no Windows code has run and the WinUI project has not been
-compiled**. Work through this list on a real PC, in order; each step depends on the ones above it.
+Start with [windows-to-test.md](../windows-to-test.md): building, the tests and everything new. This
+longer list is for the older features.
+
+Everything here was written on a Mac. **No Windows code has run and the WinUI project has not been
+compiled**; what was added in December 2026 has not been compiled at all. Work through this list on a real PC, in order; each step depends on the ones above it.
 Use a test Thambi Cloud token with a small daily allowance while doing it.
 
 ## 1. Build
 
-- [ ] `./scripts/test.ps1` passes (portable build, 453 tests, then the WinUI build).
+- [ ] `./scripts/test.ps1` passes (portable build, all tests, then the WinUI build).
 - [ ] `dotnet build src/Thambi.App -p:Platform=x64` has no errors. Expect small fixes in XAML or
       code-behind: this is the first time the XAML compiler sees it. Most likely spots: the
       `SelectorBar` on the Friends page (Windows App SDK 1.5 or later) and the code-built
@@ -45,6 +47,8 @@ Use a test Thambi Cloud token with a small daily allowance while doing it.
       listening. Ctrl + Right Alt held on purpose does.
 - [ ] Ctrl + Alt + T opens the Ask box with the cursor in it.
 - [ ] Escape during an answer stops the voice and the buddy goes back to the pointer.
+- [ ] Escape with no answer running clears Thambi's marks. Ctrl + Alt + X does too, also during an answer,
+      which goes on.
 - [ ] Over Task Manager (elevated) the shortcut does nothing. That is expected (UIPI).
 - [ ] The hook survives an hour of normal use (Windows drops slow hooks silently). If it
       disappears, check `LowLevelHooksTimeout` and anything slow in `HookCallback`.
@@ -62,12 +66,18 @@ Use a test Thambi Cloud token with a small daily allowance while doing it.
 ## 4. Screen reading (priority 2)
 
 - [ ] One monitor at 100 %: the screenshot is 1152 px wide and the model describes the screen.
-- [ ] Two monitors at different scales (for example 100 % laptop + 150 % 4K): both are sent,
-      cursor monitor first, labelled "screen 1 of 2 — cursor is on this screen".
+- [ ] Two monitors at different scales (for example 100 % laptop + 150 % 4K): "what is this" sends
+      the cursor's monitor, and the front window's when that is another one. "Compare both screens"
+      sends both, cursor monitor first, labelled "screen 1 of 2 — cursor is on this screen".
+- [ ] Two monitors, pointer and front window on the first, a question about the second: the AI asks
+      for the other one, and the arrow lands on the second monitor.
+- [ ] Switch "Thambi can see my screen" off right after letting go of the keys: the answer comes
+      without a picture.
 - [ ] The overlay and the study window are **not** in the screenshot (WDA_EXCLUDEFROMCAPTURE).
 - [ ] Windows 11 yellow capture border: unpackaged it flashes briefly; packaged with
-      `graphicsCaptureWithoutBorder` it should not appear. Check that capability's name and
-      whether the Store accepts it; drop it from `Package.appxmanifest` if not.
+      `graphicsCaptureWithoutBorder` it should not appear. The name is right and it is a general
+      capability; whether the Store accepts it shows only when you submit. Drop it from
+      `Package.appxmanifest` if not.
 - [ ] Force the BitBlt fallback (set `_graphicsCaptureFailed = true`) and check it works too,
       including monitors left of or above the primary (negative coordinates).
 
@@ -95,6 +105,11 @@ Use a test Thambi Cloud token with a small daily allowance while doing it.
       sent has the amber circle in it, on the right monitor and at the right place at 150 %.
 - [ ] The marks stay while Thambi answers and go about 5 seconds after; with nothing heard, they
       go within two minutes. Holding the keys again starts fresh.
+- [ ] With Shift held the line is straight, and exactly level or upright when it nearly is. With
+      "Shift + Ctrl" as the talk keys, drawing is freehand.
+- [ ] A rough circle or box becomes a clean one when the mouse button comes up.
+- [ ] Two strokes show the numbers 1 and 2, on two monitors too. Escape takes the last one back,
+      and the question is still asked; the program in front does not see the Escape.
 - [ ] Turning "Draw while talking" off in Settings: dragging while holding the keys selects text
       as usual.
 
@@ -104,12 +119,37 @@ Use a test Thambi Cloud token with a small daily allowance while doing it.
       clicks pass straight through it.
 - [ ] "Where is the Save button?" — the buddy flies there, the arrow points at the button and the
       label is readable; on a 150 % monitor the arrow is not offset.
-- [ ] Boxes, underlines and circles land on what they describe and clear about 7 s after speech.
 - [ ] With Settings → Accessibility → Visual effects → Animation effects off, the buddy jumps
       instead of flying.
-- [ ] Idle CPU with the buddy resting stays near 0 % (the Mac regressed to 5–7 % once; the
-      presenter skips unchanged frames, but the 16 ms timer still runs).
+- [ ] Idle CPU with the buddy resting stays near 0 % (the Mac regressed to 5–7 % once). With the mouse
+      still, the overlay's thread wakes about once a second, also while marks are kept on the screen.
+- [ ] The buddy starts to follow the mouse at once after a rest, and also after a touch or a pen.
 - [ ] Full-screen video and games: the overlay stays above and does not steal focus.
+
+## 5b. Highlighting
+
+- [ ] Ask for each kind: highlight, underline, box, circle, arrow, bracket, number, tick, cross and
+      spotlight ("mark the steps with numbers", "show me only the first paragraph"). Each is drawn
+      while Thambi talks about it, on the right place at 100 %, 150 % and on a second monitor.
+- [ ] The buddy flies to the first mark, draws it with his head and waits beside it, then flies home.
+- [ ] A highlight or an underline fits the line of text it is on (Windows' text recognition).
+- [ ] Marks go 7 seconds after the voice stops. With "Until my next question" and "Until I clear
+      them" they stay, and a small button near the newest mark clears them. A click on it does not
+      take the keyboard from the program in front.
+- [ ] Marks go when another program comes to the front, when the window is moved, and when a page of a
+      full-screen PowerPoint show is turned with an arrow, Space or Page Down. Clicking Thambi's
+      icon next to the clock, or his own window, leaves them.
+- [ ] With "Until I clear them" they turn faint instead, the button says so, and they are clear again when
+      their own page is back in front.
+- [ ] A spotlight darkens only its own monitor, smoothly, and lets clicks through.
+- [ ] The icon's menu has "Clear marks" and "Save as picture" only while there are marks. The picture
+      is in the library under Notes, has the marks on it, and nothing captures the screen for it.
+- [ ] "Thambi can see my screen" off: marks and strokes go at once, and "Save as picture" is gone.
+- [ ] Settings, Highlighting: every choice shows on the small slide at once, and on marks that are on
+      the screen. The slide stops moving after the last mark (no CPU use).
+- [ ] Animation effects off: marks appear without being drawn, and never blink.
+- [ ] A contrast theme: lines are thicker, on a solid edge.
+- [ ] Ask again about kept marks ("what is number 2?"): the answer knows them.
 
 ## 6. Answers from your notes (priority 4)
 
@@ -206,7 +246,6 @@ Use a test Thambi Cloud token with a small daily allowance while doing it.
 
 - Move to Windows App SDK 2.x: bump the version in `Directory.Packages.props`, read its release
   notes, rebuild, repeat sections 1, 3 and 5.
-- Barge-in, reading an open PDF, teach-back, lecture capture, iPhone import, and same-Wi-Fi
-  friends between a Mac and a PC (online friends already work between them; ARCHITECTURE.md §7).
+- Reading the PDF open in another program, iPhone import, and same-Wi-Fi friends between a Mac and a PC (online friends already work between them; ARCHITECTURE.md §7).
 - Meaning search: an ONNX sentence model behind `IMeaningEncoder`, once a model with a suitable
   licence is chosen.
