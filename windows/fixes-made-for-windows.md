@@ -21,6 +21,7 @@ privacy and installation checks below.
 - The first Debug run had 356 Core passes and 133 Services passes with one socket failure.
 - Final Debug and Release runs each passed 356 Core and 134 Services tests (490 total, zero failures and zero reported skips). Both used the real model and rendering options. The PowerShell script also stopped on a simulated native build failure and restored the caller's directory.
 - **Speech accuracy needs review.** Pocket TTS generated “Photosynthesis turns sunlight into chemical energy.” Moonshine recognized “sunlight” and “chemical energy” in both runs, meeting the existing assertions. Both transcriptions missed “photosynthesis”. Test subject vocabulary with real speakers before advertising offline recognition accuracy.
+- The first PR run exposed a missing Linux Skia native library in the portable Windows suite and a key-shaped Swift test fixture. Added the Linux test dependency and generated synthetic input for the existing rejection check. The repository key scan is unchanged.
 - Built x64 Debug packaged and unpackaged. Cross-built ARM64 Release unpackaged with zero warnings or errors. ARM64 hardware was unavailable.
 - Opened Settings signed out, Ask, Library, Notes, Practice, Exam plan and Friends. Switched between Online and Same Wi-Fi. Closing hid the window. A second launch exited with code 0 and reopened the original window. Confirmed the voice model loaded on restart.
 - Rendered and reviewed a contact sheet of 58 PNGs covering captions, overlays, marks and diagrams. These are off-screen renders.

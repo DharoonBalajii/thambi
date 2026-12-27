@@ -188,7 +188,7 @@ check(ThambiCloud.messagesURL(server: "https://api.example.com/?x=1") == nil, "q
 check(ThambiCloud.messagesURL(server: "ftp://api.example.com") == nil && ThambiCloud.messagesURL(server: "") == nil, "other schemes and empty refused")
 check(ThambiCloud.addressProblem("http://api.example.com")?.contains("https") == true && ThambiCloud.addressProblem("api.example.com") == nil, "address problem words")
 check(ThambiCloud.isPlausibleToken("thb_" + String(repeating: "aB3-_", count: 8) + "xyz"), "token shape accepted")
-check(!ThambiCloud.isPlausibleToken("sk-or-v1-abcdefabcdefabcdefabcdefabcdef"), "an OpenRouter key is not a cloud token")
+check(!ThambiCloud.isPlausibleToken("sk-or-v1-" + String(repeating: "a", count: 30)), "an OpenRouter key is not a cloud token")
 check(!ThambiCloud.isPlausibleToken("thb_short") && !ThambiCloud.isPlausibleToken("thb_" + String(repeating: "a", count: 30) + " x"), "short or spaced tokens refused")
 check(ThambiCloud.serverModel(for: "anthropic/claude-sonnet-5.5") == ThambiCloud.haikuModelID && ThambiCloud.serverModel(for: ThambiCloud.deepSeekModelID) == ThambiCloud.haikuModelID, "the app never picks the model: always the same placeholder")
 check(ThambiCloud.builtInServer == "https://api.dhelix.site" && ThambiCloud.messagesURL(server: ThambiCloud.builtInServer)?.absoluteString == "https://api.dhelix.site/v1/messages", "built-in server needs no setup")
