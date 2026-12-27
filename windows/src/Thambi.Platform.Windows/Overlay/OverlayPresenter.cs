@@ -17,7 +17,7 @@ namespace Thambi.Platform.Windows.Overlay;
 /// </summary>
 public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
 {
-    private const double FlightSeconds = 0.55;
+    private const double RevealSeconds = 0.20;
     private static readonly PointD CursorOffset = new(22, 20); // logical units right of and below the pointer
     private static readonly IntPtr TimerId = new(1);
 
@@ -31,15 +31,18 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
     private BuddyStatus _status = BuddyStatus.Idle;
     private double _statusSince;
     private double _level;
+    private double _displayLevel;
+    private double _lastTick;
+    private double _landedAt;
     private Flight? _flight;
     private (PointerScene Scene, MonitorInfo Monitor)? _pointing;
     private readonly List<(ScreenMark Mark, MonitorInfo Monitor)> _marks = [];
     private bool _marksDirty;
-    private string? _lastBuddyFrameKey;
+    private (int X, int Y, double Scale, BuddyStatus Status, int Level, PointerScene? Pointer)? _lastFrame;
     private bool _reduceMotion;
     private bool _visible = true;
 
-    private sealed record Flight(PointD From, Func<PointD> To, double Start, Action OnArrival);
+    private sealed record Flight(PointD From, Func<PointD> To, double Start, double Duration, Action OnArrival);
 
     public OverlayPresenter(IThambiLog? log = null)
     {
@@ -58,7 +61,7 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
     public void SetVisible(bool visible) => _thread.Post(() =>
     {
         _visible = visible;
-        _lastBuddyFrameKey = null;
+        _lastFrame = null;
     });
 
     public void SetStatus(BuddyStatus status) => _thread.Post(() =>
@@ -76,8 +79,11 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
         var monitor = new MonitorInfo(IntPtr.Zero, capture.MonitorBounds, capture.Scale, "");
         var scene = PointerScene.For(target.LocalPoint, target.Label, capture.LogicalSize, target.LayoutMap);
         var destination = monitor.ToPhysical(scene.Buddy);
-        _pointing = null;
-        StartFlight(() => destination, () => _pointing = (scene, monitor));
+        StartFlight(() => destination, () =>
+        {
+            _pointing = (scene, monitor);
+            _landedAt = Now;
+        });
     });
 
     public void ShowMark(ScreenMark mark, ScreenCapture capture) => _thread.Post(() =>
@@ -96,7 +102,6 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
     public void ReturnToCursor() => _thread.Post(() =>
     {
         if (_pointing is null && _flight is null) return;
-        _pointing = null;
         StartFlight(CursorAnchor, () => { });
     });
 
@@ -104,14 +109,19 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
 
     private void StartFlight(Func<PointD> to, Action onArrival)
     {
+        // Sample before clearing the old target, including when a flight is interrupted.
         var from = CurrentBuddyPhysical();
+        _pointing = null;
+        _lastFrame = null;
+        _reduceMotion = Monitors.ReduceMotion();
         if (_reduceMotion)
         {
             _flight = null;
             onArrival();
             return;
         }
-        _flight = new Flight(from, to, Now, onArrival);
+        var duration = Easing.FlightSeconds(from, to(), Monitors.At(from)?.Scale ?? 1);
+        _flight = new Flight(from, to, Now, duration, onArrival);
     }
 
     private static PointD CursorAnchor()
@@ -125,8 +135,7 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
     {
         if (_flight is { } flight)
         {
-            var t = Math.Clamp((Now - flight.Start) / FlightSeconds, 0, 1);
-            return Easing.Lerp(flight.From, flight.To(), Easing.InOutCubic(t));
+            return Easing.FlightPosition(flight.From, flight.To(), (Now - flight.Start) / flight.Duration);
         }
         if (_pointing is { } pointing) return pointing.Monitor.ToPhysical(pointing.Scene.Buddy);
         return CursorAnchor();
@@ -147,7 +156,13 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
 
     private void Tick()
     {
-        if (_flight is { } flight && Now - flight.Start >= FlightSeconds)
+        var now = Now;
+        var elapsed = now - _lastTick;
+        _lastTick = now;
+        // Fast attack, softer release. Use elapsed time so skipped ticks don't change the response.
+        _displayLevel = _reduceMotion || _status != BuddyStatus.Listening ? 0 :
+            _displayLevel + (_level - _displayLevel) * (1 - Math.Exp(-elapsed / (_level > _displayLevel ? 0.035 : 0.12)));
+        if (_flight is { } flight && now - flight.Start >= flight.Duration)
         {
             _flight = null;
             flight.OnArrival();
@@ -163,7 +178,7 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
         if (!_visible && _pointing is null && _flight is null && _status == BuddyStatus.Idle)
         {
             _buddyWindow.Hide();
-            _lastBuddyFrameKey = null;
+            _lastFrame = null;
             return;
         }
         var physical = CurrentBuddyPhysical();
@@ -172,26 +187,41 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
 
         var local = monitor.ToLocal(physical);
         var pointer = _flight is null ? _pointing?.Scene : null;
-        var animating = _flight is not null || (!_reduceMotion && _status is BuddyStatus.Thinking or BuddyStatus.Listening);
-        var key = $"{physical.X:F1},{physical.Y:F1}|{monitor.Scale}|{_status}|{(pointer is null ? "" : "p")}|{_level:F2}";
-        if (!animating && key == _lastBuddyFrameKey) return;
-        _lastBuddyFrameKey = key;
-
+        var reveal = pointer is null || _reduceMotion ? 1 : Math.Clamp((Now - _landedAt) / RevealSeconds, 0, 1);
+        var animating = reveal < 1 || (!_reduceMotion && _status == BuddyStatus.Thinking);
         var region = OverlayFrame.RegionFor(local, pointer, []);
+        var origin = monitor.ToPhysical(new PointD(region.X, region.Y));
+        var x = (int)Math.Round(origin.X);
+        var y = (int)Math.Round(origin.Y);
+        var level = (int)Math.Round(_displayLevel * 1000);
+        var key = (x, y, monitor.Scale, _status, level, pointer);
+        if (!animating && _lastFrame is { } previous)
+        {
+            if (previous == key) return;
+            // A moving cursor or a flight changes only the position of a static face.
+            // Reuse the layered window's pixels until the artwork or DPI changes.
+            if (pointer is null && previous.Pointer is null && previous.Scale == monitor.Scale &&
+                previous.Status == _status && previous.Level == level && _buddyWindow.Move(x, y))
+            {
+                _lastFrame = key;
+                return;
+            }
+        }
         var frame = new OverlayFrame
         {
             Region = region,
             Scale = monitor.Scale,
             Buddy = local,
             Status = _status,
-            ListeningLevel = _level,
+            ListeningLevel = _reduceMotion ? 0.10 : _displayLevel,
+            PointerProgress = reveal,
             Pointer = pointer,
             AnimationTime = Now - _statusSince,
             ReduceMotion = _reduceMotion,
         };
         using var bitmap = OverlayRenderer.Render(frame);
-        var origin = monitor.ToPhysical(new PointD(region.X, region.Y));
-        _buddyWindow.Show(bitmap, (int)Math.Round(origin.X), (int)Math.Round(origin.Y));
+        _buddyWindow.Show(bitmap, x, y);
+        _lastFrame = animating ? null : key;
     }
 
     private void DrawMarks()
@@ -207,12 +237,14 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
         {
             if (!_markWindows.TryGetValue(bounds, out var window)) _markWindows[bounds] = window = new LayeredWindow();
             var monitor = marks[0].Monitor;
-            var region = OverlayFrame.RegionFor(null, null, marks.Select(m => m.Mark));
+            var screen = new SizeD(bounds.Width / monitor.Scale, bounds.Height / monitor.Scale);
+            var placed = OverlayFrame.LayoutMarks(marks.Select(m => m.Mark).ToList(), screen);
+            var region = OverlayFrame.RegionFor(null, null, placed);
             using var bitmap = OverlayRenderer.Render(new OverlayFrame
             {
                 Region = region,
                 Scale = monitor.Scale,
-                Marks = marks.Select(m => m.Mark).ToList(),
+                Marks = placed,
                 ReduceMotion = _reduceMotion,
             });
             var origin = monitor.ToPhysical(new PointD(region.X, region.Y));

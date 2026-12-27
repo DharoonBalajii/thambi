@@ -16,15 +16,43 @@ privacy and installation checks below.
 | The real speech test returned early on Windows. | Include the x64 native engine in Windows tests and allow the optional model test to run. Missing model folders fail when a test root is specified. |
 | The original MSIX command required a separate .NET Desktop Runtime. | The documented x64 publish command bundles .NET. The manifest still requires Microsoft.WindowsAppRuntime.1.8. |
 
+## Windows animation and rendering
+
+| Interaction | Windows implementation |
+| --- | --- |
+| Moving between pages | WinUI entrance transitions, with transitions suppressed when Windows animations are off. |
+| Following the cursor | Win32 moves the existing layered window when only its position changes. Changes to DPI, status or artwork trigger a redraw. |
+| Flying to a target | Sample the current position before clearing it. Use a distance-dependent 180–520 ms flight with zero acceleration at each endpoint, then a 200 ms Skia arrow extension and label fade. Reduced motion goes straight to the final state. |
+| Listening | Smooth microphone levels with a 35 ms attack and 120 ms release. Reduced motion keeps the bars still. |
+| Marking a screen | Place labels above, below or beside each shape, minimizing overlaps and keeping text on screen. Truncate long labels at grapheme boundaries. |
+| 3D illustration | The existing Skia scene renderer now targets up to 60 updates per second instead of 20. Skip busy ticks, discard superseded frames and write pixels without allocating a managed bitmap copy each frame. |
+
+The Windows implementation uses WinUI, Win32 and Skia in place of SwiftUI, AppKit and SceneKit.
+Verified navigation through Settings, Ask, Practice and Notes after enabling transitions.
+Off-screen tests cover 24 arrow directions, interrupted flight geometry, five arrival frames,
+reduced motion, edge labels, overlapping shapes, an unlabeled circle, a long label and an
+underline at 100%, 125%, 150% and 200% scaling. Live multi-display timing and 3D frame rates
+still require profiling on target hardware.
+
+Local Release microbenchmark at 150% scaling, 40 warm-up frames and 500 timed frames per case.
+The timer covered Skia rendering and bitmap disposal with pointer progress cycling over 16 steps.
+
+| Scene | Median | 95th percentile |
+| --- | ---: | ---: |
+| Submit pointer in its own bounds | 0.247 ms | 0.420 ms |
+| 640 × 360 logical pixels, same pointer plus labeled box, circle and underline | 1.792 ms | 2.639 ms |
+
+These measurements exclude window presentation, capture, inference and input latency.
+
 ## Local evidence
 
 - The first Debug run had 356 Core passes and 133 Services passes with one socket failure.
-- Final Debug and Release runs each passed 356 Core and 134 Services tests (490 total, zero failures and zero reported skips). Both used the real model and rendering options. The PowerShell script also stopped on a simulated native build failure and restored the caller's directory.
-- **Speech accuracy needs review.** Pocket TTS generated “Photosynthesis turns sunlight into chemical energy.” Moonshine recognized “sunlight” and “chemical energy” in both runs, meeting the existing assertions. Both transcriptions missed “photosynthesis”. Test subject vocabulary with real speakers before advertising offline recognition accuracy.
+- The expanded Debug and Release suites each passed 356 Core and 145 Services tests (501 total). The default suite omits optional model inference. The PowerShell script also stopped on a simulated native build failure and restored the caller's directory.
+- **Offline speech is inconsistent.** With models enabled, three of four round trips passed the keyword checks. One failed because “sunlight” became “some light”. All four missed “photosynthesis” at the start of “Photosynthesis turns sunlight into chemical energy.” The assertions remain unchanged. Test subject vocabulary with real speakers and isolate synthesis from recognition before launch.
 - The first PR run exposed a missing Linux Skia native library in the portable Windows suite and a key-shaped Swift test fixture. Added the Linux test dependency and generated synthetic input for the existing rejection check. The repository key scan is unchanged.
 - Built x64 Debug packaged and unpackaged. Cross-built ARM64 Release unpackaged with zero warnings or errors. ARM64 hardware was unavailable.
 - Opened Settings signed out, Ask, Library, Notes, Practice, Exam plan and Friends. Switched between Online and Same Wi-Fi. Closing hid the window. A second launch exited with code 0 and reopened the original window. Confirmed the voice model loaded on restart.
-- Rendered and reviewed a contact sheet of 58 PNGs covering captions, overlays, marks and diagrams. These are off-screen renders.
+- Rendered 67 PNGs and reviewed a contact sheet of the initial 58 images covering captions, overlays, marks and diagrams. These are off-screen renders.
 - Published unsigned x64 Release MSIX. Inspected the manifest and archive for the executable, .NET runtime, Skia, ONNX, reference WAV, icon and license notices. No symbols package was produced because mspdbcmf.exe was unavailable.
 
 ## Reproduce from the windows directory

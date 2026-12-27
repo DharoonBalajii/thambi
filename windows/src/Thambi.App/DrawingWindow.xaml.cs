@@ -41,8 +41,12 @@ public sealed partial class DrawingWindow : Window
         AppWindow.Resize(new global::Windows.Graphics.SizeInt32(620, 520));
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = true;
         _timer = DispatcherQueue.CreateTimer();
-        _timer.Interval = TimeSpan.FromMilliseconds(50);
-        _timer.Tick += (_, _) => Render();
+        _timer.Interval = TimeSpan.FromSeconds(1.0 / 60);
+        _timer.Tick += (_, _) =>
+        {
+            // Skip busy frames instead of queuing another render behind a slow one.
+            if (!_isRendering) Render();
+        };
         AppWindow.Closing += (window, args) =>
         {
             // Hidden, not closed: the next drawing opens in the same place.
@@ -97,10 +101,12 @@ public sealed partial class DrawingWindow : Window
                 if (scene is not null && _mayAnimate) scene.SetTime(time);
                 return DrawingRenderer.Render(drawing, size, new DrawingRenderer.Options { IsDark = isDark, Scale = scale, PartsShown = parts, Camera = camera }, scene);
             });
+            if (!_isShown || scene != _scene || drawing != _board.Drawing) return;
             var picture = Picture.Source as WriteableBitmap;
             if (picture is null || picture.PixelWidth != bitmap.Width || picture.PixelHeight != bitmap.Height)
                 picture = new WriteableBitmap(bitmap.Width, bitmap.Height);
-            bitmap.Bytes.CopyTo(picture.PixelBuffer);
+            // Avoid allocating a full managed pixel array on every animation frame.
+            using (var pixels = picture.PixelBuffer.AsStream()) pixels.Write(bitmap.GetPixelSpan());
             picture.Invalidate();
             Picture.Source = picture;
             Picture.Width = size.Width;

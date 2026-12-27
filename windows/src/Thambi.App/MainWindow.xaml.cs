@@ -1,6 +1,7 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
 using Thambi.App.Pages;
 using Thambi.Platform.Windows.Hosting;
 
@@ -87,6 +88,11 @@ public sealed partial class MainWindow : Window
             "settings" => typeof(SettingsPage),
             _ => typeof(AskPage),
         };
-        if (ContentFrame.CurrentSourcePageType != page) ContentFrame.Navigate(page, this);
+        if (ContentFrame.CurrentSourcePageType == page) return;
+        NavigationTransitionInfo transition = new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled
+            ? new EntranceNavigationTransitionInfo()
+            : new SuppressNavigationTransitionInfo();
+        ContentFrame.Navigate(page, this, transition);
+        ContentFrame.BackStack.Clear();
     }
 }

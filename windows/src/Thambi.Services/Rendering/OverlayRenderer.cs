@@ -20,6 +20,7 @@ public sealed record OverlayFrame
     public double ListeningLevel { get; init; }
     /// <summary>The pointer to draw (arrow and label); null while the mascot is flying or resting.</summary>
     public PointerScene? Pointer { get; init; }
+    public double PointerProgress { get; init; } = 1;
     public IReadOnlyList<ScreenMark> Marks { get; init; } = [];
     /// <summary>Seconds since the status began, for the thinking spinner. Ignored when <see cref="ReduceMotion"/>.</summary>
     public double AnimationTime { get; init; }
@@ -36,10 +37,47 @@ public sealed record OverlayFrame
         return region ?? new RectD(0, 0, 1, 1);
     }
 
-    public static RectD MarkBounds(ScreenMark mark) =>
-        new RectD(mark.LocalRect.X, mark.LocalRect.Y - (string.IsNullOrEmpty(mark.Label) ? 0 : 26), Math.Max(mark.LocalRect.Width, MarkLabelWidth(mark.Label)), mark.LocalRect.Height + (string.IsNullOrEmpty(mark.Label) ? 0 : 26)).Inflate(8);
+    public static RectD MarkBounds(ScreenMark mark) => string.IsNullOrEmpty(mark.Label)
+        ? mark.LocalRect.Inflate(8)
+        : mark.LocalRect.Union(LabelBounds(mark)).Inflate(8);
 
-    private static double MarkLabelWidth(string label) => string.IsNullOrEmpty(label) ? 0 : TargetArrowLayout.EstimatedBubbleSize(label).Width;
+    internal static RectD LabelBounds(ScreenMark mark)
+    {
+        if (mark.LabelRect is { } placed) return placed;
+        var size = TargetArrowLayout.EstimatedBubbleSize(mark.Label);
+        return new RectD(mark.LocalRect.X, mark.LocalRect.Y - size.Height - 8, size.Width, size.Height);
+    }
+
+    // Layout runs only when marks change. Prefer an unobstructed spot above the shape,
+    // then below or beside it, keeping labels inside this monitor even at high DPI.
+    public static IReadOnlyList<ScreenMark> LayoutMarks(IReadOnlyList<ScreenMark> marks, SizeD screen)
+    {
+        var occupied = marks.Select(m => m.LocalRect.Inflate(5)).ToList();
+        var result = new List<ScreenMark>(marks.Count);
+        foreach (var mark in marks)
+        {
+            if (string.IsNullOrEmpty(mark.Label)) { result.Add(mark); continue; }
+            var r = mark.LocalRect;
+            var size = TargetArrowLayout.EstimatedBubbleSize(mark.Label);
+            var width = Math.Min(size.Width, Math.Max(1, screen.Width - 8));
+            var height = size.Height;
+            RectD Fit(double x, double y) => new(
+                Math.Clamp(x, 4, Math.Max(4, screen.Width - width - 4)),
+                Math.Clamp(y, 4, Math.Max(4, screen.Height - height - 4)), width, height);
+            RectD[] candidates = [
+                Fit(r.X, r.Y - height - 8), Fit(r.X, r.Bottom + 10),
+                Fit(r.Right + 8, r.Center.Y - height / 2), Fit(r.Left - width - 8, r.Center.Y - height / 2)
+            ];
+            var best = candidates.MinBy(candidate => occupied.Sum(rect =>
+            {
+                var overlap = candidate.Intersect(rect);
+                return overlap.Width * overlap.Height;
+            }));
+            result.Add(mark with { LabelRect = best });
+            occupied.Add(best.Inflate(4));
+        }
+        return result;
+    }
 }
 
 /// <summary>
@@ -71,22 +109,38 @@ public static class OverlayRenderer
         canvas.Translate((float)-frame.Region.X, (float)-frame.Region.Y);
 
         foreach (var mark in frame.Marks) DrawMark(canvas, mark);
-        if (frame.Pointer is { } pointer) DrawArrow(canvas, pointer);
+        foreach (var mark in frame.Marks)
+            if (!string.IsNullOrEmpty(mark.Label)) DrawLabel(canvas, OverlayFrame.LabelBounds(mark), mark.Label);
+        var progress = frame.ReduceMotion ? 1 : Math.Clamp(frame.PointerProgress, 0, 1);
+        if (frame.Pointer is { } pointer)
+        {
+            var extension = 1 - Math.Pow(1 - Math.Min(1, progress / 0.8), 3);
+            DrawArrow(canvas, pointer, extension);
+        }
         if (frame.Buddy is { } buddy) DrawBuddy(canvas, buddy, frame);
-        if (frame.Pointer is { LabelRect: { } labelRect, Label: { } label }) DrawLabel(canvas, labelRect, label);
+        if (frame.Pointer is { LabelRect: { } labelRect, Label: { } label } && progress > 0.25)
+        {
+            var opacity = 1 - Math.Pow((1 - progress) / 0.75, 3);
+            canvas.Save();
+            canvas.Translate(0, (float)(4 * (1 - opacity)));
+            DrawLabel(canvas, labelRect, label, opacity);
+            canvas.Restore();
+        }
         return bitmap;
     }
 
-    private static void DrawArrow(SKCanvas canvas, PointerScene pointer)
+    private static void DrawArrow(SKCanvas canvas, PointerScene pointer, double extension)
     {
         var tail = new SKPoint((float)pointer.ArrowTail.X, (float)pointer.ArrowTail.Y);
-        var head = new SKPoint((float)pointer.ArrowHead.X, (float)pointer.ArrowHead.Y);
+        var tip = Easing.Lerp(pointer.ArrowTail, pointer.ArrowHead, extension);
+        var head = new SKPoint((float)tip.X, (float)tip.Y);
         var direction = head - tail;
         var length = direction.Length;
         if (length < 1) return;
         var unit = new SKPoint(direction.X / length, direction.Y / length);
         var normal = new SKPoint(-unit.Y, unit.X);
-        const float headLength = 12, headHalfWidth = 7;
+        var headLength = Math.Min(12, length);
+        var headHalfWidth = headLength * 7 / 12;
         var headBase = head - new SKPoint(unit.X * headLength, unit.Y * headLength);
 
         // A thin dark outline under the blue line keeps it readable on any background.
@@ -155,13 +209,13 @@ public static class OverlayRenderer
         canvas.DrawPath(arc, paint);
     }
 
-    private static void DrawLabel(SKCanvas canvas, RectD rect, string label)
+    private static void DrawLabel(SKCanvas canvas, RectD rect, string label, double opacity = 1)
     {
         var bubble = new SKRect((float)rect.Left, (float)rect.Top, (float)rect.Right, (float)rect.Bottom);
-        using var background = new SKPaint { IsAntialias = true, Color = LabelBackground, Style = SKPaintStyle.Fill };
+        using var background = new SKPaint { IsAntialias = true, Color = LabelBackground.WithAlpha((byte)(LabelBackground.Alpha * opacity)), Style = SKPaintStyle.Fill };
         canvas.DrawRoundRect(bubble, 8, 8, background);
         using var font = new SKFont(SKTypeface.Default, 11.5f) { Edging = SKFontEdging.Antialias };
-        using var text = new SKPaint { IsAntialias = true, Color = LabelText };
+        using var text = new SKPaint { IsAntialias = true, Color = LabelText.WithAlpha((byte)(255 * opacity)) };
         var shown = Ellipsized(label, font, bubble.Width - 16);
         var width = font.MeasureText(shown);
         var metrics = font.Metrics;
@@ -194,22 +248,21 @@ public static class OverlayRenderer
                 canvas.DrawOval(rect, stroke);
                 break;
         }
-        if (!string.IsNullOrEmpty(mark.Label))
-        {
-            var size = TargetArrowLayout.EstimatedBubbleSize(mark.Label);
-            DrawLabel(canvas, new RectD(mark.LocalRect.X, mark.LocalRect.Y - size.Height - 6, size.Width, size.Height), mark.Label);
-        }
     }
 
     private static string Ellipsized(string text, SKFont font, float maximumWidth)
     {
         if (font.MeasureText(text) <= maximumWidth) return text;
-        for (var length = text.Length - 1; length > 1; length--)
+        var starts = System.Globalization.StringInfo.ParseCombiningCharacters(text);
+        var low = 0;
+        var high = starts.Length;
+        while (low + 1 < high)
         {
-            var candidate = text[..length].TrimEnd() + "…";
-            if (font.MeasureText(candidate) <= maximumWidth) return candidate;
+            var mid = (low + high) / 2;
+            if (font.MeasureText(text[..starts[mid]] + "…") <= maximumWidth) low = mid;
+            else high = mid;
         }
-        return "…";
+        return low == 0 ? "…" : text[..starts[low]].TrimEnd() + "…";
     }
 }
 

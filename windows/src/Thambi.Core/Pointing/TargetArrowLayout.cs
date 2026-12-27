@@ -103,9 +103,28 @@ public static class TargetArrowLayout
         var halfWidth = bubbleSize.Width / 2;
         var halfHeight = bubbleSize.Height / 2;
         const double edgePadding = 8;
-        var raw = new PointD(buddy.X + away.X * (halfWidth + 12), buddy.Y + away.Y * (halfHeight + 10));
-        return new PointD(
-            Math.Clamp(raw.X, halfWidth + edgePadding, Math.Max(halfWidth + edgePadding, screenSize.Width - halfWidth - edgePadding)),
-            Math.Clamp(raw.Y, halfHeight + edgePadding, Math.Max(halfHeight + edgePadding, screenSize.Height - halfHeight - edgePadding)));
+        const double clearance = PointerScene.BuddySize / 2 + 8;
+        var xGap = halfWidth + clearance;
+        var yGap = halfHeight + clearance;
+        var left = halfWidth + edgePadding;
+        var right = Math.Max(left, screenSize.Width - left);
+        var top = halfHeight + edgePadding;
+        var bottom = Math.Max(top, screenSize.Height - top);
+        var x = Math.Clamp(buddy.X + away.X * xGap, left, right);
+        var y = Math.Clamp(buddy.Y + away.Y * yGap, top, bottom);
+        // Diagonal offsets alone let the bubble clip the face. Separate on one axis,
+        // leaving room for the label to settle and flipping at a monitor edge.
+        var above = buddy.Y - yGap;
+        var below = buddy.Y + yGap;
+        if (Math.Abs(away.Y) >= 0.5)
+        {
+            if (away.Y < 0 && above >= top) return new(x, above);
+            if (away.Y > 0 && below <= bottom) return new(x, below);
+        }
+        if (away.X < 0 && buddy.X - xGap >= left) return new(buddy.X - xGap, y);
+        if (away.X > 0 && buddy.X + xGap <= right) return new(buddy.X + xGap, y);
+        if (below <= bottom && (away.Y >= 0 || above < top)) return new(x, below);
+        if (above >= top) return new(x, above);
+        return new(x, y);
     }
 }

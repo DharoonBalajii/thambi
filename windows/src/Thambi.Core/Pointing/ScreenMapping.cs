@@ -35,7 +35,10 @@ public sealed record ScreenCapture(
 public sealed record ResolvedPointTarget(int MonitorIndex, PointD LocalPoint, string? Label, ScreenBusynessMap? LayoutMap);
 
 /// <summary>A box, underline or circle placed on a real monitor, in logical units from its top-left corner.</summary>
-public sealed record ScreenMark(int MonitorIndex, MarkKind Kind, RectD LocalRect, string Label);
+public sealed record ScreenMark(int MonitorIndex, MarkKind Kind, RectD LocalRect, string Label)
+{
+    public RectD? LabelRect { get; init; }
+}
 
 /// <summary>
 /// Port of CompanionManager.resolvePointTarget / resolveScreenMark (Mac): screenshot pixels to the
