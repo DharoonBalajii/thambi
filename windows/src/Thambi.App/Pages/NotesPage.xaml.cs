@@ -19,13 +19,18 @@ public sealed partial class NotesPage : Page
         Refresh();
     }
 
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        if (_window is not null) _window.NotesDraft = NotesBox.Text;
+    }
+
     public void Refresh()
     {
         var mode = App.Host.Settings.StudyMode;
         ModeHint.Text = mode.MayWrite()
             ? "Notes Thambi writes when you ask it to. Edit them, copy them, or keep them in your library."
             : $"Study mode is {mode.Title()}: Thambi explains but does not write notes for you. You can still type your own here and save them.";
-        NotesBox.Text = _window?.Notes.FirstOrDefault() ?? NotesBox.Text;
+        NotesBox.Text = _window?.NotesDraft ?? NotesBox.Text;
         SavedText.Text = "";
     }
 
@@ -33,7 +38,7 @@ public sealed partial class NotesPage : Page
     {
         var text = NotesBox.Text.Trim();
         if (text.Length == 0) return;
-        var firstLine = text.Split('\n')[0].TrimStart('#', '-', '*', ' ');
+        var firstLine = text.Split(['\r', '\n'], 2)[0].TrimStart('#', '-', '*', ' ');
         var title = firstLine.Length > 0 ? firstLine : "Note " + DateTime.Now.ToString("d MMM HH.mm");
         var path = App.Host.Library.SaveNote(title, text);
         SavedText.Text = "Saved as " + System.IO.Path.GetFileName(path);

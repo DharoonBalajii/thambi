@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Thambi.Services.Speech;
 using Thambi.Services.Transcription;
@@ -89,9 +90,9 @@ public sealed class LocalModelStoreTests : IDisposable
     }
 
     [Fact]
-    public void TheEngine_IsPresentInTheAppleSiliconTestBuild()
+    public void TheEngine_IsPresentOnSupportedTestPlatforms()
     {
-        if (OperatingSystem.IsMacOS() && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64)
+        if (LocalSpeechRoundTripTests.IsSupported)
             Assert.True(SpeechEngine.IsAvailable);
     }
 
@@ -139,19 +140,23 @@ public sealed class WavTests
 
 /// <summary>
 /// The real models, end to end: Thambi's voice says a sentence and Moonshine hears it back. Runs
-/// only on an Apple Silicon Mac with the models unpacked in THAMBI_TEST_MODELS (they are large and
-/// never committed); elsewhere it passes without doing anything.
+/// on Windows x64 and Apple Silicon with both models unpacked in THAMBI_TEST_MODELS.
 /// </summary>
 public sealed class LocalSpeechRoundTripTests
 {
+    internal static bool IsSupported =>
+        (OperatingSystem.IsWindows() && RuntimeInformation.ProcessArchitecture == Architecture.X64) ||
+        (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64);
+
     [Fact]
     public async Task ThambisVoice_IsUnderstoodByTheSpeechModel()
     {
         var root = Environment.GetEnvironmentVariable("THAMBI_TEST_MODELS");
-        if (string.IsNullOrEmpty(root) || !OperatingSystem.IsMacOS()) return;
+        if (string.IsNullOrEmpty(root) || !IsSupported) return;
         var voiceFolder = Path.Combine(root, LocalModels.PocketVoice.FolderName);
         var speechFolder = Path.Combine(root, LocalModels.Moonshine.FolderName);
-        if (!Directory.Exists(voiceFolder) || !Directory.Exists(speechFolder)) return;
+        Assert.True(Directory.Exists(voiceFolder), "Missing Pocket Voice model in THAMBI_TEST_MODELS.");
+        Assert.True(Directory.Exists(speechFolder), "Missing Moonshine model in THAMBI_TEST_MODELS.");
 
         using var voice = new PocketVoice(voiceFolder, Path.Combine(AppContext.BaseDirectory, "Voices", "marius.wav"));
         var started = DateTime.UtcNow;

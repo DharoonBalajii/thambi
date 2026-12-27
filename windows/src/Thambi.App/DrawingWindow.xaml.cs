@@ -40,6 +40,9 @@ public sealed partial class DrawingWindow : Window
         SetTitleBar(TitleText);
         AppWindow.Resize(new global::Windows.Graphics.SizeInt32(620, 520));
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = true;
+        _timer = DispatcherQueue.CreateTimer();
+        _timer.Interval = TimeSpan.FromMilliseconds(50);
+        _timer.Tick += (_, _) => Render();
         AppWindow.Closing += (window, args) =>
         {
             // Hidden, not closed: the next drawing opens in the same place.
@@ -48,9 +51,6 @@ public sealed partial class DrawingWindow : Window
             _isShown = false;
             _timer.Stop();
         };
-        _timer = DispatcherQueue.CreateTimer();
-        _timer.Interval = TimeSpan.FromMilliseconds(50);
-        _timer.Tick += (_, _) => Render();
         Root.ActualThemeChanged += (_, _) => Render();
         _board.Changed += isNew => DispatcherQueue.TryEnqueue(() => OnBoardChanged(isNew));
     }

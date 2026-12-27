@@ -15,9 +15,6 @@
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <!-- XAML-generated code has not been compiled yet (no Windows machine was available when this
-         was written). Turn this back on once `dotnet build` is clean on Windows: WINDOWS-CHECKLIST.md. -->
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <!-- `dotnet run -p:ThambiUnpackaged=true` runs without installing an MSIX (development). -->

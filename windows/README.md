@@ -8,8 +8,8 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 [ARCHITECTURE.md](ARCHITECTURE.md). What still has to be checked on a real PC is in
 [WINDOWS-CHECKLIST.md](WINDOWS-CHECKLIST.md).
 
-> **Status:** written and unit-tested on a Mac. The portable layers and the Windows platform
-> layer compile there and 466 tests pass. The app itself has not yet been built or run on Windows.
+> **Status:** Built and smoke-tested on Windows 11 x64. See the
+> [Windows test report](fixes-made-for-windows.md) for coverage and outstanding release checks.
 
 ## What it does today
 
@@ -61,10 +61,12 @@ set **Thambi.App** as the startup project and press F5 (Visual Studio deploys th
 the command line:
 
 ```powershell
-dotnet publish src/Thambi.App -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true
+dotnet publish src/Thambi.App -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:GenerateAppxPackageOnBuild=true
 ```
 
-A package needs a signing certificate whose subject matches `Publisher` in
+This bundles .NET. The package still requires Windows App Runtime 1.8.
+For local package inspection only, add `-p:AppxPackageSigningEnabled=false`.
+Installation needs a trusted signing certificate whose subject matches `Publisher` in
 `src/Thambi.App/Package.appxmanifest` before it can be installed.
 
 ### Keys

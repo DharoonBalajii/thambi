@@ -1,18 +1,15 @@
 # Windows checklist
 
-Everything here was written on a Mac. The portable layers and `Thambi.Platform.Windows` compile
-there and the unit tests pass, but **no Windows code has run and the WinUI project has not been
-compiled**. Work through this list on a real PC, in order; each step depends on the ones above it.
+See the [Windows test report](fixes-made-for-windows.md) for the tested environment.
+Repeat these checks on each release candidate. Unchecked items still need verification.
 Use a test Thambi Cloud token with a small daily allowance while doing it.
 
 ## 1. Build
 
-- [ ] `./scripts/test.ps1` passes (portable build, 453 tests, then the WinUI build).
-- [ ] `dotnet build src/Thambi.App -p:Platform=x64` has no errors. Expect small fixes in XAML or
-      code-behind: this is the first time the XAML compiler sees it. Most likely spots: the
-      `SelectorBar` on the Friends page (Windows App SDK 1.5 or later) and the code-built
-      `Pages/OnlineFriendsPanel.cs` used from XAML as `local:OnlineFriendsPanel`.
-- [ ] Once it is clean, set `TreatWarningsAsErrors` back to true in `src/Thambi.App/Thambi.App.csproj`.
+- [x] `./scripts/test.ps1` passes (portable build, tests, then the x64 WinUI build).
+- [x] The app inherits `TreatWarningsAsErrors` from Directory.Build.props.
+- [x] Type a multiline draft in Notes, visit Library and return to Notes. Both lines remain.
+- [x] Closing the study window hides it. Launching the executable again shows the same window.
 - [ ] `dotnet run --project src/Thambi.App -p:Platform=x64 -p:ThambiUnpackaged=true` opens the
       window and puts the mascot in the notification area. A second launch only brings the
       window forward.

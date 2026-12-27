@@ -11,7 +11,6 @@ public sealed partial class MainWindow : Window
 {
     private readonly ThambiHost _host;
     private bool _closingForReal;
-    private readonly List<string> _notes = [];
 
     public MainWindow(ThambiHost host)
     {
@@ -29,7 +28,8 @@ public sealed partial class MainWindow : Window
         Navigation.SelectedItem = host.IsCloudReady ? AskItem : SettingsItem;
     }
 
-    public IReadOnlyList<string> Notes => _notes;
+    // The frame recreates pages on navigation. Keep edits in memory until the window exits.
+    internal string NotesDraft { get; set; } = "";
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
@@ -59,7 +59,7 @@ public sealed partial class MainWindow : Window
 
     public void ShowNotes(string notes)
     {
-        _notes.Insert(0, notes);
+        NotesDraft = notes;
         if (ContentFrame.Content is NotesPage page) page.Refresh();
         else ShowNotice("Thambi wrote notes for you. Open Notes to see them.");
     }
@@ -77,7 +77,7 @@ public sealed partial class MainWindow : Window
 
     private void OnNavigationSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        var page = (args.SelectedItem as NavigationViewItem)?.Tag as string switch
+        var page = (args.SelectedItem as NavigationViewItem)?.Tag switch
         {
             "library" => typeof(LibraryPage),
             "notes" => typeof(NotesPage),
