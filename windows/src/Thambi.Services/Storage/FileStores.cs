@@ -58,6 +58,7 @@ public sealed record ThambiSettings
     public PushToTalkShortcutOption Shortcut { get; init; } = PushToTalkShortcut.Default;
     /// <summary>0.5x to 1.5x, applied at playback.</summary>
     public double VoiceSpeed { get; init; } = 1.0;
+    public string EnglishVoice { get; init; } = "calm";
     public Thambi.Core.Practice.ExplanationLevel ExplanationLevel { get; init; }
     public Thambi.Core.Practice.AnswerLanguage AnswerLanguage { get; init; }
     public bool CaptionsEnabled { get; init; }

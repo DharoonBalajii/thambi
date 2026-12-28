@@ -6,6 +6,14 @@ privacy and installation checks below.
 
 ## Study tools and performance
 
+### Smoother English speech
+
+- Settings offers a Calm preset, installed English voices, Windows default and Pocket for screen answers. Preview a voice before asking a question. Calm prefers Hazel and falls back when she is unavailable.
+- English Windows speech now trims excess silence at clip edges, keeps internal pauses and buffers up to two upcoming clips on a single WASAPI output. Captions and pointing actions fire when the audio reader reaches their clip. The playback speed setting also applies in Lite.
+- Six sample sentences on this PC gave mean adjacent quiet intervals of 897 ms before trimming and 305 ms after trimming with Calm Hazel. Susan measured 911 ms and 346 ms. This compares raw and processed Windows audio at a 0.4% amplitude threshold. It excludes network time, device latency and the old app's additional gap. It does not measure Pocket or Kokoro.
+- A WASAPI smoke test played three sentences with three caption callbacks and three cues. Cancellation during the first sentence prevented both later callbacks. The test did not measure visual timing with a camera.
+- Two push-to-talk attempts hit a cloud recognition error before falling back. After a failed connection Thambi uses its fallback recognizer for two minutes before retrying. Cancelling a question does not trigger this delay.
+
 ### Voice preview
 
 The new x64 Voice page combines Silero, streaming Zipformer, Moonshine final recognition and local playback. Windows speech is the default after measuring Kokoro on this machine. Voice includes an offline mic check and a text-only Cloud session. Release checks passed 374 Core, 162 Services and 3 Windows integration tests. See the [benchmark](tools/VoiceBench/README.md) for 30 synthetic utterances, the model comparisons and live hardware checks still needed.

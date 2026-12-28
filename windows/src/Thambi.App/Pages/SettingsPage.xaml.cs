@@ -10,6 +10,7 @@ using Thambi.Core.Input;
 using Thambi.Core.Library;
 using Thambi.Core.Practice;
 using Thambi.Services.Speech;
+using Thambi.Platform.Windows.Speech;
 
 namespace Thambi.App.Pages;
 
@@ -29,6 +30,7 @@ public sealed partial class SettingsPage : Page
         [(DictationCleanupMode.Off, "Off"), (DictationCleanupMode.Simple, "Simple"), (DictationCleanupMode.Ai, "AI")];
 
     private bool _loading = true;
+    private CancellationTokenSource? _preview;
 
     public SettingsPage()
     {
@@ -57,9 +59,27 @@ public sealed partial class SettingsPage : Page
         };
         Unloaded += (_, _) =>
         {
+            _preview?.Cancel();
             App.Host.SpeechDownloadProgress -= OnModelProgress;
             App.Host.SpeechDownloadsFinished -= OnModelsFinished;
         };
+        using (var calm = ContinuousVoice.Create(ContinuousVoice.Calm, 1))
+        {
+            var voices = new List<(string Id, string Label)>
+            {
+                (ContinuousVoice.Calm, $"Calm · {calm.Voice.DisplayName}"),
+                (ContinuousVoice.Default, "Windows default"),
+                (ContinuousVoice.Pocket, "Pocket · screen answers")
+            };
+            voices.AddRange(ContinuousVoice.English.Select(v => (v.Id, $"{v.DisplayName} · {v.Language}")));
+            EnglishVoiceBox.ItemsSource = voices.Select(v => v.Label).ToArray();
+            EnglishVoiceBox.SelectedIndex = Math.Max(0, voices.FindIndex(v => v.Id == settings.EnglishVoice));
+            EnglishVoiceBox.SelectionChanged += (_, _) =>
+            {
+                var index = EnglishVoiceBox.SelectedIndex;
+                if (index >= 0) App.Host.Settings.Update(s => s with { EnglishVoice = voices[index].Id });
+            };
+        }
         SpeedSlider.Value = settings.VoiceSpeed;
         SpeedText.Text = settings.VoiceSpeed.ToString("0.00", CultureInfo.InvariantCulture) + "×";
         OnDeviceToggle.IsOn = settings.QuestionSpeechOnDevice;
@@ -321,6 +341,18 @@ public sealed partial class SettingsPage : Page
         ModeExplanation.Text = mode.Explanation();
         if (_loading) return;
         App.Host.Settings.Update(s => s with { StudyMode = mode });
+    }
+
+    private async void OnPreviewVoice(object sender, RoutedEventArgs e)
+    {
+        if (_preview is not null) { _preview.Cancel(); return; }
+        using var stop = new CancellationTokenSource();
+        _preview = stop;
+        PreviewVoice.Content = "Stop preview";
+        try { await App.Host.PreviewVoiceAsync(stop.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception) { SpeedText.Text = "Voice unavailable. Check your output device."; }
+        finally { _preview = null; PreviewVoice.Content = "Preview voice"; }
     }
 
     private void OnSpeedChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)

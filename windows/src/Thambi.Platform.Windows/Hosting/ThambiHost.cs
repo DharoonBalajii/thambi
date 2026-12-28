@@ -60,6 +60,15 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public ControlAgent Control { get; }
     private CancellationTokenSource? _live;
 
+    public async Task PreviewVoiceAsync(CancellationToken token)
+    {
+        var settings = Settings.Current;
+        using var preview = new WindowsSpeechOutput(PocketVoiceIfReady, () => settings.VoiceSpeed,
+            Log, english: () => settings.EnglishVoice);
+        const string line = "Let's take this one step at a time. There's no rush.";
+        await preview.SpeakAsync([new(line, line, 0, null)], token);
+    }
+
     public async Task RunVoiceAsync(bool neural, bool headset, bool localCheck, Action<VoiceField, string> update,
         CancellationToken token)
     {
@@ -76,7 +85,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
                 throw new IOException("Moonshine unavailable.");
             }
             _moonshine.WarmUp();
-            var live = new LiveVoiceSession(Path.Combine(Paths.Root, "Models", "Live"), _model, _moonshine);
+            var live = new LiveVoiceSession(Path.Combine(Paths.Root, "Models", "Live"), _model, _moonshine,
+                Settings.Current.EnglishVoice, Settings.Current.VoiceSpeed);
             await live.RunAsync(neural, headset, localCheck, update, stop.Token).ConfigureAwait(false);
         }
         finally { Interlocked.CompareExchange(ref _live, null, stop); }
@@ -173,7 +183,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         // student installs nothing. Until they are here, the Windows voice and recogniser are used.
         _models = new LocalModelStore(Path.Combine(Paths.Root, "Models"), Log);
         _moonshine = new MoonshineTranscriber(() => SpeechEngine.IsAvailable ? _models.ReadyPath(LocalModels.Moonshine) : null, Log);
-        _speech = new WindowsSpeechOutput(PocketVoiceIfReady, () => Settings.Current.VoiceSpeed, Log, () => Settings.Current.AnswerLanguage);
+        _speech = new WindowsSpeechOutput(PocketVoiceIfReady, () => Settings.Current.VoiceSpeed, Log,
+            () => Settings.Current.AnswerLanguage, () => Settings.Current.EnglishVoice);
         _capturer = new WindowsScreenCapturer(Log, () => new PrivacyRules(Settings.Current.NeverCaptureApps, Settings.Current.LeaveOutPrivateWindows));
         _overlay = new OverlayPresenter(Log);
         _sketches = new SketchSurface(Log);
@@ -376,8 +387,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         if (!SpeechEngine.IsAvailable) { Log.Info("This build has no on-device speech engine; the Windows voice and recogniser are used."); return; }
         try
         {
-            await _models.EnsureAsync(LocalModels.PocketVoice).ConfigureAwait(false);
             await _models.EnsureAsync(LocalModels.Moonshine).ConfigureAwait(false);
+            await _models.EnsureAsync(LocalModels.PocketVoice).ConfigureAwait(false);
         }
         catch (Exception error) { Log.Warn($"Fetching speech models failed: {error.GetType().Name}"); }
         finally { SpeechDownloadsFinished?.Invoke(); }

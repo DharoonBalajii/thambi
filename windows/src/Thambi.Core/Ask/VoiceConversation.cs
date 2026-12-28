@@ -47,7 +47,18 @@ public sealed class VoiceConversation(IAnswerModel model)
         }
     }
 
-    public async Task RespondAsync(string question, Func<string, CancellationToken, Task> speak,
+    public Task RespondAsync(string question, Func<string, CancellationToken, Task> speak,
+        Action<long, string> display, CancellationToken session) =>
+        RespondStreamAsync(question, async (sentences, token) =>
+        {
+            await foreach (var part in sentences.WithCancellation(token).ConfigureAwait(false))
+            {
+                token.ThrowIfCancellationRequested();
+                await speak(part, token).ConfigureAwait(false);
+            }
+        }, display, session);
+
+    public async Task RespondStreamAsync(string question, Func<IAsyncEnumerable<string>, CancellationToken, Task> play,
         Action<long, string> display, CancellationToken session)
     {
         using var current = CancellationTokenSource.CreateLinkedTokenSource(session);
@@ -73,12 +84,7 @@ public sealed class VoiceConversation(IAnswerModel model)
         {
             try
             {
-                await foreach (var part in queue.Reader.ReadAllAsync(token).ConfigureAwait(false))
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (id != Turn) return;
-                    await speak(part, token).ConfigureAwait(false);
-                }
+                await play(queue.Reader.ReadAllAsync(token), token).ConfigureAwait(false);
             }
             catch { current.Cancel(); throw; }
         }

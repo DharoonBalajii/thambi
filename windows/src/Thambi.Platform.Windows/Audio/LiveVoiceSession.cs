@@ -5,6 +5,7 @@ using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using Thambi.Core;
 using Thambi.Core.Ask;
+using Thambi.Core.Speech;
 using Thambi.Platform.Windows.Speech;
 using Thambi.Services.Speech;
 using Thambi.Services.Transcription;
@@ -14,7 +15,8 @@ namespace Thambi.Platform.Windows.Audio;
 public enum VoiceField { Status, Question, Answer }
 
 /// <summary>One visible, user-started conversation. The microphone never waits on inference.</summary>
-public sealed class LiveVoiceSession(string root, IAnswerModel model, MoonshineTranscriber finalizer)
+public sealed class LiveVoiceSession(string root, IAnswerModel model, MoonshineTranscriber finalizer,
+    string voiceId, double speed)
 {
     private readonly VoiceConversation _conversation = new(model);
     private long _mutedUntil;
@@ -38,7 +40,6 @@ public sealed class LiveVoiceSession(string root, IAnswerModel model, MoonshineT
             var sample = kokoro.Generate("Ready to begin.", token);
             useKokoro = clock.Elapsed.TotalSeconds < sample.Samples.Length * .9 / sample.Rate;
         }
-        using var lite = new WindowsSpeechOutput(() => null, () => 1);
         using var mic = new WasapiMicrophone();
         var input = Channel.CreateBounded<byte[]>(new BoundedChannelOptions(64)
             { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
@@ -51,19 +52,37 @@ public sealed class LiveVoiceSession(string root, IAnswerModel model, MoonshineT
         var pending = new List<Task>();
         var ready = localCheck ? "Listening · local mic test" :
             useKokoro ? "Listening · Kokoro" : "Listening · Windows voice";
-        async Task Speak(string text, CancellationToken ct)
+        static async IAsyncEnumerable<SpeechChunk> Chunks(IAsyncEnumerable<string> parts)
         {
-            ct.ThrowIfCancellationRequested();
-            var audio = useKokoro ? kokoro!.Generate(text, ct) : default;
-            ct.ThrowIfCancellationRequested();
-            Status("Speaking");
-            Volatile.Write(ref _mutedUntil, long.MaxValue);
+            await foreach (var text in parts.ConfigureAwait(false))
+                yield return new SpeechChunk(text, text, 0, null);
+        }
+        async Task Speak(IAsyncEnumerable<string> parts, CancellationToken ct)
+        {
+            bool speaking = false;
+            void Started(string _)
+            {
+                if (speaking || ct.IsCancellationRequested) return;
+                speaking = true;
+                Status("Speaking");
+                Volatile.Write(ref _mutedUntil, long.MaxValue);
+            }
             try
             {
-                if (useKokoro) await PlayAsync(audio.Samples, audio.Rate, ct).ConfigureAwait(false);
-                else await lite.SpeakAsync([new(text, text, 0, null)], ct).ConfigureAwait(false);
+                if (!useKokoro)
+                {
+                    await ContinuousVoice.PlayAsync(Chunks(parts), voiceId == ContinuousVoice.Pocket ? ContinuousVoice.Calm : voiceId,
+                        speed, Started, ct).ConfigureAwait(false);
+                    return;
+                }
+                await foreach (var text in parts.WithCancellation(ct).ConfigureAwait(false))
+                {
+                    var audio = kokoro!.Generate(text, ct);
+                    Started(text);
+                    await PlayAsync(audio.Samples, audio.Rate, ct).ConfigureAwait(false);
+                }
             }
-            finally { Volatile.Write(ref _mutedUntil, Environment.TickCount64 + 240); }
+            finally { if (speaking) Volatile.Write(ref _mutedUntil, Environment.TickCount64 + 180); }
         }
         async Task Answer(string question)
         {
@@ -76,7 +95,7 @@ public sealed class LiveVoiceSession(string root, IAnswerModel model, MoonshineT
                     return;
                 }
                 Status("Thinking");
-                await _conversation.RespondAsync(question, Speak, (id, text) =>
+                await _conversation.RespondStreamAsync(question, Speak, (id, text) =>
                 {
                     if (id == _conversation.Turn) update(VoiceField.Answer, text);
                 }, token).ConfigureAwait(false);

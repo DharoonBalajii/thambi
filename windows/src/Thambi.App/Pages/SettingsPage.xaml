@@ -74,6 +74,9 @@
             <ComboBox x:Name="LevelBox" Header="Teaching style" MinWidth="260" />
             <ComboBox x:Name="LanguageBox" Header="Explanation language" MinWidth="260"/>
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="For Tamil and Hindi, Thambi uses a matching Windows voice when installed. The bundled voice and offline recognition are optimized for English."/>
+            <ComboBox x:Name="EnglishVoiceBox" Header="English voice" MinWidth="280" />
+            <Button x:Name="PreviewVoice" Content="Preview voice" Click="OnPreviewVoice"/>
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Used for screen answers and Lite voice. Pocket is for screen answers only. Balanced can switch to Kokoro."/>
             <Slider x:Name="SpeedSlider" Header="Voice speed" Minimum="0.5" Maximum="1.5" StepFrequency="0.05" ValueChanged="OnSpeedChanged" MaxWidth="320" HorizontalAlignment="Left" />
             <TextBlock x:Name="SpeedText" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
 

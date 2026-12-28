@@ -10,8 +10,7 @@ using Windows.Storage.Streams;
 namespace Thambi.Platform.Windows.Speech;
 
 /// <summary>
-/// Thambi's voice: Pocket TTS on this PC once its model has been fetched (it is fetched by itself
-/// the first time Thambi runs), otherwise the Windows voice (SpeechSynthesizer, free, on-device).
+/// Local Windows speech with continuous playback for English. Pocket remains selectable.
 /// Chunks play one after another; each chunk's action (point, mark) fires as it starts, and the
 /// next chunk is synthesised while the current one plays so there is no gap.
 /// </summary>
@@ -27,8 +26,12 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
     private CancellationTokenSource? _current;
     private bool _voiceFailed;
 
-    public WindowsSpeechOutput(Func<PocketVoice?> voice, Func<double> speed, IThambiLog? log = null, Func<AnswerLanguage>? language = null)
+    private readonly Func<string> _english;
+
+    public WindowsSpeechOutput(Func<PocketVoice?> voice, Func<double> speed, IThambiLog? log = null,
+        Func<AnswerLanguage>? language = null, Func<string>? english = null)
     {
+        _english = english ?? (() => ContinuousVoice.Pocket);
         _language = language ?? (() => AnswerLanguage.Automatic);
         _voice = voice;
         _speed = speed;
@@ -41,6 +44,21 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
     /// <summary>Loads the voice while the student is still talking.</summary>
     public void WarmUp()
     {
+        var choice = _english();
+        if (choice != ContinuousVoice.Pocket)
+        {
+            if (Interlocked.Exchange(ref _warming, 1) == 0)
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        using var synth = ContinuousVoice.Create(choice, _speed());
+                        await ContinuousVoice.RenderAsync(synth, "Ready.", false, default).ConfigureAwait(false);
+                    }
+                    catch (Exception) { Interlocked.Exchange(ref _warming, 0); }
+                });
+            return;
+        }
         if (_voice() is not { } voice || _voiceFailed) return;
         _ = Task.Run(() =>
         {
@@ -48,6 +66,8 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
             catch (Exception error) { _voiceFailed = true; _log.Warn($"Thambi's voice could not load, using the Windows voice: {error.GetType().Name}"); }
         });
     }
+
+    private int _warming;
 
     public void Stop()
     {
@@ -73,6 +93,24 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
         Task<IRandomAccessStream>? next = null;
         try
         {
+            var choice = _english();
+            if (choice != ContinuousVoice.Pocket && _language() is AnswerLanguage.Automatic or AnswerLanguage.English)
+            {
+                var started = false;
+                try
+                {
+                    await ContinuousVoice.PlayAsync(Sequence(chunks), choice, _speed(), caption =>
+                    {
+                        started = true;
+                        CaptionChanged?.Invoke(caption);
+                    }, token).ConfigureAwait(false);
+                    return;
+                }
+                catch (Exception error) when (!started && !token.IsCancellationRequested)
+                {
+                    _log.Warn($"Continuous voice unavailable, using fallback: {error.GetType().Name}");
+                }
+            }
             next = SynthesizeAsync(chunks[0].Text, token);
             for (var i = 0; i < chunks.Count; i++)
             {
@@ -102,6 +140,12 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
             }
             source.Dispose();
         }
+    }
+
+    private static async IAsyncEnumerable<SpeechChunk> Sequence(IReadOnlyList<SpeechChunk> chunks)
+    {
+        await Task.CompletedTask;
+        foreach (var chunk in chunks) yield return chunk;
     }
 
     private static async Task DisposePrefetchAsync(Task<IRandomAccessStream> pending)

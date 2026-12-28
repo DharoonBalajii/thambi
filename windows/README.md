@@ -40,6 +40,8 @@ Settings includes explanation depth, language, optional target snapping and low-
 
 ### Voice preview for Windows x64
 
+In **Settings → English voice**, use **Preview voice** to compare the installed voices. Calm prefers Microsoft Hazel, then another installed female English voice, then the Windows default. Calm slightly lowers pitch and pace. The speed slider still applies. Lite and English screen answers use one continuous playback stream per answer. Pocket remains selectable for screen answers.
+
 Open **Voice** and choose **Test mic locally** to see your transcript without a Cloud account. Sign in for **Start voice**. Lite uses Windows speech. Balanced tests Kokoro first. Use headphones to interrupt by speaking. On speakers, listening pauses during playback. Escape ends the session. The Voice page sends only text to the answer service. Existing push-to-talk and screen answers keep their own settings.
 
 Read the [voice benchmark and remaining checks](tools/VoiceBench/README.md).
