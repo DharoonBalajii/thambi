@@ -38,6 +38,12 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 
 Settings includes explanation depth, language, optional target snapping and low-power mode.
 
+### Voice preview for Windows x64
+
+Open **Voice** and choose **Test mic locally** to see your transcript without a Cloud account. Sign in for **Start voice**. Lite uses Windows speech. Balanced tests Kokoro first. Use headphones to interrupt by speaking. On speakers, listening pauses during playback. Escape ends the session. The Voice page sends only text to the answer service. Existing push-to-talk and screen answers keep their own settings.
+
+Read the [voice benchmark and remaining checks](tools/VoiceBench/README.md).
+
 ### Ask from a browser
 
 Sign in through Settings. Under **Shortcut → Ctrl + Enter in browsers**, choose **Answer the visible question**. In Chrome, Edge, Firefox, Brave, Vivaldi or Opera, focus a regular page and press **Ctrl + Enter**. Thambi sends an image of the browser area on its main display to Thambi Cloud and shows the answer in Ask. Keep sensitive content and floating windows out of that area. Press Escape to cancel.

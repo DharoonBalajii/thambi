@@ -58,6 +58,35 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
 
     /// <summary>"Do it for me". The card listens to it.</summary>
     public ControlAgent Control { get; }
+    private CancellationTokenSource? _live;
+
+    public async Task RunVoiceAsync(bool neural, bool headset, bool localCheck, Action<VoiceField, string> update,
+        CancellationToken token)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (Interlocked.CompareExchange(ref _live, stop, null) != null) throw new InvalidOperationException();
+        try
+        {
+            CancelBrowser();
+            Pipeline.Stop();
+            update(VoiceField.Status, "Checking local recognition…");
+            if (await _models.EnsureAsync(LocalModels.Moonshine, stop.Token).ConfigureAwait(false) == null)
+            {
+                stop.Token.ThrowIfCancellationRequested();
+                throw new IOException("Moonshine unavailable.");
+            }
+            _moonshine.WarmUp();
+            var live = new LiveVoiceSession(Path.Combine(Paths.Root, "Models", "Live"), _model, _moonshine);
+            await live.RunAsync(neural, headset, localCheck, update, stop.Token).ConfigureAwait(false);
+        }
+        finally { Interlocked.CompareExchange(ref _live, null, stop); }
+    }
+
+    private void EndLive()
+    {
+        try { Volatile.Read(ref _live)?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
 
     private readonly CloudAnswerModel _model;
     private readonly AssemblyAITranscriber _assemblyAI;
@@ -181,7 +210,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         _hook = new LowLevelKeyboardHook(Settings.Shortcut, Settings.Current.DictationShortcut, Log);
         _hook.BrowserQuestion += window => _ = AnswerBrowserAsync(window);
         _hook.BrowserShortcutEnabled = Settings.Current.BrowserAsk != false;
-        _hook.DictationSignal += signal => _ = HandleDictationAsync(signal);
+        _hook.DictationSignal += signal => { if (_live == null) _ = HandleDictationAsync(signal); };
         // Each signal starts its work without waiting: Released runs a whole answer, and Escape
         // must still get through while it does. Order is kept because each handler records its
         // state before its first await.
@@ -249,6 +278,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         try
         {
             if (Settings.Current.BrowserAsk == false) return;
+            EndLive();
             if (!IsCloudReady || Settings.Current.BrowserAsk != true)
             {
                 BrowserResult?.Invoke((IsCloudReady ? "" : "Sign in to Thambi Cloud. ") +
@@ -285,6 +315,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     {
         try
         {
+            if (signal == ShortcutSignal.Escape) EndLive();
+            if (_live != null && signal != ShortcutSignal.Escape) return;
             if (signal is ShortcutSignal.Escape or ShortcutSignal.Pressed) CancelBrowser();
             if (signal == ShortcutSignal.Pressed && !IsCloudReady)
             {
@@ -522,6 +554,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         OnlineFriends.Dispose();
         Focus.Dispose();
         CancelBrowser();
+        EndLive();
         _hook.Dispose();
         _tray.Dispose();
         _microphone.Dispose();

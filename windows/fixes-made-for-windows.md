@@ -6,6 +6,10 @@ privacy and installation checks below.
 
 ## Study tools and performance
 
+### Voice preview
+
+The new x64 Voice page combines Silero, streaming Zipformer, Moonshine final recognition and local playback. Windows speech is the default after measuring Kokoro on this machine. Voice includes an offline mic check and a text-only Cloud session. Release checks passed 374 Core, 162 Services and 3 Windows integration tests. See the [benchmark](tools/VoiceBench/README.md) for 30 synthetic utterances, the model comparisons and live hardware checks still needed.
+
 ### Browser shortcut
 
 Previously Ctrl + Enter worked only in the Ask text box, so the browser received the keystroke. The Windows hook now handles a physical Ctrl + Enter press in six supported browsers, consumes repeats and release, and leaves injected keys and other apps alone. In Settings under Shortcut, choose **Answer the visible question** after signing in. The default opens setup. Choosing **Leave it to the browser** disables interception.

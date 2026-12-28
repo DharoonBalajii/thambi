@@ -23,6 +23,7 @@ public sealed class WasapiMicrophone : IMicrophone, IDisposable
 
     public event Action<byte[]>? AudioAvailable;
     public event Action<double>? LevelChanged;
+    public event Action? Disconnected;
 
     public void Start()
     {
@@ -68,6 +69,13 @@ public sealed class WasapiMicrophone : IMicrophone, IDisposable
 
     private void OnStopped(object? sender, StoppedEventArgs e)
     {
+        bool unexpected;
+        lock (_gate)
+        {
+            unexpected = ReferenceEquals(sender, _capture);
+            if (unexpected) _capture = null;
+        }
+        if (unexpected) Disconnected?.Invoke();
         if (e.Exception is not null) _log.Warn($"Microphone stopped with an error: {e.Exception.GetType().Name}");
         if (sender is WasapiCapture capture)
         {

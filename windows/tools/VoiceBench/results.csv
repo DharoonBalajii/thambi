@@ -1,0 +1,51 @@
+mode,run,tts_ms,seconds,decode_ms,onset_ms,end_ms,final_ms,partials,events,expected,heard
+Windows-Zipformer-Moonshine,run1,33.8,2.13,245.4,139.2,361.8,105.9,0,1,What is the speed of light,What is the speed of light?
+Windows-Zipformer-Moonshine,run1,34.5,2.36,219.3,155.4,340.6,92.6,0,1,Explain photosynthesis,Explain photosynthesis
+Windows-Zipformer-Moonshine,run1,33.3,2.08,178.5,176.8,339.4,74.3,1,1,Tell me about gravity,Tell me about gravity
+Windows-Zipformer-Moonshine,run1,48.6,3.08,358.2,192.4,307.6,162.9,3,1,How do I calculate the area of a circle,How do I calculate the area of a circle?
+Windows-Zipformer-Moonshine,run1,18.9,2.28,217.4,139.1,327.8,98.1,2,1,What is the capital of India,What is the capital of India?
+Windows-Zipformer-Moonshine,run1,16.7,2.07,183.8,167.6,338.4,80.8,0,1,Show me the next step,Show me the next step
+Windows-Zipformer-Moonshine,run1,16.8,2.22,217.1,155.4,328.8,94.2,0,1,Explain the water cycle,Explain the water cycle
+Windows-Zipformer-Moonshine,run1,20.1,2.10,211.8,194.8,232.1,86.9,2,1,How does a battery work,How does a battery work?
+Windows-Zipformer-Moonshine,run1,19.5,2.38,239.8,163.1,333.8,111.3,0,1,Can you give me an example,Can you give me an example?
+Windows-Zipformer-Moonshine,run1,16.2,2.00,186.0,178.9,336.5,65.7,2,1,Please stop talking,Please stop talking
+Windows-Zipformer-Moonshine,run2,38.0,2.13,241.5,139.2,361.8,106.3,0,1,What is the speed of light,What is the speed of light?
+Windows-Zipformer-Moonshine,run2,35.0,2.36,237.5,155.4,340.6,97.6,0,1,Explain photosynthesis,Explain photosynthesis
+Windows-Zipformer-Moonshine,run2,31.0,2.08,178.2,176.8,339.4,67.6,1,1,Tell me about gravity,Tell me about gravity
+Windows-Zipformer-Moonshine,run2,52.8,3.08,312.9,192.4,307.6,146.9,3,1,How do I calculate the area of a circle,How do I calculate the area of a circle?
+Windows-Zipformer-Moonshine,run2,20.0,2.28,238.7,139.1,327.8,111.8,2,1,What is the capital of India,What is the capital of India?
+Windows-Zipformer-Moonshine,run2,16.0,2.07,165.5,167.6,338.4,72.5,0,1,Show me the next step,Show me the next step
+Windows-Zipformer-Moonshine,run2,17.2,2.22,231.2,155.4,328.8,91.4,0,1,Explain the water cycle,Explain the water cycle
+Windows-Zipformer-Moonshine,run2,15.7,2.10,202.3,194.8,232.1,89.9,2,1,How does a battery work,How does a battery work?
+Windows-Zipformer-Moonshine,run2,19.7,2.38,225.3,163.1,333.8,94.1,0,1,Can you give me an example,Can you give me an example?
+Windows-Zipformer-Moonshine,run2,18.2,2.00,176.1,178.9,336.5,61.1,2,1,Please stop talking,Please stop talking
+Windows-Zipformer-Moonshine,run3,32.8,2.13,217.1,139.2,361.8,98.0,0,1,What is the speed of light,What is the speed of light?
+Windows-Zipformer-Moonshine,run3,31.8,2.36,205.1,155.4,340.6,77.6,0,1,Explain photosynthesis,Explain photosynthesis
+Windows-Zipformer-Moonshine,run3,27.4,2.08,175.0,176.8,339.4,69.8,1,1,Tell me about gravity,Tell me about gravity
+Windows-Zipformer-Moonshine,run3,49.9,3.08,324.0,192.4,307.6,150.8,3,1,How do I calculate the area of a circle,How do I calculate the area of a circle?
+Windows-Zipformer-Moonshine,run3,38.9,2.28,263.2,139.1,327.8,115.7,2,1,What is the capital of India,What is the capital of India?
+Windows-Zipformer-Moonshine,run3,15.3,2.07,176.7,167.6,338.4,74.5,0,1,Show me the next step,Show me the next step
+Windows-Zipformer-Moonshine,run3,16.9,2.22,243.1,155.4,328.8,92.1,0,1,Explain the water cycle,Explain the water cycle
+Windows-Zipformer-Moonshine,run3,16.5,2.10,197.6,194.8,232.1,84.7,2,1,How does a battery work,How does a battery work?
+Windows-Zipformer-Moonshine,run3,20.7,2.38,230.3,163.1,333.8,94.4,0,1,Can you give me an example,Can you give me an example?
+Windows-Zipformer-Moonshine,run3,14.6,2.00,168.8,178.9,336.5,59.3,2,1,Please stop talking,Please stop talking
+Kokoro-Zipformer,voicebench,4673.1,1.62,165.5,238.5,309.4,30.7,0,1,What is the speed of light,
+Kokoro-Zipformer,voicebench,5559.5,2.00,191.6,428.8,334.3,34.8,3,1,Explain photosynthesis,IN FORACYNTHESIS
+Kokoro-Zipformer,voicebench,5073.9,1.66,150.8,236.9,395.6,31.5,2,1,Tell me about gravity,O GRAVITY
+Kokoro-Zipformer,voicebench,7254.5,2.78,232.1,235.2,323.9,16.5,6,1,How do I calculate the area of a circle,Y CALCULATE THE AREA OF A CIRCLE
+Kokoro-Zipformer,voicebench,5497.7,1.96,215.3,203.8,313.6,34.5,2,1,What is the capital of India,OL OF INDIA
+Kokoro-Zipformer,voicebench,4622.3,1.56,146.8,270.9,318.2,17.6,0,1,Show me the next step,
+Kokoro-Zipformer,voicebench,5366.8,1.88,177.5,428.6,292.2,16.9,0,1,Explain the water cycle,
+Kokoro-Zipformer,voicebench,5043.5,1.76,165.3,238.4,154.2,17.7,3,1,How does a battery work,S A BATTERY WORK
+Kokoro-Zipformer,voicebench,5292.6,1.86,167.1,204.9,280.3,19.4,0,1,Can you give me an example,
+Kokoro-Zipformer,voicebench,4777.4,1.58,131.8,204.2,305.8,15.8,0,1,Please stop talking,
+Windows-Zipformer,litebench,73.0,2.13,158.0,139.2,361.8,34.6,0,1,What is the speed of light,
+Windows-Zipformer,litebench,36.3,2.36,175.7,155.4,340.6,32.0,0,1,Explain photosynthesis,
+Windows-Zipformer,litebench,66.8,2.08,150.7,176.8,339.4,31.4,0,1,Tell me about gravity,
+Windows-Zipformer,litebench,40.0,3.08,227.9,192.4,307.6,34.7,3,1,How do I calculate the area of a circle,ULATE THE AREA OF A CIRCLE
+Windows-Zipformer,litebench,41.7,2.28,161.5,139.1,327.8,17.2,2,1,What is the capital of India,TAL OF INDIA
+Windows-Zipformer,litebench,34.2,2.07,174.6,167.6,338.4,36.5,0,1,Show me the next step,
+Windows-Zipformer,litebench,18.4,2.22,151.6,155.4,328.8,15.3,0,1,Explain the water cycle,
+Windows-Zipformer,litebench,15.1,2.10,163.6,194.8,232.1,31.5,2,1,How does a battery work,S A BATTERY WORK
+Windows-Zipformer,litebench,19.2,2.38,172.1,163.1,333.8,35.5,0,1,Can you give me an example,
+Windows-Zipformer,litebench,17.0,2.00,155.0,178.9,336.5,32.2,0,1,Please stop talking,

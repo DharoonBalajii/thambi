@@ -20,6 +20,11 @@ public sealed partial class MainWindow : Window
         AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Thambi.ico"));
         AppWindow.Resize(new global::Windows.Graphics.SizeInt32(980, 720));
         AppWindow.Closing += OnClosing;
+        AppWindow.Changed += (window, _) =>
+        {
+            if (window.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }
+                && ContentFrame.Content is VoicePage voice) voice.EndSession();
+        };
 
         if (host.StartupProblem is { } problem) ShowNotice(problem);
 
@@ -32,6 +37,7 @@ public sealed partial class MainWindow : Window
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        if (ContentFrame.Content is VoicePage voice) voice.EndSession();
         if (_closingForReal) return;
         // Thambi keeps listening for the shortcut from the tray.
         args.Cancel = true;
@@ -86,6 +92,7 @@ public sealed partial class MainWindow : Window
     {
         var page = (args.SelectedItem as NavigationViewItem)?.Tag switch
         {
+            "voice" => typeof(VoicePage),
             "library" => typeof(LibraryPage),
             "notes" => typeof(NotesPage),
             "board" => typeof(BoardPage),
