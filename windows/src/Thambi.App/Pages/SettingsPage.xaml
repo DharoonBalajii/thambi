@@ -54,6 +54,8 @@
 
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="On this PC, a speech model Thambi downloads once (111 MB) does the listening, and nothing is sent anywhere. Dictation works this way too." />
 
+            <TextBlock x:Name="ModelStatus" Style="{StaticResource ThambiHintStyle}" />
+            <Button x:Name="DownloadButton" Content="Download missing models or retry" Click="OnRetryModels"/>
             <TextBlock Text="Shortcut" Style="{StaticResource ThambiSectionTitleStyle}" />
             <ComboBox x:Name="ShortcutBox" Header="Hold to talk" SelectionChanged="OnShortcutChanged" MinWidth="260" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Pressing any other key while holding cancels the question, so Ctrl + Alt + Del and AltGr letters never ask anything. Shortcuts do not reach windows running as administrator." />
@@ -63,6 +65,9 @@
             <TextBlock x:Name="ModeExplanation" Style="{StaticResource ThambiHintStyle}" />
 
             <TextBlock Text="Answers" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <ComboBox x:Name="LevelBox" Header="Teaching style" MinWidth="260" />
+            <ComboBox x:Name="LanguageBox" Header="Explanation language" MinWidth="260"/>
+            <TextBlock Style="{StaticResource ThambiHintStyle}" Text="For Tamil and Hindi, Thambi uses a matching Windows voice when installed. The bundled voice and offline recognition are optimized for English."/>
             <Slider x:Name="SpeedSlider" Header="Voice speed" Minimum="0.5" Maximum="1.5" StepFrequency="0.05" ValueChanged="OnSpeedChanged" MaxWidth="320" HorizontalAlignment="Left" />
             <TextBlock x:Name="SpeedText" FontFamily="{StaticResource ThambiMonoFont}" Style="{StaticResource ThambiHintStyle}" />
 
@@ -125,6 +130,9 @@
                 <Button Content="Open data folder" Click="OnOpenFolder" />
             </StackPanel>
             <ToggleSwitch x:Name="BuddyToggle" Header="Show Thambi next to the pointer" Toggled="OnBuddyToggled" Margin="0,12,0,0" />
+            <ToggleSwitch x:Name="SnapToggle" Header="Highlight nearby buttons using Windows UI Automation"/>
+            <ToggleSwitch x:Name="StepToggle" Header="Number the steps in spoken walkthroughs"/>
+            <ToggleSwitch x:Name="PowerToggle" Header="Save power with fewer overlay updates and still 3D models"/>
             <ToggleSwitch x:Name="DrawToggle" Header="Draw while talking" Toggled="OnDrawToggled" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="While you hold the talk keys, drag the mouse to circle or underline what you mean. Your marks go with the screenshot, and nothing is clicked underneath." />
         </StackPanel>

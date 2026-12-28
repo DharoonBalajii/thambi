@@ -19,7 +19,7 @@ public sealed partial class PracticePage : Page
         App.Host.Practice.Changed += OnChanged;
         Unloaded += (_, _) => App.Host.Practice.Changed -= OnChanged;
         SubjectBox.Items.Add(AllSubjects);
-        foreach (var subject in App.Host.Library.Subjects) SubjectBox.Items.Add(subject);
+        foreach (var subject in App.Host.Library.Subjects.Concat(App.Host.Practice.Cards().Select(card => card.Subject)).Distinct().Order()) SubjectBox.Items.Add(subject);
         SubjectBox.SelectedIndex = 0;
         Refresh();
     }
@@ -34,7 +34,14 @@ public sealed partial class PracticePage : Page
     {
         var practice = App.Host.Practice;
         var due = practice.DueCards(Subject, DateTimeOffset.Now);
-        var total = practice.Cards(Subject).Count;
+        var cards = practice.Cards(Subject);
+        var total = cards.Count;
+        var progress = App.Host.Progress;
+        Today.Text = $"{progress.ReviewsToday} reviews today   ·   {progress.MinutesToday} focus minutes   ·   {progress.Streak.Current} day streak";
+        ReviewProgress.Value = total == 0 ? 0 : 100d * (total - due.Count) / total;
+        var weak = cards.Where(c => c.LapseCount > 0).GroupBy(c => c.SourceLabel ?? c.Subject)
+            .OrderByDescending(g => g.Sum(c => c.LapseCount)).Take(3).Select(g => g.Key);
+        WeakTopics.Text = weak.Any() ? "Revisit after missed reviews  ·  " + string.Join("  /  ", weak) : "";
         DueText.Text = total == 0 ? "No flashcards yet" : due.Count == 0 ? $"All {total} cards are done for now" : $"{due.Count} of {total} cards to review";
         if (_current is null || due.All(c => c.Id != _current.Id)) ShowCard(due.FirstOrDefault());
 
@@ -51,6 +58,7 @@ public sealed partial class PracticePage : Page
 
     private void ShowCard(StudyCard? card)
     {
+        TeachBack.Text = Comparison.Text = "";
         _current = card;
         CardPanel.Visibility = card is null ? Visibility.Collapsed : Visibility.Visible;
         if (card is null) return;
@@ -74,9 +82,27 @@ public sealed partial class PracticePage : Page
         }
     }
 
+    private void OnAddCard(object sender, RoutedEventArgs e)
+    {
+        var front = NewFront.Text.Trim();
+        var back = NewBack.Text.Trim();
+        if (front.Length == 0 || back.Length == 0) { CardStatus.Text = "Enter both sides of your card."; return; }
+        var subject = Subject ?? "Personal";
+        if (!App.Host.Practice.Add(new StudyCard { Front = front, Back = back, Subject = subject, Origin = CardOrigin.Typed }))
+        {
+            CardStatus.Text = "That question already exists in this subject.";
+            return;
+        }
+        if (!SubjectBox.Items.Contains(subject)) SubjectBox.Items.Add(subject);
+        NewFront.Text = NewBack.Text = "";
+        CardStatus.Text = $"Added to {subject}.";
+    }
+
     private void OnReveal(object sender, RoutedEventArgs e)
     {
         BackText.Visibility = Visibility.Visible;
+        if (!string.IsNullOrWhiteSpace(TeachBack.Text))
+            Comparison.Text = Coaching.Compare(TeachBack.Text, BackText.Text);
         RevealButton.Visibility = Visibility.Collapsed;
         RatingPanel.Visibility = Visibility.Visible;
     }

@@ -8,6 +8,17 @@ namespace Thambi.Core.Pointing;
 /// </summary>
 public sealed record PointerScene(PointD Target, PointD Buddy, PointD ArrowTail, PointD ArrowHead, string? Label, RectD? LabelRect)
 {
+    public RectD? FocusRing { get; init; }
+
+    public static RectD? NearbyControl(PointD target, RectD control, SizeD screen)
+    {
+        if (control.Width is < 8 or > 200 || control.Height is < 8 or > 90 ||
+            !control.Contains(target) || control.Center.DistanceTo(target) > 38 ||
+            control.Left < 0 || control.Top < 0 || control.Right > screen.Width || control.Bottom > screen.Height)
+            return null;
+        return control;
+    }
+
     public const double BuddySize = 24;
 
     /// <summary>Everything this scene draws, padded for line width and anti-aliasing.</summary>
@@ -19,6 +30,7 @@ public sealed record PointerScene(PointD Target, PointD Buddy, PointD ArrowTail,
                 .Union(RectD.FromEdges(Math.Min(ArrowTail.X, ArrowHead.X), Math.Min(ArrowTail.Y, ArrowHead.Y), Math.Max(ArrowTail.X, ArrowHead.X), Math.Max(ArrowTail.Y, ArrowHead.Y)))
                 .Union(new RectD(Target.X - 6, Target.Y - 6, 12, 12));
             if (LabelRect is { } label) bounds = bounds.Union(label);
+            if (FocusRing is { } focus) bounds = bounds.Union(focus);
             return bounds.Inflate(8);
         }
     }

@@ -27,7 +27,9 @@
         <NavigationView
             x:Name="Navigation"
             Grid.Row="2"
-            PaneDisplayMode="Left"
+            PaneDisplayMode="Auto"
+            CompactModeThresholdWidth="580"
+            ExpandedModeThresholdWidth="760"
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
             OpenPaneLength="200"
@@ -41,6 +43,9 @@
                 </NavigationViewItem>
                 <NavigationViewItem Content="Notes" Tag="notes" x:Name="NotesItem">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="Edit" /></NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="Whiteboard" Tag="board">
+                    <NavigationViewItem.Icon><FontIcon Glyph="&#xEDC6;" /></NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem Content="Practice" Tag="practice">
                     <NavigationViewItem.Icon><SymbolIcon Symbol="RepeatAll" /></NavigationViewItem.Icon>

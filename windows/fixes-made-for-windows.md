@@ -4,7 +4,17 @@ Tested from main at `9cd7413` on Windows 11 x64 (build 26300), .NET SDK 10.0.404
 The x64 development build runs. Release sign-off still requires the device, account,
 privacy and installation checks below.
 
-## Changes
+## Study tools and performance
+
+- Board supports pen and text, straight and curved arrows, dashed lines, comparisons, boxes, circles, brackets, highlights and underlines. Drag previews reuse the committed image. A pixel comparison checks that a curved arrow over an existing comparison matches a full redraw and leaves the original untouched.
+- Undo also restores a cleared board. Scrub or pause and resume replay. Drawing at an earlier step replaces later steps. Export a 1920 × 1080 PNG before exiting. The editable history lasts for the session.
+- Create a mind map, a two-column comparison or a bar chart. The native smoke test covered pen strokes, a curved arrow, undo and redo, a mind map, step playback and navigation.
+- Ask can search saved material offline. Library pages through extracted text. Practice supports local cards, missed topics and teach-back prompts. Keyword matching can miss synonyms and cannot judge reasoning.
+- Notes can append a timestamped transcript of a selected recording with consent. Windows Media Foundation decodes the file locally in short chunks. The model-enabled test produced timestamped text from the reference WAV. Accuracy on long lectures, MP3 and M4A still needs validation.
+- Settings offers explanation depth, English, Tamil, Hindi and mixed-language prompts. Speech depends on installed voices. Check model readiness and retry downloads there.
+- Screen marks support numbered steps and optional Windows UI Automation snapping to small controls. Low-power mode reduces work. Regression tests exercise all nine marks at four scales, denied microphone access and late replies from a superseded question.
+
+## Original launch fixes
 
 | Problem observed | Fix and regression check |
 | --- | --- |
@@ -46,8 +56,10 @@ These measurements exclude window presentation, capture, inference and input lat
 
 ## Local evidence
 
+- The latest Debug run passed 523 tests across Core (358), Services (162) and Windows integration (3). The Windows integration suite also passed all three Release cases with the local speech model enabled. These checks cover decoding and transcript format separately from the vocabulary checks below.
+
 - The first Debug run had 356 Core passes and 133 Services passes with one socket failure.
-- The expanded Debug and Release suites each passed 356 Core and 145 Services tests (501 total). The default suite omits optional model inference. The PowerShell script also stopped on a simulated native build failure and restored the caller's directory.
+- The initial fixes brought the suite to 501 passing tests. The PowerShell script also stopped on a simulated native build failure and restored the caller's directory.
 - **Offline speech is inconsistent.** With models enabled, three of four round trips passed the keyword checks. One failed because “sunlight” became “some light”. All four missed “photosynthesis” at the start of “Photosynthesis turns sunlight into chemical energy.” The assertions remain unchanged. Test subject vocabulary with real speakers and isolate synthesis from recognition before launch.
 - The first PR run exposed a missing Linux Skia native library in the portable Windows suite and a key-shaped Swift test fixture. Added the Linux test dependency and generated synthetic input for the existing rejection check. The repository key scan is unchanged.
 - Built x64 Debug packaged and unpackaged. Cross-built ARM64 Release unpackaged with zero warnings or errors. ARM64 hardware was unavailable.
@@ -60,15 +72,22 @@ These measurements exclude window presentation, capture, inference and input lat
 ```powershell
 ./scripts/test.ps1
 dotnet test Thambi.Portable.slnf -c Release
+dotnet test tests/Thambi.Windows.Tests -c Release
 dotnet build src/Thambi.App -c Release -p:Platform=ARM64 -p:ThambiUnpackaged=true
-dotnet publish src/Thambi.App -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false
+./scripts/package.ps1 -Unsigned -UpdateBase https://example.invalid/windows
 dotnet run --project src/Thambi.App -p:Platform=x64 -p:ThambiUnpackaged=true
 ```
+
+The inspection command generates a local MSIX, SHA-256 digest and App Installer manifest with a test URL. For distribution use `-Thumbprint` in place of `-Unsigned` with a trusted certificate matching the manifest publisher and an actual HTTPS update directory. The script does not upload files.
 
 For rendering, set `THAMBI_RENDER_DIR` to a writable output directory before testing.
 For local speech on x64, set `THAMBI_TEST_MODELS` to a writable test folder containing
 both unpacked model directories named in LocalModels.cs. The test writes round-trip.wav
 and round-trip.txt there. A default run without the variable omits model inference.
+
+## Further product work
+
+The following ideas still need implementation and measurement. Test moving targets and scroll tracking before adding a spotlight or magnifier. Measure frame pacing on high-refresh displays before selecting a GPU rendering path. Evaluate hands-free interruption, live lecture capture, action verification and cross-device study sync separately. The current tests do not establish sustained frame rates, battery life or long-session stability.
 
 ## Before launch
 

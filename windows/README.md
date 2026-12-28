@@ -32,8 +32,12 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 | Friends | Off by default. **Online**: add friends anywhere by friend code and chat through your Thambi server, encrypted end to end (the server can't read messages), with who is online and a safety code to check. Works with Thambi on a Mac too. **Same Wi-Fi**: see what friends are studying, chat, focus together and share notes, drawings and cards, PC to PC with no server (PCs only). |
 | Thambi Cloud | Sign in with a Thambi account in Settings (it opens your browser), or paste an access token. Answers come through the Thambi server, which chooses the model. No AI key on your PC. |
 | Erase everything | Settings, Privacy: removes your online friends profile from the server, every token and key from Credential Manager, and the whole Thambi folder, then closes. |
+| Board | Draw with a pen, text and nine marks. Replay your steps, make a mind map, comparison or chart, and export a PNG. Export before closing the app to keep a copy. |
+| Recorded lectures | In Notes, choose a WAV, MP3 or M4A file you have permission to transcribe. Windows decodes it locally and Moonshine adds timestamps. Save the draft to Library. |
+| Offline study | Search saved material, read extracted text, make cards and compare a teach-back response with the answer's keywords. Rate your own answer. |
 
-Not yet on Windows: barge-in, reading an open PDF, teach-back, lecture capture and iPhone import.
+Settings includes explanation depth, language, optional target snapping and low-power mode.
+Live lecture capture, hands-free interruption, reading an open PDF and iPhone import remain open.
 See ARCHITECTURE.md §7.
 
 ## What you need

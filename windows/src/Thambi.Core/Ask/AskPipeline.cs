@@ -230,7 +230,7 @@ public sealed class AskPipeline
         var memoryFile = _memory.Load();
         var userAskedForDrawing = DrawingRules.UserAskedToDraw(transcript);
         var studyMode = _settings.StudyMode;
-        var systemPrompt = Prompts.VoiceSystemPrompt + TimedTags.MarkPromptSection + ControlRules.PromptSection(mayHandOver, _control?.IsSwitchedOn == true && studyMode.MayOperate()) + MemoryRules.PromptSection(memoryFile);
+        var systemPrompt = Prompts.VoiceSystemPrompt + _settings.CoachingInstructions + TimedTags.MarkPromptSection + ControlRules.PromptSection(mayHandOver, _control?.IsSwitchedOn == true && studyMode.MayOperate()) + MemoryRules.PromptSection(memoryFile);
 
         string? librarySection = null;
         string? subjectMemory = null;
@@ -420,7 +420,7 @@ public sealed class AskPipeline
         var writeRule = studyMode.MayWrite()
             ? ""
             : "\n- study mode is " + studyMode.Title().ToLowerInvariant() + ": explain and give hints; do not write finished notes, assignments or essays for them to hand in.";
-        var system = Prompts.StudyChatSystemPrompt + writeRule + MemoryRules.PromptSection(_memory.Load());
+        var system = Prompts.StudyChatSystemPrompt + _settings.CoachingInstructions + writeRule + MemoryRules.PromptSection(_memory.Load());
         var decision = ModelRouter.ServerChosen;
         var answer = await _model.StreamAsync(new AnswerRequest
         {

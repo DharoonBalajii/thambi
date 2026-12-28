@@ -17,8 +17,16 @@ public sealed partial class AskPage : Page
     public AskPage()
     {
         InitializeComponent();
+        NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
+        Loaded += (_, _) => RefreshShortcut();
+    }
+
+    private void RefreshShortcut()
+    {
         var shortcut = App.Host.Settings.Shortcut.DisplayText();
-        ShortcutHint.Text = $"Hold {shortcut} anywhere and ask out loud. Thambi looks at your screen, answers and points. {PushToTalkShortcut.TypeQuestionShortcutDisplayText} opens this box.";
+        ShortcutHint.Text = !App.Host.IsCloudReady
+            ? "Search your library offline, open the whiteboard, or sign in through Settings for AI answers."
+            : $"Hold {shortcut} anywhere and ask out loud. Thambi looks at your screen, answers and points. {PushToTalkShortcut.TypeQuestionShortcutDisplayText} opens this box.";
     }
 
     public void FocusQuestionBox() => QuestionBox.Focus(FocusState.Programmatic);
@@ -32,7 +40,7 @@ public sealed partial class AskPage : Page
     private void OnQuestionKeyDown(object sender, KeyRoutedEventArgs e)
     {
         var control = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(global::Windows.System.VirtualKey.Control);
-        if (e.Key == global::Windows.System.VirtualKey.Enter && control.HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down))
+        if (AskScreenButton.IsEnabled && e.Key == global::Windows.System.VirtualKey.Enter && control.HasFlag(global::Windows.UI.Core.CoreVirtualKeyStates.Down))
         {
             e.Handled = true;
             OnAskScreen(sender, e);
@@ -43,6 +51,14 @@ public sealed partial class AskPage : Page
     {
         var question = QuestionBox.Text;
         if (string.IsNullOrWhiteSpace(question)) return;
+        if (!App.Host.IsCloudReady)
+        {
+            AnswerPanel.Visibility = Visibility.Visible;
+            SourcesPanel.Visibility = Visibility.Collapsed;
+            UsageText.Text = "";
+            AnswerText.Text = "Sign in through Settings to use AI answers. Find offline works without an account.";
+            return;
+        }
         ShowHeardQuestion(question.Trim());
         StartAnswer();
         try
@@ -76,6 +92,14 @@ public sealed partial class AskPage : Page
         {
             AnswerPanel.Visibility = Visibility.Visible;
             AnswerText.Text = "Your library is empty. Add your slides, notes or PDFs in Library first.";
+            return;
+        }
+        if (!App.Host.IsCloudReady)
+        {
+            AnswerPanel.Visibility = Visibility.Visible;
+            SourcesPanel.Visibility = Visibility.Collapsed;
+            UsageText.Text = "";
+            AnswerText.Text = "Sign in through Settings to use AI answers. Find offline works without an account.";
             return;
         }
         ShowHeardQuestion(question.Trim());
@@ -112,6 +136,29 @@ public sealed partial class AskPage : Page
         }
     }
 
+    private async void OnFindOffline(object sender, RoutedEventArgs e)
+    {
+        var query = QuestionBox.Text.Trim();
+        if (query.Length == 0) { FocusQuestionBox(); return; }
+        StartAnswer();
+        using var search = new CancellationTokenSource();
+        _studyChat = search;
+        try
+        {
+            var (sources, relevant) = await App.Host.Library.FindSourcesAsync(query, null, 6, search.Token);
+            search.Token.ThrowIfCancellationRequested();
+            AnswerText.Text = sources.Count == 0 ? "No passages found. Try a different phrase or import material in Library."
+                : relevant ? "Matching passages on this PC" : "Possible matches. Try a more specific term.";
+            SourcesList.Items.Clear();
+            foreach (var source in sources)
+                SourcesList.Items.Add(new TextBlock { Text = $"[{source.Number}] {source.PlaceLabel}\n{source.Text}", IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap });
+            SourcesPanel.Visibility = sources.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+        catch (OperationCanceledException) { AnswerText.Text = "Stopped."; }
+        catch (Exception) { AnswerText.Text = "Could not read the local library."; }
+        finally { _studyChat = null; EndAnswer(); }
+    }
+
     private void OnStop(object sender, RoutedEventArgs e)
     {
         _studyChat?.Cancel();
@@ -126,7 +173,7 @@ public sealed partial class AskPage : Page
         UsageText.Text = "";
         Thinking.IsActive = true;
         AskScreenButton.IsEnabled = false;
-        AskNotesButton.IsEnabled = false;
+        AskNotesButton.IsEnabled = LocalButton.IsEnabled = QuestionBox.IsEnabled = false;
         StopButton.IsEnabled = true;
     }
 
@@ -134,7 +181,7 @@ public sealed partial class AskPage : Page
     {
         Thinking.IsActive = false;
         AskScreenButton.IsEnabled = true;
-        AskNotesButton.IsEnabled = true;
+        AskNotesButton.IsEnabled = LocalButton.IsEnabled = QuestionBox.IsEnabled = true;
         StopButton.IsEnabled = false;
     }
 

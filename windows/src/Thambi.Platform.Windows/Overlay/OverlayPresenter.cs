@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Windows.Automation;
+using Thambi.Services.Storage;
 using Thambi.Core;
 using Thambi.Core.Pointing;
 using Thambi.Platform.Windows.Capture;
@@ -33,14 +35,21 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
     private double _level;
     private double _displayLevel;
     private double _lastTick;
+    private PointD? _idleCursor;
+    private double _nextMonitorCheck;
     private double _landedAt;
     private Flight? _flight;
     private (PointerScene Scene, MonitorInfo Monitor)? _pointing;
-    private readonly List<(ScreenMark Mark, MonitorInfo Monitor)> _marks = [];
+    private readonly List<(ScreenMark Mark, MonitorInfo Monitor, double Since)> _marks = [];
     private bool _marksDirty;
     private (int X, int Y, double Scale, BuddyStatus Status, int Level, PointerScene? Pointer)? _lastFrame;
     private bool _reduceMotion;
     private bool _visible = true;
+    private bool _numberSteps;
+    private bool _snap;
+    private bool _lowPower;
+    private int _step;
+    private Task<RectD?>? _lookup;
 
     private sealed record Flight(PointD From, Func<PointD> To, double Start, double Duration, Action OnArrival);
 
@@ -51,16 +60,21 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
         _thread.Post(() =>
         {
             _buddyWindow = new LayeredWindow();
-            _reduceMotion = Monitors.ReduceMotion();
+            _reduceMotion = Monitors.ReduceMotion() || _lowPower;
             _thread.MessageHandler = OnMessage;
             SetTimer(_thread.MessageWindow, TimerId, 16, IntPtr.Zero);
         });
     }
 
     /// <summary>Shows or hides the resting buddy next to the pointer (Settings → Show Thambi).</summary>
-    public void SetVisible(bool visible) => _thread.Post(() =>
+    public void Configure(ThambiSettings settings) => _thread.Post(() =>
     {
-        _visible = visible;
+        _visible = settings.ShowBuddy;
+        _snap = settings.SnapToControls;
+        _numberSteps = settings.NumberSteps;
+        _lowPower = settings.LowPower;
+        _reduceMotion = Monitors.ReduceMotion() || _lowPower;
+        SetTimer(_thread.MessageWindow, TimerId, _lowPower ? 40u : 16u, IntPtr.Zero);
         _lastFrame = null;
     });
 
@@ -68,19 +82,54 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
     {
         if (_status == status) return;
         _status = status;
+        if (status == BuddyStatus.Idle) _step = 0;
         _statusSince = Now;
         if (status != BuddyStatus.Listening) _level = 0;
     });
 
     public void SetListeningLevel(double level) => _thread.Post(() => _level = Math.Clamp(level, 0, 1));
 
-    public void PointAt(ResolvedPointTarget target, ScreenCapture capture) => _thread.Post(() =>
+    public void PointAt(ResolvedPointTarget target, ScreenCapture capture) => Aim(target, capture, true);
+    public void PointExactlyAt(ResolvedPointTarget target, ScreenCapture capture) => Aim(target, capture, false);
+
+    private static RectD? ControlAt(MonitorInfo monitor, PointD target, SizeD size)
+    {
+        try
+        {
+            var p = monitor.ToPhysical(target);
+            var element = AutomationElement.FromPoint(new System.Windows.Point(p.X, p.Y));
+            if (element is null) return null;
+            var info = element.Current;
+            if (info.IsPassword || info.IsOffscreen || info.ProcessId == Environment.ProcessId) return null;
+            var type = info.ControlType;
+            if (type != ControlType.Button && type != ControlType.CheckBox && type != ControlType.RadioButton &&
+                type != ControlType.MenuItem && type != ControlType.TabItem) return null;
+            var r = info.BoundingRectangle;
+            if (r.IsEmpty) return null;
+            var start = monitor.ToLocal(new PointD(r.X, r.Y));
+            return PointerScene.NearbyControl(target, new RectD(start.X, start.Y, r.Width / monitor.Scale, r.Height / monitor.Scale), size);
+        }
+        catch (Exception) { return null; } // An inaccessible or closed window leaves the original point intact.
+    }
+
+    private void Aim(ResolvedPointTarget target, ScreenCapture capture, bool teaching) => _thread.Post(() =>
     {
         var monitor = new MonitorInfo(IntPtr.Zero, capture.MonitorBounds, capture.Scale, "");
-        var scene = PointerScene.For(target.LocalPoint, target.Label, capture.LogicalSize, target.LayoutMap);
+        var size = capture.LogicalSize;
+        var label = teaching && _numberSteps ? $"{++_step}  {target.Label}".Trim() : target.Label;
+        var scene = PointerScene.For(target.LocalPoint, label, size, target.LayoutMap);
+        // Only use a result ready by landing. Never block animation or queue multiple UIA calls.
+        Task<RectD?>? lookup = null;
+        if (teaching && _snap && !_lowPower && !_reduceMotion && _lookup is not { IsCompleted: false })
+            lookup = _lookup = Task.Run(() => ControlAt(monitor, target.LocalPoint, size));
         var destination = monitor.ToPhysical(scene.Buddy);
         StartFlight(() => destination, () =>
         {
+            if (_snap && lookup is { IsCompletedSuccessfully: true, Result: { } ring })
+            {
+                var (tail, head) = TargetArrowLayout.ArrowEndpoints(ring.Center, scene.Buddy);
+                scene = scene with { FocusRing = ring, Target = ring.Center, ArrowTail = tail, ArrowHead = head };
+            }
             _pointing = (scene, monitor);
             _landedAt = Now;
         });
@@ -88,7 +137,7 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
 
     public void ShowMark(ScreenMark mark, ScreenCapture capture) => _thread.Post(() =>
     {
-        _marks.Add((mark, new MonitorInfo(IntPtr.Zero, capture.MonitorBounds, capture.Scale, "")));
+        _marks.Add((mark, new MonitorInfo(IntPtr.Zero, capture.MonitorBounds, capture.Scale, ""), Now));
         _marksDirty = true;
     });
 
@@ -113,7 +162,7 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
         var from = CurrentBuddyPhysical();
         _pointing = null;
         _lastFrame = null;
-        _reduceMotion = Monitors.ReduceMotion();
+        _reduceMotion = Monitors.ReduceMotion() || _lowPower;
         if (_reduceMotion)
         {
             _flight = null;
@@ -181,6 +230,14 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
             _lastFrame = null;
             return;
         }
+        if (_status == BuddyStatus.Idle && _flight is null && _pointing is null)
+        {
+            var cursor = Monitors.CursorPosition();
+            if (_lastFrame is { Status: BuddyStatus.Idle, Pointer: null } && cursor == _idleCursor && Now < _nextMonitorCheck) return;
+            _idleCursor = cursor;
+            _nextMonitorCheck = Now + 0.5;
+        }
+        else _idleCursor = null;
         var physical = CurrentBuddyPhysical();
         var monitor = _pointing?.Monitor ?? Monitors.At(physical);
         if (monitor is null) return;
@@ -238,7 +295,15 @@ public sealed class OverlayPresenter : IOverlayPresenter, IDisposable
             if (!_markWindows.TryGetValue(bounds, out var window)) _markWindows[bounds] = window = new LayeredWindow();
             var monitor = marks[0].Monitor;
             var screen = new SizeD(bounds.Width / monitor.Scale, bounds.Height / monitor.Scale);
-            var placed = OverlayFrame.LayoutMarks(marks.Select(m => m.Mark).ToList(), screen);
+            // Bound animation work on large multi-mark regions. One 4K surface per tick is costly.
+            var now = Now;
+            var area = OverlayFrame.RegionFor(null, null, marks.Select(m => m.Mark));
+            var animate = !_reduceMotion && area.Width * area.Height * monitor.Scale * monitor.Scale <= 1_500_000;
+            var placed = OverlayFrame.LayoutMarks(marks.Select(m => m.Mark with
+            {
+                Progress = animate ? Easing.InOutCubic((now - m.Since) / 0.28) : 1
+            }).ToList(), screen);
+            if (placed.Any(mark => mark.Progress < 1)) _marksDirty = true;
             var region = OverlayFrame.RegionFor(null, null, placed);
             using var bitmap = OverlayRenderer.Render(new OverlayFrame
             {

@@ -58,8 +58,13 @@ public sealed record ThambiSettings
     public PushToTalkShortcutOption Shortcut { get; init; } = PushToTalkShortcut.Default;
     /// <summary>0.5x to 1.5x, applied at playback.</summary>
     public double VoiceSpeed { get; init; } = 1.0;
+    public Thambi.Core.Practice.ExplanationLevel ExplanationLevel { get; init; }
+    public Thambi.Core.Practice.AnswerLanguage AnswerLanguage { get; init; }
     public bool CaptionsEnabled { get; init; }
     /// <summary>The buddy next to the mouse pointer. Off still shows it while it points at something.</summary>
+    public bool SnapToControls { get; init; }
+    public bool NumberSteps { get; init; }
+    public bool LowPower { get; init; }
     public bool ShowBuddy { get; init; } = true;
     /// <summary>While the talk keys are held, a mouse drag marks part of the screen (Draw while talking).</summary>
     public bool DrawWhileTalking { get; init; } = true;
@@ -138,6 +143,7 @@ public sealed class SettingsStore : IAskSettings, IControlSettings
 
     public ThambiSettings Current { get { lock (_gate) return _current; } }
     public StudyMode StudyMode => Current.StudyMode;
+    public string CoachingInstructions => Thambi.Core.Practice.Coaching.Instructions(Current.ExplanationLevel, Current.AnswerLanguage);
     public string SelectedModel => Current.SelectedModel;
     public PushToTalkShortcutOption Shortcut => Current.Shortcut;
     public bool ControlEnabled => ThambiFeatures.ComputerControl && Current.ControlEnabled;

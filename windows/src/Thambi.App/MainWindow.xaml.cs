@@ -10,12 +10,10 @@ namespace Thambi.App;
 /// <summary>The study window: Ask, Library, Notes, Practice, Exam plan, Friends, Settings. Closing it hides it to the tray.</summary>
 public sealed partial class MainWindow : Window
 {
-    private readonly ThambiHost _host;
     private bool _closingForReal;
 
     public MainWindow(ThambiHost host)
     {
-        _host = host;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
@@ -24,12 +22,12 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnClosing;
 
         if (host.StartupProblem is { } problem) ShowNotice(problem);
-        else if (!host.IsCloudReady) ShowNotice("Sign in to Thambi in Settings to start asking.");
 
-        Navigation.SelectedItem = host.IsCloudReady ? AskItem : SettingsItem;
+        Navigation.SelectedItem = AskItem;
     }
 
     // The frame recreates pages on navigation. Keep edits in memory until the window exits.
+    internal Thambi.Services.Rendering.StudyBoard Board { get; } = new();
     internal string NotesDraft { get; set; } = "";
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -82,6 +80,7 @@ public sealed partial class MainWindow : Window
         {
             "library" => typeof(LibraryPage),
             "notes" => typeof(NotesPage),
+            "board" => typeof(BoardPage),
             "practice" => typeof(PracticePage),
             "plan" => typeof(PlanPage),
             "friends" => typeof(FriendsPage),

@@ -1,5 +1,6 @@
 using Thambi.Core;
 using Thambi.Core.Speech;
+using Thambi.Core.Practice;
 using Thambi.Services.Speech;
 using Windows.Media.Core;
 using Windows.Media.Playback;
@@ -18,6 +19,7 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
 {
     private readonly Func<PocketVoice?> _voice;
     private readonly Func<double> _speed;
+    private readonly Func<AnswerLanguage> _language;
     private readonly IThambiLog _log;
     private readonly SpeechSynthesizer _synthesizer = new();
     private readonly MediaPlayer _player = new() { AutoPlay = false };
@@ -25,8 +27,9 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
     private CancellationTokenSource? _current;
     private bool _voiceFailed;
 
-    public WindowsSpeechOutput(Func<PocketVoice?> voice, Func<double> speed, IThambiLog? log = null)
+    public WindowsSpeechOutput(Func<PocketVoice?> voice, Func<double> speed, IThambiLog? log = null, Func<AnswerLanguage>? language = null)
     {
+        _language = language ?? (() => AnswerLanguage.Automatic);
         _voice = voice;
         _speed = speed;
         _log = log ?? NullLog.Instance;
@@ -67,12 +70,15 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
             _current = source = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         }
         var token = source.Token;
+        Task<IRandomAccessStream>? next = null;
         try
         {
-            var next = SynthesizeAsync(chunks[0].Text, token);
+            next = SynthesizeAsync(chunks[0].Text, token);
             for (var i = 0; i < chunks.Count; i++)
             {
-                var stream = await next.ConfigureAwait(false);
+                var pending = next ?? throw new InvalidOperationException("Missing speech chunk.");
+                next = null;
+                using var stream = await pending.ConfigureAwait(false);
                 if (i + 1 < chunks.Count) next = SynthesizeAsync(chunks[i + 1].Text, token);
                 token.ThrowIfCancellationRequested();
 
@@ -84,17 +90,40 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
         }
         finally
         {
+            // An interruption can strand the prefetched stream or finish after a newer caption.
+            if (next is not null) _ = DisposePrefetchAsync(next);
             lock (_gate)
             {
-                if (_current == source) _current = null;
+                if (_current == source)
+                {
+                    _current = null;
+                    CaptionChanged?.Invoke(null);
+                }
             }
             source.Dispose();
-            CaptionChanged?.Invoke(null);
         }
+    }
+
+    private static async Task DisposePrefetchAsync(Task<IRandomAccessStream> pending)
+    {
+        try { (await pending.ConfigureAwait(false)).Dispose(); }
+        catch (Exception) { /* Playback has already stopped. */ }
     }
 
     private async Task<IRandomAccessStream> SynthesizeAsync(string text, CancellationToken token)
     {
+        var locale = _language() switch
+        {
+            AnswerLanguage.Tamil or AnswerLanguage.TamilEnglish => "ta-",
+            AnswerLanguage.Hindi or AnswerLanguage.HindiEnglish => "hi-",
+            _ => null
+        };
+        if (locale is not null && SpeechSynthesizer.AllVoices.FirstOrDefault(v =>
+            v.Language.StartsWith(locale, StringComparison.OrdinalIgnoreCase)) is { } installed)
+        {
+            using var local = new SpeechSynthesizer { Voice = installed };
+            return await local.SynthesizeTextToStreamAsync(text).AsTask(token).ConfigureAwait(false);
+        }
         if (!_voiceFailed && _voice() is { } voice)
         {
             try
@@ -147,7 +176,7 @@ public sealed class WindowsSpeechOutput : ISpeechOutput, IDisposable
         {
             _player.MediaEnded -= OnEnded;
             _player.MediaFailed -= OnFailed;
-            stream.Dispose();
+
         }
     }
 

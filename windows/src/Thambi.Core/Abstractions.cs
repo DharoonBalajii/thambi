@@ -78,6 +78,7 @@ public interface ITextFileStore
 public interface IAskSettings
 {
     StudyMode StudyMode { get; }
+    string CoachingInstructions => "";
     /// <summary>"auto", or a fixed model id.</summary>
     string SelectedModel { get; }
     PushToTalkShortcutOption Shortcut { get; }

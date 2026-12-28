@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace Thambi.Core.Tags;
 
-public enum MarkKind { Box, Underline, Circle }
+public enum MarkKind { Box, Underline, Circle, Highlight, Bracket, Arrow, Compare, Curve, Dashed }
 
 /// <summary>A mark as the model wrote it, in screenshot pixels (top-left origin).</summary>
 /// <param name="Numbers">box and underline: x1, y1, x2, y2. circle: centre x, centre y, radius.</param>
@@ -46,7 +46,7 @@ public static class TimedTags
     private const char Close = '⟧';  // ⟧
 
     private static readonly Regex TagPattern = new(
-        @"\[STEP(?::?\s*\d*)?\]|\[MARK:(box|underline|circle):([0-9.,\s-]+?)(?::([^\]:]*?))?(?::screen(\d+))?\]",
+        @"\[STEP(?::?\s*\d*)?\]|\[MARK:(box|underline|circle|highlight|bracket|arrow|compare|curve|dashed):([0-9.,\s-]+?)(?::([^\]:]*?))?(?::screen(\d+))?\]",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Replaces every [STEP] and [MARK:...] tag with a numbered stand-in and returns what each one means.</summary>
@@ -150,12 +150,12 @@ public static class TimedTags
 
     /// <summary>True when the user's own words ask for something on the screen to be marked.</summary>
     public static bool UserAskedToMark(string transcript) =>
-        Regex.IsMatch(transcript, @"\b(mark|highlight|circle|underline|outline|annotate|box|put a box)\b", RegexOptions.IgnoreCase);
+        Regex.IsMatch(transcript, @"\b(mark|highlight|circle|underline|outline|annotate|box|bracket|draw an? (curved |dashed )?arrow|dotted path)\b", RegexOptions.IgnoreCase);
 
     /// <summary>Sent only when the user asked for marks, so the model uses them instead of the pointer.</summary>
     public const string MarkRequestSection = """
         marking request:
-        the user asked you to mark things on their screen. for every region you mention, use a [MARK:...] tag (box, underline or circle) right after its sentence, and do not use [POINT] in this answer. boxes must cover the whole region you mean.
+        the user asked you to mark things on their screen. use the requested mark style from the marking instructions right after its sentence, and do not use [POINT] in this answer. boxes must cover the whole region you mean.
         """;
 
     /// <summary>Instructions for marking, added to the long instructions.</summary>
@@ -167,6 +167,9 @@ public static class TimedTags
         [MARK:box:x1,y1,x2,y2:label] a box around a region, from its top-left corner to its bottom-right corner.
         [MARK:underline:x1,y1,x2,y2:label] a line under a piece of text, from its left end to its right end.
         [MARK:circle:x,y,r:label] a circle around something small, centre and radius.
+        [MARK:highlight:x1,y1,x2,y2:label] a translucent highlight over text.
+        [MARK:bracket:x1,y1,x2,y2:label] group a block of lines with a left bracket.
+        [MARK:arrow:x1,y1,x2,y2:label] connect two items in order, from the first to the second. use compare for a two-headed comparison, curve for a curved arrow, or dashed for a dotted path.
         the label is one to three words and may be left out. at most five marks in an answer, only around things visible in the screenshot, and never mark and point at the same thing. append :screenN as with [POINT] for another screen.
         """;
 }

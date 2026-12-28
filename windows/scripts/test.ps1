@@ -9,6 +9,8 @@ try {
     dotnet test Thambi.Portable.slnf -c Debug --no-build -nologo -v minimal
     if ($LASTEXITCODE -ne 0) { throw "Windows tests failed (exit $LASTEXITCODE)." }
     if ($IsWindows -or $env:OS -eq 'Windows_NT') {
+        dotnet test tests/Thambi.Windows.Tests -c Debug -nologo -v minimal
+        if ($LASTEXITCODE -ne 0) { throw "Windows integration tests failed (exit $LASTEXITCODE)." }
         dotnet build src/Thambi.App/Thambi.App.csproj -c Debug -p:Platform=x64 -nologo -v minimal
         if ($LASTEXITCODE -ne 0) { throw "WinUI build failed (exit $LASTEXITCODE)." }
     }
