@@ -57,6 +57,12 @@
             <TextBlock x:Name="ModelStatus" Style="{StaticResource ThambiHintStyle}" />
             <Button x:Name="DownloadButton" Content="Download missing models or retry" Click="OnRetryModels"/>
             <TextBlock Text="Shortcut" Style="{StaticResource ThambiSectionTitleStyle}" />
+            <ComboBox x:Name="BrowserShortcutBox" Header="Ctrl + Enter in browsers" MinWidth="260">
+                <ComboBoxItem Content="Show setup"/>
+                <ComboBoxItem Content="Answer the visible question"/>
+                <ComboBoxItem Content="Leave it to the browser"/>
+            </ComboBox>
+            <TextBlock Text="In Chrome, Edge, Firefox, Brave, Opera or Vivaldi, this replaces the browser shortcut and sends the visible browser area to Thambi Cloud. Avoid private pages. Escape cancels." Style="{StaticResource ThambiHintStyle}"/>
             <ComboBox x:Name="ShortcutBox" Header="Hold to talk" SelectionChanged="OnShortcutChanged" MinWidth="260" />
             <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Pressing any other key while holding cancels the question, so Ctrl + Alt + Del and AltGr letters never ask anything. Shortcuts do not reach windows running as administrator." />
 

@@ -56,6 +56,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    public void ShowBrowserResult(string text, bool setup)
+    {
+        ShowAndFocus(false);
+        Navigation.SelectedItem = setup ? SettingsItem : AskItem;
+        if (setup) ShowNotice(text);
+        else if (ContentFrame.Content is AskPage page) page.ShowBrowserAnswer(text);
+    }
+
     public void ShowNotes(string notes)
     {
         NotesDraft = notes;

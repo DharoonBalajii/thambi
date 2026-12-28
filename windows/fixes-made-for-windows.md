@@ -6,6 +6,16 @@ privacy and installation checks below.
 
 ## Study tools and performance
 
+### Browser shortcut
+
+Previously Ctrl + Enter worked only in the Ask text box, so the browser received the keystroke. The Windows hook now handles a physical Ctrl + Enter press in six supported browsers, consumes repeats and release, and leaves injected keys and other apps alone. In Settings under Shortcut, choose **Answer the visible question** after signing in. The default opens setup. Choosing **Leave it to the browser** disables interception.
+
+The browser request uses one masked image from the display with the largest browser overlap. It excludes the area outside the window bounds and applies existing privacy masks. Other content overlapping the window can appear. Avoid sensitive pages. Browser title markers are best-effort. The response appears as text in Ask without sending library sources or prior conversation.
+
+Release tests passed across Core (371), Services (162) and Windows integration (3). The 13 new tests cover routing, repeats, cancellation, unavailable capture and a simulated model response. The live health endpoint returned 200 and the message endpoint rejected a request without credentials with 401. A signed-in live answer and physical keyboard checks across browsers still require verification.
+
+### Board and offline tools
+
 - Board supports pen and text, straight and curved arrows, dashed lines, comparisons, boxes, circles, brackets, highlights and underlines. Drag previews reuse the committed image. A pixel comparison checks that a curved arrow over an existing comparison matches a full redraw and leaves the original untouched.
 - Undo also restores a cleared board. Scrub or pause and resume replay. Drawing at an earlier step replaces later steps. Export a 1920 × 1080 PNG before exiting. The editable history lasts for the session.
 - Create a mind map, a two-column comparison or a bar chart. The native smoke test covered pen strokes, a curved arrow, undo and redo, a mind map, step playback and navigation.

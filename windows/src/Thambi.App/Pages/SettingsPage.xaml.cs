@@ -65,6 +65,11 @@ public sealed partial class SettingsPage : Page
         OnDeviceToggle.IsOn = settings.QuestionSpeechOnDevice;
         BuddyToggle.IsOn = settings.ShowBuddy;
         SnapToggle.IsOn = settings.SnapToControls;
+        BrowserShortcutBox.SelectedIndex = settings.BrowserAsk switch { true => 1, false => 2, null => 0 };
+        BrowserShortcutBox.SelectionChanged += (_, _) => App.Host.Settings.Update(s => s with
+        {
+            BrowserAsk = BrowserShortcutBox.SelectedIndex switch { 1 => true, 2 => false, _ => null }
+        });
         StepToggle.IsOn = settings.NumberSteps;
         PowerToggle.IsOn = settings.LowPower;
         SnapToggle.Toggled += (_, _) => App.Host.Settings.Update(s => s with { SnapToControls = SnapToggle.IsOn });

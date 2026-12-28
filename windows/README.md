@@ -37,6 +37,13 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 | Offline study | Search saved material, read extracted text, make cards and compare a teach-back response with the answer's keywords. Rate your own answer. |
 
 Settings includes explanation depth, language, optional target snapping and low-power mode.
+
+### Ask from a browser
+
+Sign in through Settings. Under **Shortcut → Ctrl + Enter in browsers**, choose **Answer the visible question**. In Chrome, Edge, Firefox, Brave, Vivaldi or Opera, focus a regular page and press **Ctrl + Enter**. Thambi sends an image of the browser area on its main display to Thambi Cloud and shows the answer in Ask. Keep sensitive content and floating windows out of that area. Press Escape to cancel.
+
+The default **Show setup** opens Settings without sending an image. Choose **Leave it to the browser** to restore normal browser behavior. Ctrl + Enter inside the Thambi question box still submits typed text.
+
 Live lecture capture, hands-free interruption, reading an open PDF and iPhone import remain open.
 See ARCHITECTURE.md §7.
 

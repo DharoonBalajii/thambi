@@ -58,6 +58,9 @@ public static class ScreenPrivacy
         return AlwaysLeftOut.Contains(name) || userList.Any(item => string.Equals(NormalizedAppName(item), name, StringComparison.Ordinal));
     }
 
+    public static bool IsBrowser(string? exeName) =>
+        NormalizedAppName(exeName) is { } name && BrowserMarkers.ContainsKey(name);
+
     public static bool IsPrivateBrowserWindow(string? exeName, string? title)
     {
         if (NormalizedAppName(exeName) is not { } name || string.IsNullOrEmpty(title) || !BrowserMarkers.TryGetValue(name, out var markers)) return false;

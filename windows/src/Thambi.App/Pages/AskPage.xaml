@@ -25,7 +25,7 @@
                 <Button x:Name="LocalButton" Content="Find offline" Click="OnFindOffline" />
                 <Button x:Name="StopButton" Content="Stop" Click="OnStop" IsEnabled="False" />
             </StackPanel>
-            <TextBlock Text="Ctrl + Enter asks about your screen. Find offline searches your library on this PC." Style="{StaticResource ThambiHintStyle}" />
+            <TextBlock Text="Ctrl + Enter submits a typed question here. Enable browser answers in Settings → Shortcut to ask directly from a webpage." Style="{StaticResource ThambiHintStyle}" />
 
             <StackPanel x:Name="HeardPanel" Visibility="Collapsed" Margin="0,20,0,0" Spacing="4">
                 <TextBlock Text="You said" Style="{StaticResource ThambiHintStyle}" />

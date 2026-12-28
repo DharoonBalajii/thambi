@@ -69,6 +69,26 @@ internal static class PrivateWindows
         return new string(buffer, 0, Math.Max(0, GetWindowText(hwnd, buffer, buffer.Length)));
     }
 
+    internal static bool IsBrowser(IntPtr window)
+    {
+        GetWindowThreadProcessId(window, out var pid);
+        return pid != 0 && ScreenPrivacy.IsBrowser(ExeName(pid));
+    }
+
+    internal static RectD? BrowserBounds(IntPtr window, PrivacyRules rules)
+    {
+        if (window == IntPtr.Zero || GetForegroundWindow() != window || IsIconic(window)) return null;
+        GetWindowThreadProcessId(window, out var pid);
+        var name = ExeName(pid);
+        var title = OpenWindowsTitle(window);
+        if (!ScreenPrivacy.IsBrowser(name) || string.IsNullOrWhiteSpace(title)
+            || ScreenPrivacy.IsLeftOut(name, rules.NeverCapture)
+            || ScreenPrivacy.IsPrivateBrowserWindow(name, title)
+            || DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT frame, Marshal.SizeOf<RECT>()) != 0)
+            return null;
+        return RectD.FromEdges(frame.Left, frame.Top, frame.Right, frame.Bottom);
+    }
+
     private static string? ExeName(uint processId)
     {
         var handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);

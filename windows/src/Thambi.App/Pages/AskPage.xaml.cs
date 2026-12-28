@@ -31,6 +31,15 @@ public sealed partial class AskPage : Page
 
     public void FocusQuestionBox() => QuestionBox.Focus(FocusState.Programmatic);
 
+    public void ShowBrowserAnswer(string text)
+    {
+        HeardPanel.Visibility = SourcesPanel.Visibility = Visibility.Collapsed;
+        AnswerPanel.Visibility = Visibility.Visible;
+        UsageText.Text = "";
+        AnswerText.Text = text;
+        AnswerPanel.StartBringIntoView();
+    }
+
     public void ShowHeardQuestion(string text)
     {
         HeardText.Text = text;

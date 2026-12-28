@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using Thambi.Core;
 using Thambi.Core.Dictation;
 using Thambi.Core.Input;
+using Thambi.Platform.Windows.Capture;
 using static Thambi.Platform.Windows.Interop.NativeMethods;
 
 namespace Thambi.Platform.Windows.Input;
@@ -11,7 +12,7 @@ namespace Thambi.Platform.Windows.Input;
 /// The global push-to-talk shortcut (the Mac's GlobalPushToTalkShortcutMonitor). A
 /// WH_KEYBOARD_LL hook on its own thread and message loop: it feeds <see cref="KeyboardStateMachine"/>
 /// and posts the resulting signals to a channel, so the callback stays far below LowLevelHooksTimeout
-/// (Windows silently unhooks slow callbacks). It swallows no key, except a plain Enter or Escape
+/// (Windows silently unhooks slow callbacks). It consumes browser Ctrl+Enter or a plain Enter or Escape
 /// that <see cref="Interceptor"/> takes while a "do it for me" task runs.
 /// </summary>
 public sealed class LowLevelKeyboardHook : IDisposable
@@ -55,6 +56,17 @@ public sealed class LowLevelKeyboardHook : IDisposable
     /// </summary>
     public Func<int, bool>? Interceptor { get; set; }
     private int _swallowedKey;
+    private readonly BrowserShortcut _browser = new();
+    public volatile bool BrowserShortcutEnabled;
+    public event Action<IntPtr>? BrowserQuestion;
+
+    private bool QueueBrowserQuestion()
+    {
+        if (!BrowserShortcutEnabled || BrowserQuestion is not { } handler) return false;
+        var window = GetForegroundWindow();
+        if (window == IntPtr.Zero || !PrivateWindows.IsBrowser(window)) return false;
+        return ThreadPool.QueueUserWorkItem(_ => handler(window));
+    }
 
     public bool IsInstalled => _hook != IntPtr.Zero;
 
@@ -145,6 +157,10 @@ public sealed class LowLevelKeyboardHook : IDisposable
     private bool ShouldSwallow(int vk, bool isDown, bool isInjected)
     {
         if (vk is not (VK_RETURN or VK_ESCAPE)) return false;
+        static bool Down(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
+        if (vk == VK_RETURN && _browser.HandleEnter(isDown, isInjected,
+                Down(VK_CONTROL) && !Down(VK_SHIFT) && !Down(VK_MENU) && !Down(VK_LWIN) && !Down(VK_RWIN),
+                QueueBrowserQuestion)) return true;
         // Another program pressing Enter is not the student saying yes.
         if (isInjected) return false;
         if (!isDown)

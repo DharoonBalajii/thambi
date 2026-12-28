@@ -63,6 +63,8 @@ public sealed record ThambiSettings
     public bool CaptionsEnabled { get; init; }
     /// <summary>The buddy next to the mouse pointer. Off still shows it while it points at something.</summary>
     public bool SnapToControls { get; init; }
+    // Unset opens setup on the first chord. An explicit off leaves the keys to the browser.
+    public bool? BrowserAsk { get; init; }
     public bool NumberSteps { get; init; }
     public bool LowPower { get; init; }
     public bool ShowBuddy { get; init; } = true;

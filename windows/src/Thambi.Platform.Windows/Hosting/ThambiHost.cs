@@ -80,6 +80,9 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public event Action<string>? NotesReady;
     /// <summary>The tray icon was clicked, or Ctrl + Alt + T asked for the typed-question box.</summary>
     public event Action<bool>? OpenRequested;
+    public event Action<string, bool>? BrowserResult;
+    private readonly object _browserGate = new();
+    private CancellationTokenSource? _browserRequest;
     public event Action? QuitRequested;
     /// <summary>The transcript of a spoken question, just before it is asked.</summary>
     public event Action<string>? QuestionHeard;
@@ -176,6 +179,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         _dictation.Status += text => Notice?.Invoke(text);
 
         _hook = new LowLevelKeyboardHook(Settings.Shortcut, Settings.Current.DictationShortcut, Log);
+        _hook.BrowserQuestion += window => _ = AnswerBrowserAsync(window);
+        _hook.BrowserShortcutEnabled = Settings.Current.BrowserAsk != false;
         _hook.DictationSignal += signal => _ = HandleDictationAsync(signal);
         // Each signal starts its work without waiting: Released runs a whole answer, and Escape
         // must still get through while it does. Order is kept because each handler records its
@@ -197,6 +202,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
             if (enabled && !dictationEnabled) _ = EnsureDictationAsync();
             dictationEnabled = enabled;
             _hook.ChangeOption(updated.Shortcut, updated.DictationShortcut);
+            _hook.BrowserShortcutEnabled = updated.BrowserAsk != false;
+            if (updated.BrowserAsk != true) CancelBrowser();
             _overlay.Configure(updated);
             if (!updated.ControlEnabled) Control.Stop();
             if (!updated.CaptionsEnabled) _captions.Show(null);
@@ -223,10 +230,62 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public bool IsCloudReady => _model.IsReady;
     public bool HasAssemblyAIKey => _assemblyAI.HasKey;
 
+    private void CancelBrowser()
+    {
+        lock (_browserGate) _browserRequest?.Cancel();
+    }
+
+    private async Task AnswerBrowserAsync(IntPtr window)
+    {
+        using var request = new CancellationTokenSource();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(request.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(60));
+        lock (_browserGate)
+        {
+            if (_browserRequest != null) return;
+            _browserRequest = request;
+        }
+        var thinking = false;
+        try
+        {
+            if (Settings.Current.BrowserAsk == false) return;
+            if (!IsCloudReady || Settings.Current.BrowserAsk != true)
+            {
+                BrowserResult?.Invoke((IsCloudReady ? "" : "Sign in to Thambi Cloud. ") +
+                    "Under Shortcut, choose ‘Answer the visible question’, then press Ctrl + Enter on the page.", true);
+                return;
+            }
+            if (Control.IsRunning || Pipeline.IsAnswerInProgress)
+            {
+                BrowserResult?.Invoke("Press Escape to stop the current task before asking about the browser.", false);
+                return;
+            }
+            thinking = true;
+            _overlay.SetStatus(BuddyStatus.Thinking);
+            var text = await BrowserQuestion.AnswerAsync(_model, token => _capturer.CaptureBrowserAsync(window, token),
+                Settings.CoachingInstructions, deadline.Token).ConfigureAwait(false);
+            if (!request.IsCancellationRequested) BrowserResult?.Invoke(text, false);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (OperationCanceledException) { BrowserResult?.Invoke("The browser question timed out. Try again.", false); }
+        catch (Exception error)
+        {
+            Log.Warn($"Browser answer failed: {error.GetType().Name}");
+            BrowserResult?.Invoke(error is CloudAnswerException cloud ? cloud.UserMessage :
+                "Could not get an answer. Check your network and try again.", false);
+        }
+        finally
+        {
+            lock (_browserGate) _browserRequest = null;
+            if (thinking && !Pipeline.IsAnswerInProgress) _overlay.SetStatus(BuddyStatus.Idle);
+        }
+    }
+
     private async Task HandleSignalAsync(ShortcutSignal signal)
     {
         try
         {
+            if (signal is ShortcutSignal.Escape or ShortcutSignal.Pressed) CancelBrowser();
             if (signal == ShortcutSignal.Pressed && !IsCloudReady)
             {
                 Notice?.Invoke("Sign in to Thambi in Settings first.");
@@ -462,6 +521,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         Friends.Dispose();
         OnlineFriends.Dispose();
         Focus.Dispose();
+        CancelBrowser();
         _hook.Dispose();
         _tray.Dispose();
         _microphone.Dispose();
