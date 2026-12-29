@@ -1,4 +1,4 @@
-# Thambi - Agent Instructions
+# Thambi architecture
 
 ## Overview
 
@@ -141,4 +141,3 @@ xcodebuild -project leanring-buddy.xcodeproj -scheme leanring-buddy -configurati
 - Clear, descriptive names over short ones; comments explain why.
 - SwiftUI for UI, AppKit only where needed (`NSPanel` windows). UI state on `@MainActor`, async/await throughout.
 - Pure logic lives in dependency-free files (`ThambiModelRouter`, `SpeechSentenceSplitter`, `SpeechAcronymSpeller`, `TargetArrowLayout`, `ScreenBusynessMap`, `ThambiShutdown`) so it can be unit-tested with `swiftc`.
-- Don't add features or refactor beyond what was asked.

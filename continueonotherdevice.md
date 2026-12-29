@@ -3,8 +3,7 @@
 How to pick up Thambi on the Windows laptop (or any other machine) without the Mac and Windows
 versions drifting apart. Written on the Mac on 2026-12-10, at the commit that added this file.
 
-Read this first, then `windows.md` (the step-by-step Windows check and its rules),
-`windows/README.md` (build and run), `windows/ARCHITECTURE.md` (why it is built this way) and
+Read this first, then `windows/README.md` (build and run), `windows/ARCHITECTURE.md` (why it is built this way) and
 `windows/WINDOWS-CHECKLIST.md` (what still has to be checked on a real PC).
 
 ---
@@ -189,9 +188,8 @@ F5. Or `dotnet publish src/Thambi.App -c Release -p:Platform=x64 -p:GenerateAppx
 
 App data: `%LOCALAPPDATA%\Thambi` (log: `thambi.log`, counts and labels only).
 
-Then follow `windows.md` from section 3 ("First launch") onward. It has the money rules (about 40
-live questions for the whole check, stop and ask past 50) and the list of what may and may not be
-changed.
+Then go through `windows/WINDOWS-CHECKLIST.md`. Every live question costs money, so keep the whole
+check to about 40 of them.
 
 ---
 
@@ -200,12 +198,12 @@ changed.
 1. **One branch of truth.** Work on Windows in `windows-check` (from `study-next`). Merge it back
    into `study-next` on the Mac. Pull before you start a sitting on either machine, push when you
    stop.
-2. **Windows sittings change only `windows/`**, plus `windows/WINDOWS-REPORT.md`, and the
-   **Tests to check** table and **Log** in `windows.md`. The Mac app (`leanring-buddy*`, `Tests/`,
+2. **Windows sittings change only `windows/`**, plus `windows/WINDOWS-REPORT.md`. The
+   Mac app (`leanring-buddy*`, `Tests/`,
    top-level `scripts/`, `Vendor/`, `docs/`) is changed only on the Mac.
 3. **A rule change goes on both sides in the same piece of work.** If you change a pure rule in
    `Thambi.Core` (search, memory, dictionary, notes parsing, drawing language, routing, privacy,
-   flashcard schedule), write in the `windows.md` Log what changed so the Mac side gets the same
+   flashcard schedule), write in `windows/WINDOWS-REPORT.md` what changed so the Mac side gets the same
    change, with the Swift file named from `ARCHITECTURE.md` §4. The reverse also holds.
 4. **Every bug fix in a pure file gets a test** that fails before and passes after: Swift in
    `Tests/` (run by `scripts/run-tests.sh`), C# in the matching `windows/tests` file.
@@ -222,7 +220,7 @@ changed.
 9. **Secrets never travel through git**: `sentry.env`, `*.env`, `thambi-keys.env`,
    `google-services.json`, `GoogleService-Info.plist`, `local.properties` are all git-ignored.
    Copy them by hand if needed (USB, not chat or email).
-10. **Leave a Log entry** in `windows.md` at the end of every sitting on either machine: date,
+10. **Leave an entry** in `windows/WINDOWS-REPORT.md` at the end of every sitting on either machine: date,
     machine, what changed, test counts, what the other side has to do.
 
 ---
@@ -233,8 +231,7 @@ changed.
 2. Clone and switch to `windows-check` (section 4).
 3. `./scripts/test.ps1`; fix the first WinUI build errors in `src/Thambi.App` with the smallest
    clear change, one commit each.
-4. Run the app, sign in, and work through `windows.md` sections 3 to 9 with
-   `windows/WINDOWS-CHECKLIST.md`.
-5. Write `windows/WINDOWS-REPORT.md`, add the Log entry, push `windows-check`.
-6. Back on the Mac: merge `windows-check` into `study-next`, port any rule changes the Log asks
+4. Run the app, sign in, and work through `windows/WINDOWS-CHECKLIST.md`.
+5. Write `windows/WINDOWS-REPORT.md`, push `windows-check`.
+6. Back on the Mac: merge `windows-check` into `study-next`, port any rule changes the report asks
    for, run `scripts/run-tests.sh` and `windows/scripts/test.sh`.
