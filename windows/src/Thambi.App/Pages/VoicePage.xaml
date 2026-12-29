@@ -1,0 +1,36 @@
+<Page x:Class="Thambi.App.Pages.VoicePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer Padding="32,16,32,32">
+        <StackPanel MaxWidth="720" HorizontalAlignment="Left" Spacing="14">
+            <TextBlock Text="Voice" Style="{StaticResource ThambiPageTitleStyle}"/>
+            <TextBlock Text="Speak naturally in English. Pause after a question to hear the answer." TextWrapping="Wrap"/>
+            <Border CornerRadius="16" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="20">
+                <StackPanel Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <FontIcon Glyph="&#xE720;" Foreground="{ThemeResource ThambiCoolBrush}"/>
+                        <TextBlock x:Name="Status" Text="Microphone off" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" AutomationProperties.LiveSetting="Polite"/>
+                    </StackPanel>
+                    <TextBlock Text="You" Style="{StaticResource ThambiHintStyle}"/>
+                    <TextBlock x:Name="Question" Text="…" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                    <TextBlock Text="Thambi" Style="{StaticResource ThambiHintStyle}"/>
+                    <TextBlock x:Name="Answer" Text="…" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                </StackPanel>
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button x:Name="Start" Content="Start voice" Click="OnStart" Style="{StaticResource ThambiPrimaryButtonStyle}"/>
+                <Button x:Name="Check" Content="Test mic locally" Click="OnCheck"/>
+                <Button x:Name="Stop" Content="End" IsEnabled="False" Click="OnStop"/>
+            </StackPanel>
+            <StackPanel x:Name="Options" Spacing="10">
+                <ComboBox x:Name="Mode" Header="Voice engine" SelectedIndex="0" MinWidth="280">
+                    <ComboBoxItem Content="Lite · Windows voice"/>
+                    <ComboBoxItem Content="Balanced · benchmark Kokoro first"/>
+                </ComboBox>
+                <CheckBox x:Name="Headset" Content="I’m using headphones. Let me interrupt by speaking."/>
+                <TextBlock Style="{StaticResource ThambiHintStyle}" Text="On speakers, listening pauses during playback to prevent feedback. Escape ends the session. Leaving this page or closing the window stops the microphone."/>
+                <TextBlock Style="{StaticResource ThambiHintStyle}" Text="Start voice sends transcripts and recent conversation text to Thambi Cloud. Audio stays on this PC. Test mic locally only shows your transcript. Downloads are 44 MB for streaming, 111 MB if Moonshine is missing and another 132 MB for Balanced."/>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -11,12 +11,25 @@
                 <ComboBox x:Name="SubjectBox" Header="Subject" MinWidth="240" SelectionChanged="OnSubjectChanged" />
             </StackPanel>
 
+            <TextBlock x:Name="Today" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}"/>
+            <TextBlock x:Name="WeakTopics" Style="{StaticResource ThambiHintStyle}"/>
+            <ProgressBar x:Name="ReviewProgress" Maximum="100" AutomationProperties.Name="Cards up to date"/>
+            <Expander Header="Create a flashcard offline" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <StackPanel Spacing="8">
+                    <TextBox x:Name="NewFront" Header="Question" MaxLength="400" />
+                    <TextBox x:Name="NewBack" Header="Answer" TextWrapping="Wrap" AcceptsReturn="True" MaxLength="2000"/>
+                    <Button Content="Add to review" Click="OnAddCard"/>
+                    <TextBlock x:Name="CardStatus" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Expander>
             <!-- Review -->
             <TextBlock x:Name="DueText" Style="{StaticResource ThambiSectionTitleStyle}" Margin="0,12,0,0" />
             <Border x:Name="CardPanel" Visibility="Collapsed" Padding="20" CornerRadius="8"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                 <StackPanel Spacing="12">
                     <TextBlock x:Name="FrontText" TextWrapping="Wrap" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                    <TextBox x:Name="TeachBack" Header="Teach Thambi" PlaceholderText="Explain it in your own words, then compare with the answer." TextWrapping="Wrap" AcceptsReturn="True" MaxLength="2000"/>
+                    <TextBlock x:Name="Comparison" Style="{StaticResource ThambiHintStyle}"/>
                     <TextBlock x:Name="BackText" TextWrapping="Wrap" Visibility="Collapsed" IsTextSelectionEnabled="True" />
                     <TextBlock x:Name="CardSourceText" Style="{StaticResource ThambiHintStyle}" />
                     <Button x:Name="RevealButton" Content="Show answer" Click="OnReveal" Style="{StaticResource ThambiPrimaryButtonStyle}" />

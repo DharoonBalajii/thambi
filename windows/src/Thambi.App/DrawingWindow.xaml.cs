@@ -25,7 +25,8 @@ public sealed partial class DrawingWindow : Window
     private readonly DrawingBoard _board;
     private readonly DispatcherQueueTimer _timer;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly bool _mayAnimate = new UISettings().AnimationsEnabled;
+    private readonly UISettings _uiSettings = new();
+    private bool MayAnimate => _uiSettings.AnimationsEnabled && !App.Host.Settings.Current.LowPower;
     private SceneGraph? _scene;
     private SceneCamera _camera = SceneCamera.Start;
     private bool _isRendering;
@@ -40,6 +41,14 @@ public sealed partial class DrawingWindow : Window
         SetTitleBar(TitleText);
         AppWindow.Resize(new global::Windows.Graphics.SizeInt32(620, 520));
         if (AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = true;
+        _timer = DispatcherQueue.CreateTimer();
+        _timer.Interval = TimeSpan.FromSeconds(1.0 / 60);
+        _timer.Tick += (_, _) =>
+        {
+            // Skip busy frames instead of queuing another render behind a slow one.
+            if (!MayAnimate) { _timer.Stop(); return; }
+            if (!_isRendering) Render();
+        };
         AppWindow.Closing += (window, args) =>
         {
             // Hidden, not closed: the next drawing opens in the same place.
@@ -48,9 +57,6 @@ public sealed partial class DrawingWindow : Window
             _isShown = false;
             _timer.Stop();
         };
-        _timer = DispatcherQueue.CreateTimer();
-        _timer.Interval = TimeSpan.FromMilliseconds(50);
-        _timer.Tick += (_, _) => Render();
         Root.ActualThemeChanged += (_, _) => Render();
         _board.Changed += isNew => DispatcherQueue.TryEnqueue(() => OnBoardChanged(isNew));
     }
@@ -69,7 +75,7 @@ public sealed partial class DrawingWindow : Window
             // Shown without taking the keyboard from what the student is doing.
             AppWindow.Show(activateWindow: false);
             _isShown = true;
-            if (_scene is not null && _mayAnimate) _timer.Start();
+            if (_scene is not null && MayAnimate) _timer.Start();
             else _timer.Stop();
         }
         Render();
@@ -91,16 +97,18 @@ public sealed partial class DrawingWindow : Window
             var isDark = Root.ActualTheme == ElementTheme.Dark;
             var parts = _board.PartsShown;
             var (camera, scene, time) = (_camera, _scene, _clock.Elapsed.TotalSeconds);
-            if (scene is not null && _mayAnimate && scene.TurnsSlowly) camera = camera with { Yaw = camera.Yaw - time * 2 * Math.PI / 50 };
+            if (scene is not null && MayAnimate && scene.TurnsSlowly) camera = camera with { Yaw = camera.Yaw - time * 2 * Math.PI / 50 };
             using var bitmap = await Task.Run(() =>
             {
-                if (scene is not null && _mayAnimate) scene.SetTime(time);
+                if (scene is not null && MayAnimate) scene.SetTime(time);
                 return DrawingRenderer.Render(drawing, size, new DrawingRenderer.Options { IsDark = isDark, Scale = scale, PartsShown = parts, Camera = camera }, scene);
             });
+            if (!_isShown || scene != _scene || drawing != _board.Drawing) return;
             var picture = Picture.Source as WriteableBitmap;
             if (picture is null || picture.PixelWidth != bitmap.Width || picture.PixelHeight != bitmap.Height)
                 picture = new WriteableBitmap(bitmap.Width, bitmap.Height);
-            bitmap.Bytes.CopyTo(picture.PixelBuffer);
+            // Avoid allocating a full managed pixel array on every animation frame.
+            using (var pixels = picture.PixelBuffer.AsStream()) pixels.Write(bitmap.GetPixelSpan());
             picture.Invalidate();
             Picture.Source = picture;
             Picture.Width = size.Width;

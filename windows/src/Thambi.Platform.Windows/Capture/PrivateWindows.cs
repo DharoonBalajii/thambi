@@ -69,6 +69,26 @@ internal static class PrivateWindows
         return new string(buffer, 0, Math.Max(0, GetWindowText(hwnd, buffer, buffer.Length)));
     }
 
+    internal static bool IsBrowser(IntPtr window)
+    {
+        GetWindowThreadProcessId(window, out var pid);
+        return pid != 0 && ScreenPrivacy.IsBrowser(ExeName(pid));
+    }
+
+    internal static RectD? BrowserBounds(IntPtr window, PrivacyRules rules)
+    {
+        if (window == IntPtr.Zero || GetForegroundWindow() != window || IsIconic(window)) return null;
+        GetWindowThreadProcessId(window, out var pid);
+        var name = ExeName(pid);
+        var title = OpenWindowsTitle(window);
+        if (!ScreenPrivacy.IsBrowser(name) || string.IsNullOrWhiteSpace(title)
+            || ScreenPrivacy.IsLeftOut(name, rules.NeverCapture)
+            || ScreenPrivacy.IsPrivateBrowserWindow(name, title)
+            || DwmGetWindowAttribute(window, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT frame, Marshal.SizeOf<RECT>()) != 0)
+            return null;
+        return RectD.FromEdges(frame.Left, frame.Top, frame.Right, frame.Bottom);
+    }
+
     private static string? ExeName(uint processId)
     {
         var handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
@@ -81,9 +101,6 @@ internal static class PrivateWindows
         }
         finally { CloseHandle(handle); }
     }
-
-    private static readonly object CacheGate = new();
-    private static (IntPtr Window, int? Process, long At)? _lastAnswer;
 
     /// <summary>The first accessibility call is slow; making it early keeps the first question from waiting.</summary>
     public static void WarmUp() => _ = Task.Run(() =>
@@ -101,20 +118,14 @@ internal static class PrivateWindows
             var task = Task.Run(() =>
             {
                 var focused = AutomationElement.FocusedElement;
-                return focused is not null && focused.Current.IsPassword ? focused.Current.ProcessId : (int?)null;
+                if (focused is null) throw new InvalidOperationException("No focused element");
+                return focused.Current.IsPassword ? focused.Current.ProcessId : (int?)null;
             });
-            if (task.Wait(700))
-            {
-                var answer = task.Result is { } id && id != Environment.ProcessId ? id : (int?)null;
-                lock (CacheGate) _lastAnswer = (foreground, answer, Environment.TickCount64);
-                return answer;
-            }
-            // A slow answer for the same window a moment ago is still a good answer.
-            lock (CacheGate)
-            {
-                if (_lastAnswer is { } last && last.Window == foreground && Environment.TickCount64 - last.At < 15_000)
-                    return last.Process;
-            }
+            // Focus can move from a normal field to a password in the same window.
+            // A previous negative result must never authorize a later screenshot.
+            if (task.Wait(700) && foreground == GetForegroundWindow())
+                return task.Result is { } id && id != Environment.ProcessId ? id : (int?)null;
+            foreground = GetForegroundWindow();
             log.Info("Accessibility did not say in time whether a password is being typed; leaving out the window in front.");
         }
         catch (Exception error)

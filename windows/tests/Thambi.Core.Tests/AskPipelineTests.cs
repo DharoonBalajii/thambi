@@ -360,7 +360,12 @@ public class PushToTalkSessionTests
         public event Action<byte[]>? AudioAvailable;
         public event Action<double>? LevelChanged;
         public bool IsRunning { get; private set; }
-        public void Start() => IsRunning = true;
+        public bool FailStart { get; set; }
+        public void Start()
+        {
+            if (FailStart) throw new UnauthorizedAccessException();
+            IsRunning = true;
+        }
         public void Stop() => IsRunning = false;
         public void Emit(byte[] pcm) { AudioAvailable?.Invoke(pcm); LevelChanged?.Invoke(0.5); }
     }
@@ -462,6 +467,41 @@ public class PushToTalkSessionTests
         stt.Sessions[1].Release.SetResult();
         await session.Handle(ShortcutSignal.Released);
         Assert.Equal("second question", f.Model.Requests.Single().UserPrompt);
+    }
+
+    [Fact]
+    public async Task OlderTranscriptCannotAnswerAfterANewerQuestionHasFinished()
+    {
+        var f = new Fakes();
+        var stt = new SlowFinishTranscriber();
+        var session = new PushToTalkSession(new FakeMicrophone(), stt, f.Pipeline, f.Speech, f.Overlay, f.Dictionary);
+        await session.Handle(ShortcutSignal.Pressed);
+        var old = session.Handle(ShortcutSignal.Released);
+        await session.Handle(ShortcutSignal.Pressed);
+        stt.Sessions[1].Release.SetResult();
+        await session.Handle(ShortcutSignal.Released);
+        stt.Sessions[0].Release.SetResult();
+        await old;
+        Assert.Equal("second question", Assert.Single(f.Model.Requests).UserPrompt);
+    }
+
+    [Fact]
+    public async Task DeniedMicrophoneDoesNotOpenTranscriptionAndCanRetry()
+    {
+        var (f, mic, stt, session) = Make();
+        var notices = 0;
+        session.MicrophoneUnavailable += () => notices++;
+        mic.FailStart = true;
+        await session.Handle(ShortcutSignal.Pressed);
+        await session.Handle(ShortcutSignal.Released);
+        Assert.False(session.IsListening);
+        Assert.Null(stt.Session);
+        Assert.Equal(1, notices);
+        Assert.Empty(f.Model.Requests);
+        mic.FailStart = false;
+        await session.Handle(ShortcutSignal.Pressed);
+        Assert.True(mic.IsRunning);
+        await session.Handle(ShortcutSignal.Cancelled);
     }
 
     [Fact]

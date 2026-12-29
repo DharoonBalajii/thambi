@@ -59,6 +59,7 @@ public partial class App : Application
         var dispatcher = _window.DispatcherQueue;
 
         Host.OpenRequested += typed => dispatcher.TryEnqueue(() => _window.ShowAndFocus(typed));
+        Host.BrowserResult += (text, setup) => dispatcher.TryEnqueue(() => _window.ShowBrowserResult(text, setup));
         Host.QuitRequested += () => dispatcher.TryEnqueue(Quit);
         Host.NotesReady += notes => dispatcher.TryEnqueue(() => _window.ShowNotes(notes));
         Host.QuestionHeard += text => dispatcher.TryEnqueue(() => _window.ShowHeardQuestion(text));

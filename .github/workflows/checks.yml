@@ -53,12 +53,9 @@ jobs:
       - run: windows/scripts/test.sh
 
   windows-app:
-    name: Windows app builds
+    name: Windows tests and WinUI build
     runs-on: windows-latest
     timeout-minutes: 40
-    # The WinUI app has never been compiled on a Windows PC by its author, so a failure here is
-    # information, not a block. Remove this once it has been green.
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
@@ -66,7 +63,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: windows/global.json
-      - run: dotnet build src/Thambi.App/Thambi.App.csproj -c Debug -p:Platform=x64
+      - run: ./scripts/test.ps1
         working-directory: windows
 
   secrets:

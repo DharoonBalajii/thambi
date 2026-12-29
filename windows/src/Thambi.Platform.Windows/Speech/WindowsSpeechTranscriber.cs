@@ -89,14 +89,19 @@ public sealed class WindowsSpeechTranscriber(IThambiLog? log = null) : ITranscri
 public sealed class TranscriberSelector(ITranscriber cloud, Func<bool> cloudIsUsable, ITranscriber onDevice, IThambiLog? log = null) : ITranscriber
 {
     private readonly IThambiLog _log = log ?? NullLog.Instance;
+    private long _retryAfter;
 
     public async Task<ITranscriptionSession> OpenAsync(IReadOnlyList<string> keyterms, CancellationToken cancellationToken)
     {
-        if (cloudIsUsable())
+        if (Environment.TickCount64 >= Volatile.Read(ref _retryAfter) && cloudIsUsable())
         {
             try { return await cloud.OpenAsync(keyterms, cancellationToken).ConfigureAwait(false); }
             catch (OperationCanceledException) { throw; }
-            catch (Exception error) { _log.Warn($"AssemblyAI unavailable, using Windows speech recognition: {error.GetType().Name}"); }
+            catch (Exception error)
+            {
+                Volatile.Write(ref _retryAfter, Environment.TickCount64 + 120_000);
+                _log.Warn($"AssemblyAI unavailable, using local speech recognition for two minutes: {error.GetType().Name}");
+            }
         }
         return await onDevice.OpenAsync(keyterms, cancellationToken).ConfigureAwait(false);
     }

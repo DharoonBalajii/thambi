@@ -6,6 +6,7 @@
   <ItemGroup>
     <!-- Services -->
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
     <PackageVersion Include="PdfPig" Version="0.1.16" />
     <PackageVersion Include="Sentry" Version="7.1.0" />
     <!-- sherpa-onnx native libraries (Apache-2.0): only the platforms used. The C# wrapper is in src/ThirdParty.SherpaOnnx. -->

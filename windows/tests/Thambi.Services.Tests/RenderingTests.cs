@@ -21,6 +21,113 @@ public class RenderingTests
 
     private static bool IsTransparent(SKBitmap bitmap, int x, int y) => bitmap.GetPixel(x, y).Alpha == 0;
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(2)]
+    public void MixedMarks_KeepLabelsOnScreenAndSeparate(double scale)
+    {
+        var screen = new SizeD(640, 360);
+        var marks = OverlayFrame.LayoutMarks([
+            new ScreenMark(0, MarkKind.Box, new RectD(8, 8, 180, 50), "Search"),
+            new ScreenMark(0, MarkKind.Circle, new RectD(154, 32, 100, 100), "Filter"),
+            new ScreenMark(0, MarkKind.Underline, new RectD(400, 340, 230, 0), "Check this line"),
+            new ScreenMark(0, MarkKind.Box, new RectD(560, 8, 74, 40), "Settings " + new string('W', 120)),
+            new ScreenMark(0, MarkKind.Circle, new RectD(10, 275, 72, 72), "")
+        ], screen);
+        var labels = marks.Where(m => m.LabelRect.HasValue).Select(m => m.LabelRect!.Value).ToList();
+        Assert.Equal(4, labels.Count);
+        foreach (var label in labels)
+        {
+            Assert.Equal(label, label.Intersect(new RectD(0, 0, screen.Width, screen.Height)));
+            Assert.All(labels.Where(other => other != label), other => Assert.True(label.Intersect(other).IsEmpty));
+            Assert.All(marks, mark => Assert.True(label.Intersect(mark.LocalRect.Inflate(3)).IsEmpty));
+        }
+        var scene = PointerScene.For(new PointD(410, 258), "Submit", screen, null);
+        var frame = new OverlayFrame
+        {
+            Region = new RectD(0, 0, screen.Width, screen.Height), Scale = scale, Marks = marks,
+            Buddy = scene.Buddy, Pointer = scene
+        };
+        using var bitmap = OverlayRenderer.Render(frame);
+        Assert.Equal((int)(640 * scale), bitmap.Width);
+        Assert.True(IsTransparent(bitmap, (int)(410 * scale), (int)(258 * scale)));
+        MaybeSave(bitmap, $"mixed-{(int)(scale * 100)}");
+    }
+
+    [Fact]
+    public void Arrows_KeepTheTargetClearInEveryDirection()
+    {
+        var target = new PointD(180, 180);
+        for (var i = 0; i < 24; i++)
+        {
+            var angle = i * Math.PI / 12;
+            var buddy = target + new PointD(Math.Cos(angle), Math.Sin(angle)) * 120;
+            var (tail, head) = TargetArrowLayout.ArrowEndpoints(target, buddy);
+            var scene = new PointerScene(target, buddy, tail, head, null, null);
+            using var bitmap = OverlayRenderer.Render(new OverlayFrame
+            {
+                Region = new RectD(0, 0, 360, 360), Buddy = buddy, Pointer = scene
+            });
+            Assert.True(IsTransparent(bitmap, 180, 180));
+            var midpoint = Easing.Lerp(tail, head, 0.5);
+            Assert.False(IsTransparent(bitmap, (int)midpoint.X, (int)midpoint.Y));
+        }
+    }
+
+    [Fact]
+    public void Flight_StaysOnScreenAndRetargetsFromItsCurrentPosition()
+    {
+        var from = new PointD(-900, 600);
+        var to = new PointD(600, 100);
+        Assert.Equal(from, Easing.FlightPosition(from, to, -1));
+        Assert.Equal(to, Easing.FlightPosition(from, to, 1.1));
+        var previous = from;
+        for (var i = 1; i <= 120; i++)
+        {
+            var current = Easing.FlightPosition(from, to, i / 120d);
+            Assert.InRange(current.X, previous.X, to.X);
+            Assert.InRange(current.Y, to.Y, previous.Y);
+            Assert.Equal(current, Easing.FlightPosition(current, from, 0));
+            previous = current;
+        }
+        Assert.True(Easing.FlightSeconds(from, to, 1) > Easing.FlightSeconds(from, to, 2));
+        Assert.Equal(0.52, Easing.FlightSeconds(from, new PointD(8000, 0), 1));
+    }
+
+    [Theory]
+    [InlineData(600, 400)]
+    [InlineData(110, 110)]
+    [InlineData(1279, 799)]
+    [InlineData(0, 0)]
+    public void Pointer_LabelClearsFaceAndTarget(double x, double y)
+    {
+        var scene = PointerScene.For(new PointD(x, y), "Save button", new SizeD(1280, 800), null);
+        var label = scene.LabelRect!.Value;
+        Assert.False(label.Inflate(PointerScene.BuddySize / 2 + 4).Contains(scene.Buddy));
+        Assert.False(label.Contains(scene.Target));
+    }
+
+    [Fact]
+    public void Pointer_RevealsInStagesAndSkipsMotionWhenRequested()
+    {
+        var scene = PointerScene.For(new PointD(600, 400), "Save button", new SizeD(1280, 800), null);
+        var frame = new OverlayFrame { Region = OverlayFrame.RegionFor(scene.Buddy, scene, []), Buddy = scene.Buddy, Pointer = scene };
+        using var final = OverlayRenderer.Render(frame);
+        using var reduced = OverlayRenderer.Render(frame with { PointerProgress = 0, ReduceMotion = true });
+        Assert.Equal(final.Bytes, reduced.Bytes);
+        var previous = 0;
+        for (var i = 0; i <= 4; i++)
+        {
+            using var step = OverlayRenderer.Render(frame with { PointerProgress = i / 4d });
+            var opacity = step.Pixels.Sum(pixel => (int)pixel.Alpha);
+            Assert.True(opacity > previous);
+            previous = opacity;
+            MaybeSave(step, $"arrival-{i}");
+        }
+    }
+
     [Fact]
     public void Frame_IsPremultipliedBgraAtTheMonitorScale()
     {

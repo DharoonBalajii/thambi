@@ -22,9 +22,10 @@
                 <!-- The one primary (amber) action on this page. -->
                 <Button x:Name="AskScreenButton" Content="Ask about my screen" Style="{StaticResource ThambiPrimaryButtonStyle}" Click="OnAskScreen" />
                 <Button x:Name="AskNotesButton" Content="Ask my notes" Click="OnAskNotes" />
+                <Button x:Name="LocalButton" Content="Find offline" Click="OnFindOffline" />
                 <Button x:Name="StopButton" Content="Stop" Click="OnStop" IsEnabled="False" />
             </StackPanel>
-            <TextBlock Text="Ctrl + Enter asks about your screen." Style="{StaticResource ThambiHintStyle}" />
+            <TextBlock Text="Ctrl + Enter submits a typed question here. Enable browser answers in Settings → Shortcut to ask directly from a webpage." Style="{StaticResource ThambiHintStyle}" />
 
             <StackPanel x:Name="HeardPanel" Visibility="Collapsed" Margin="0,20,0,0" Spacing="4">
                 <TextBlock Text="You said" Style="{StaticResource ThambiHintStyle}" />

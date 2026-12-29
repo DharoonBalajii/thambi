@@ -1,6 +1,7 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media.Animation;
 using Thambi.App.Pages;
 using Thambi.Platform.Windows.Hosting;
 
@@ -9,30 +10,34 @@ namespace Thambi.App;
 /// <summary>The study window: Ask, Library, Notes, Practice, Exam plan, Friends, Settings. Closing it hides it to the tray.</summary>
 public sealed partial class MainWindow : Window
 {
-    private readonly ThambiHost _host;
     private bool _closingForReal;
-    private readonly List<string> _notes = [];
 
     public MainWindow(ThambiHost host)
     {
-        _host = host;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBar);
         AppWindow.SetIcon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Thambi.ico"));
         AppWindow.Resize(new global::Windows.Graphics.SizeInt32(980, 720));
         AppWindow.Closing += OnClosing;
+        AppWindow.Changed += (window, _) =>
+        {
+            if (window.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }
+                && ContentFrame.Content is VoicePage voice) voice.EndSession();
+        };
 
         if (host.StartupProblem is { } problem) ShowNotice(problem);
-        else if (!host.IsCloudReady) ShowNotice("Sign in to Thambi in Settings to start asking.");
 
-        Navigation.SelectedItem = host.IsCloudReady ? AskItem : SettingsItem;
+        Navigation.SelectedItem = AskItem;
     }
 
-    public IReadOnlyList<string> Notes => _notes;
+    // The frame recreates pages on navigation. Keep edits in memory until the window exits.
+    internal Thambi.Services.Rendering.StudyBoard Board { get; } = new();
+    internal string NotesDraft { get; set; } = "";
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        if (ContentFrame.Content is VoicePage voice) voice.EndSession();
         if (_closingForReal) return;
         // Thambi keeps listening for the shortcut from the tray.
         args.Cancel = true;
@@ -57,9 +62,17 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    public void ShowBrowserResult(string text, bool setup)
+    {
+        ShowAndFocus(false);
+        Navigation.SelectedItem = setup ? SettingsItem : AskItem;
+        if (setup) ShowNotice(text);
+        else if (ContentFrame.Content is AskPage page) page.ShowBrowserAnswer(text);
+    }
+
     public void ShowNotes(string notes)
     {
-        _notes.Insert(0, notes);
+        NotesDraft = notes;
         if (ContentFrame.Content is NotesPage page) page.Refresh();
         else ShowNotice("Thambi wrote notes for you. Open Notes to see them.");
     }
@@ -77,16 +90,23 @@ public sealed partial class MainWindow : Window
 
     private void OnNavigationSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        var page = (args.SelectedItem as NavigationViewItem)?.Tag as string switch
+        var page = (args.SelectedItem as NavigationViewItem)?.Tag switch
         {
+            "voice" => typeof(VoicePage),
             "library" => typeof(LibraryPage),
             "notes" => typeof(NotesPage),
+            "board" => typeof(BoardPage),
             "practice" => typeof(PracticePage),
             "plan" => typeof(PlanPage),
             "friends" => typeof(FriendsPage),
             "settings" => typeof(SettingsPage),
             _ => typeof(AskPage),
         };
-        if (ContentFrame.CurrentSourcePageType != page) ContentFrame.Navigate(page, this);
+        if (ContentFrame.CurrentSourcePageType == page) return;
+        NavigationTransitionInfo transition = new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled
+            ? new EntranceNavigationTransitionInfo()
+            : new SuppressNavigationTransitionInfo();
+        ContentFrame.Navigate(page, this, transition);
+        ContentFrame.BackStack.Clear();
     }
 }

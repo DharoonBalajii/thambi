@@ -35,6 +35,33 @@ public sealed class WindowsScreenCapturer : IScreenCapturer, IDisposable
         PrivateWindows.WarmUp();
     }
 
+    internal async Task<byte[]?> CaptureBrowserAsync(IntPtr window, CancellationToken token)
+    {
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var rules = _rules();
+            if (PrivateWindows.BrowserBounds(window, rules) is not { IsEmpty: false } bounds) return null;
+            var hidden = PrivateWindows.Find(rules, _log);
+            if (PrivateWindows.BrowserBounds(window, rules) != bounds) return null;
+            var monitor = Monitors.All().MaxBy(m =>
+            {
+                var part = m.Bounds.Intersect(bounds);
+                return part.Width * part.Height;
+            });
+            if (monitor is null) return null;
+            var visible = monitor.Bounds.Intersect(bounds);
+            var (areas, _) = ScreenPrivacy.OnMonitor(hidden, monitor.Bounds);
+            if (visible.IsEmpty || ScreenPrivacy.Subtract(visible, areas).Count == 0) return null;
+            var mask = ScreenPrivacy.Subtract(monitor.Bounds, [bounds]);
+            mask.AddRange(areas);
+            var (width, height) = ScreenMapping.ScreenshotSize((int)monitor.Bounds.Width, (int)monitor.Bounds.Height, 1600);
+            var jpeg = await CaptureMonitorAsync(monitor, width, height, mask, token).ConfigureAwait(false);
+            return PrivateWindows.BrowserBounds(window, _rules()) == bounds ? jpeg : null;
+        }
+        finally { _gate.Release(); }
+    }
+
     public async Task<IReadOnlyList<ScreenCapture>> CaptureAllAsync(int maxDimension, CancellationToken cancellationToken)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);

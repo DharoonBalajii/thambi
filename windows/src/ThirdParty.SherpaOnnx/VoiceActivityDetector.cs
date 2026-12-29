@@ -10,6 +10,7 @@ namespace SherpaOnnx
         {
             IntPtr h = SherpaOnnxCreateVoiceActivityDetector(ref config, bufferSizeInSeconds);
             _handle = new HandleRef(this, h);
+            if (h == IntPtr.Zero) throw new InvalidOperationException("Could not initialize VoiceActivityDetector.");
         }
 
         public void AcceptWaveform(float[] samples)
@@ -73,7 +74,7 @@ namespace SherpaOnnx
 
         private void Cleanup()
         {
-            SherpaOnnxDestroyVoiceActivityDetector(_handle.Handle);
+            if (_handle.Handle != IntPtr.Zero) SherpaOnnxDestroyVoiceActivityDetector(_handle.Handle);
 
             // Don't permit the handle to be used again.
             _handle = new HandleRef(this, IntPtr.Zero);

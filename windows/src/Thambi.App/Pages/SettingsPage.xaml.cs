@@ -8,6 +8,9 @@ using Thambi.Core.ComputerControl;
 using Thambi.Core.Dictation;
 using Thambi.Core.Input;
 using Thambi.Core.Library;
+using Thambi.Core.Practice;
+using Thambi.Services.Speech;
+using Thambi.Platform.Windows.Speech;
 
 namespace Thambi.App.Pages;
 
@@ -27,6 +30,7 @@ public sealed partial class SettingsPage : Page
         [(DictationCleanupMode.Off, "Off"), (DictationCleanupMode.Simple, "Simple"), (DictationCleanupMode.Ai, "AI")];
 
     private bool _loading = true;
+    private CancellationTokenSource? _preview;
 
     public SettingsPage()
     {
@@ -40,10 +44,57 @@ public sealed partial class SettingsPage : Page
         ModeButtons.SelectedIndex = Array.IndexOf(Modes, settings.StudyMode);
         ModeExplanation.Text = settings.StudyMode.Explanation();
 
+        LevelBox.ItemsSource = new[] { "Adaptive", "Start with the basics", "Advanced", "One step at a time" };
+        LanguageBox.ItemsSource = new[] { "Automatic", "English", "Tamil", "Hindi", "Tamil + English", "Hindi + English" };
+        LevelBox.SelectedIndex = Enum.IsDefined(settings.ExplanationLevel) ? (int)settings.ExplanationLevel : 0;
+        LanguageBox.SelectedIndex = Enum.IsDefined(settings.AnswerLanguage) ? (int)settings.AnswerLanguage : 0;
+        LevelBox.SelectionChanged += (_, _) => App.Host.Settings.Update(s => s with { ExplanationLevel = (ExplanationLevel)LevelBox.SelectedIndex });
+        LanguageBox.SelectionChanged += (_, _) => App.Host.Settings.Update(s => s with { AnswerLanguage = (AnswerLanguage)LanguageBox.SelectedIndex });
+        Loaded += (_, _) =>
+        {
+            ModelStatus.Text = App.Host.SpeechModelStatus();
+            DownloadButton.IsEnabled = SpeechEngine.IsAvailable;
+            App.Host.SpeechDownloadProgress += OnModelProgress;
+            App.Host.SpeechDownloadsFinished += OnModelsFinished;
+        };
+        Unloaded += (_, _) =>
+        {
+            _preview?.Cancel();
+            App.Host.SpeechDownloadProgress -= OnModelProgress;
+            App.Host.SpeechDownloadsFinished -= OnModelsFinished;
+        };
+        using (var calm = ContinuousVoice.Create(ContinuousVoice.Calm, 1))
+        {
+            var voices = new List<(string Id, string Label)>
+            {
+                (ContinuousVoice.Calm, $"Calm · {calm.Voice.DisplayName}"),
+                (ContinuousVoice.Default, "Windows default"),
+                (ContinuousVoice.Pocket, "Pocket · screen answers")
+            };
+            voices.AddRange(ContinuousVoice.English.Select(v => (v.Id, $"{v.DisplayName} · {v.Language}")));
+            EnglishVoiceBox.ItemsSource = voices.Select(v => v.Label).ToArray();
+            EnglishVoiceBox.SelectedIndex = Math.Max(0, voices.FindIndex(v => v.Id == settings.EnglishVoice));
+            EnglishVoiceBox.SelectionChanged += (_, _) =>
+            {
+                var index = EnglishVoiceBox.SelectedIndex;
+                if (index >= 0) App.Host.Settings.Update(s => s with { EnglishVoice = voices[index].Id });
+            };
+        }
         SpeedSlider.Value = settings.VoiceSpeed;
         SpeedText.Text = settings.VoiceSpeed.ToString("0.00", CultureInfo.InvariantCulture) + "×";
         OnDeviceToggle.IsOn = settings.QuestionSpeechOnDevice;
         BuddyToggle.IsOn = settings.ShowBuddy;
+        SnapToggle.IsOn = settings.SnapToControls;
+        BrowserShortcutBox.SelectedIndex = settings.BrowserAsk switch { true => 1, false => 2, null => 0 };
+        BrowserShortcutBox.SelectionChanged += (_, _) => App.Host.Settings.Update(s => s with
+        {
+            BrowserAsk = BrowserShortcutBox.SelectedIndex switch { 1 => true, 2 => false, _ => null }
+        });
+        StepToggle.IsOn = settings.NumberSteps;
+        PowerToggle.IsOn = settings.LowPower;
+        SnapToggle.Toggled += (_, _) => App.Host.Settings.Update(s => s with { SnapToControls = SnapToggle.IsOn });
+        StepToggle.Toggled += (_, _) => App.Host.Settings.Update(s => s with { NumberSteps = StepToggle.IsOn });
+        PowerToggle.Toggled += (_, _) => App.Host.Settings.Update(s => s with { LowPower = PowerToggle.IsOn });
         CaptionsToggle.IsOn = settings.CaptionsEnabled;
         DrawToggle.IsOn = settings.DrawWhileTalking;
         foreach (var option in DictationShortcut.MenuOrder) DictationBox.Items.Add(option.MenuTitle());
@@ -292,11 +343,40 @@ public sealed partial class SettingsPage : Page
         App.Host.Settings.Update(s => s with { StudyMode = mode });
     }
 
+    private async void OnPreviewVoice(object sender, RoutedEventArgs e)
+    {
+        if (_preview is not null) { _preview.Cancel(); return; }
+        using var stop = new CancellationTokenSource();
+        _preview = stop;
+        PreviewVoice.Content = "Stop preview";
+        try { await App.Host.PreviewVoiceAsync(stop.Token); }
+        catch (OperationCanceledException) { }
+        catch (Exception) { SpeedText.Text = "Voice unavailable. Check your output device."; }
+        finally { _preview = null; PreviewVoice.Content = "Preview voice"; }
+    }
+
     private void OnSpeedChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (SpeedText is not null) SpeedText.Text = e.NewValue.ToString("0.00", CultureInfo.InvariantCulture) + "×";
         if (_loading) return;
         App.Host.Settings.Update(s => s with { VoiceSpeed = e.NewValue });
+    }
+
+    private void OnModelsFinished() => DispatcherQueue.TryEnqueue(() => ModelStatus.Text = App.Host.SpeechModelStatus());
+
+    private void OnModelProgress(LocalModel model, double progress) =>
+        DispatcherQueue.TryEnqueue(() => ModelStatus.Text = progress >= 1
+            ? $"Verifying {model.Name}…" : $"Downloading {model.Name} · {progress:P0}");
+
+    private async void OnRetryModels(object sender, RoutedEventArgs e)
+    {
+        DownloadButton.IsEnabled = false;
+        try { await App.Host.FetchSpeechModelsAsync(); }
+        finally
+        {
+            ModelStatus.Text = App.Host.SpeechModelStatus();
+            DownloadButton.IsEnabled = true;
+        }
     }
 
     private void OnBuddyToggled(object sender, RoutedEventArgs e)

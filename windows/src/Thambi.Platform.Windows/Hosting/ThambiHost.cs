@@ -58,6 +58,45 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
 
     /// <summary>"Do it for me". The card listens to it.</summary>
     public ControlAgent Control { get; }
+    private CancellationTokenSource? _live;
+
+    public async Task PreviewVoiceAsync(CancellationToken token)
+    {
+        var settings = Settings.Current;
+        using var preview = new WindowsSpeechOutput(PocketVoiceIfReady, () => settings.VoiceSpeed,
+            Log, english: () => settings.EnglishVoice);
+        const string line = "Let's take this one step at a time. There's no rush.";
+        await preview.SpeakAsync([new(line, line, 0, null)], token);
+    }
+
+    public async Task RunVoiceAsync(bool neural, bool headset, bool localCheck, Action<VoiceField, string> update,
+        CancellationToken token)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (Interlocked.CompareExchange(ref _live, stop, null) != null) throw new InvalidOperationException();
+        try
+        {
+            CancelBrowser();
+            Pipeline.Stop();
+            update(VoiceField.Status, "Checking local recognition…");
+            if (await _models.EnsureAsync(LocalModels.Moonshine, stop.Token).ConfigureAwait(false) == null)
+            {
+                stop.Token.ThrowIfCancellationRequested();
+                throw new IOException("Moonshine unavailable.");
+            }
+            _moonshine.WarmUp();
+            var live = new LiveVoiceSession(Path.Combine(Paths.Root, "Models", "Live"), _model, _moonshine,
+                Settings.Current.EnglishVoice, Settings.Current.VoiceSpeed);
+            await live.RunAsync(neural, headset, localCheck, update, stop.Token).ConfigureAwait(false);
+        }
+        finally { Interlocked.CompareExchange(ref _live, null, stop); }
+    }
+
+    private void EndLive()
+    {
+        try { Volatile.Read(ref _live)?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
 
     private readonly CloudAnswerModel _model;
     private readonly AssemblyAITranscriber _assemblyAI;
@@ -80,6 +119,9 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public event Action<string>? NotesReady;
     /// <summary>The tray icon was clicked, or Ctrl + Alt + T asked for the typed-question box.</summary>
     public event Action<bool>? OpenRequested;
+    public event Action<string, bool>? BrowserResult;
+    private readonly object _browserGate = new();
+    private CancellationTokenSource? _browserRequest;
     public event Action? QuitRequested;
     /// <summary>The transcript of a spoken question, just before it is asked.</summary>
     public event Action<string>? QuestionHeard;
@@ -141,7 +183,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         // student installs nothing. Until they are here, the Windows voice and recogniser are used.
         _models = new LocalModelStore(Path.Combine(Paths.Root, "Models"), Log);
         _moonshine = new MoonshineTranscriber(() => SpeechEngine.IsAvailable ? _models.ReadyPath(LocalModels.Moonshine) : null, Log);
-        _speech = new WindowsSpeechOutput(PocketVoiceIfReady, () => Settings.Current.VoiceSpeed, Log);
+        _speech = new WindowsSpeechOutput(PocketVoiceIfReady, () => Settings.Current.VoiceSpeed, Log,
+            () => Settings.Current.AnswerLanguage, () => Settings.Current.EnglishVoice);
         _capturer = new WindowsScreenCapturer(Log, () => new PrivacyRules(Settings.Current.NeverCaptureApps, Settings.Current.LeaveOutPrivateWindows));
         _overlay = new OverlayPresenter(Log);
         _sketches = new SketchSurface(Log);
@@ -149,7 +192,7 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         Control = new ControlAgent(device, Log);
         _captions = new CaptionsPresenter(Log);
         _speech.CaptionChanged += caption => _captions.Show(Settings.Current.CaptionsEnabled ? caption : null);
-        Control.Aiming += (point, label, capture) => _overlay.PointAt(
+        Control.Aiming += (point, label, capture) => _overlay.PointExactlyAt(
             new ResolvedPointTarget(0, new PointD((point.X - capture.MonitorBounds.X) / capture.Scale, (point.Y - capture.MonitorBounds.Y) / capture.Scale), label.Length == 0 ? null : label, null), capture);
         Pipeline = new AskPipeline(_capturer, new SkiaBusynessMapBuilder(), _model, _speech, _overlay, Library, Memory, Dictionary,
             Settings, this, Log, drawings: Drawings, control: ThambiFeatures.ComputerControl ? new ControlRunner(Control, _model, Settings) : null,
@@ -160,6 +203,11 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
             new OnDeviceTranscriber(_moonshine, new WindowsSpeechTranscriber(Log), log: Log), Log);
         _microphone = new WasapiMicrophone(Log);
         Session = new PushToTalkSession(_microphone, transcriber, Pipeline, _speech, _overlay, Dictionary, Log);
+        Session.MicrophoneUnavailable += () =>
+        {
+            _sketches.End();
+            Notice?.Invoke("Cannot start the microphone. Check your input device and microphone access, or type in Ask.");
+        };
         Session.TranscriptReady += text => QuestionHeard?.Invoke(text);
         Session.TypeQuestionRequested += () => OpenRequested?.Invoke(true);
 
@@ -171,7 +219,9 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         _dictation.Status += text => Notice?.Invoke(text);
 
         _hook = new LowLevelKeyboardHook(Settings.Shortcut, Settings.Current.DictationShortcut, Log);
-        _hook.DictationSignal += signal => _ = HandleDictationAsync(signal);
+        _hook.BrowserQuestion += window => _ = AnswerBrowserAsync(window);
+        _hook.BrowserShortcutEnabled = Settings.Current.BrowserAsk != false;
+        _hook.DictationSignal += signal => { if (_live == null) _ = HandleDictationAsync(signal); };
         // Each signal starts its work without waiting: Released runs a whole answer, and Escape
         // must still get through while it does. Order is kept because each handler records its
         // state before its first await.
@@ -185,14 +235,20 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
             return true;
         };
         _hook.Signal += signal => _ = HandleSignalAsync(signal);
+        var dictationEnabled = Settings.Current.DictationShortcut != DictationShortcutOption.Off;
         Settings.Changed += updated =>
         {
+            var enabled = updated.DictationShortcut != DictationShortcutOption.Off;
+            if (enabled && !dictationEnabled) _ = EnsureDictationAsync();
+            dictationEnabled = enabled;
             _hook.ChangeOption(updated.Shortcut, updated.DictationShortcut);
-            _overlay.SetVisible(updated.ShowBuddy);
+            _hook.BrowserShortcutEnabled = updated.BrowserAsk != false;
+            if (updated.BrowserAsk != true) CancelBrowser();
+            _overlay.Configure(updated);
             if (!updated.ControlEnabled) Control.Stop();
             if (!updated.CaptionsEnabled) _captions.Show(null);
         };
-        _overlay.SetVisible(Settings.Current.ShowBuddy);
+        _overlay.Configure(Settings.Current);
 
         _tray = new TrayIcon("Thambi: hold " + Settings.Shortcut.DisplayText() + " to ask");
         _tray.OpenRequested += () => OpenRequested?.Invoke(false);
@@ -214,10 +270,65 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     public bool IsCloudReady => _model.IsReady;
     public bool HasAssemblyAIKey => _assemblyAI.HasKey;
 
+    private void CancelBrowser()
+    {
+        lock (_browserGate) _browserRequest?.Cancel();
+    }
+
+    private async Task AnswerBrowserAsync(IntPtr window)
+    {
+        using var request = new CancellationTokenSource();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(request.Token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(60));
+        lock (_browserGate)
+        {
+            if (_browserRequest != null) return;
+            _browserRequest = request;
+        }
+        var thinking = false;
+        try
+        {
+            if (Settings.Current.BrowserAsk == false) return;
+            EndLive();
+            if (!IsCloudReady || Settings.Current.BrowserAsk != true)
+            {
+                BrowserResult?.Invoke((IsCloudReady ? "" : "Sign in to Thambi Cloud. ") +
+                    "Under Shortcut, choose ‘Answer the visible question’, then press Ctrl + Enter on the page.", true);
+                return;
+            }
+            if (Control.IsRunning || Pipeline.IsAnswerInProgress)
+            {
+                BrowserResult?.Invoke("Press Escape to stop the current task before asking about the browser.", false);
+                return;
+            }
+            thinking = true;
+            _overlay.SetStatus(BuddyStatus.Thinking);
+            var text = await BrowserQuestion.AnswerAsync(_model, token => _capturer.CaptureBrowserAsync(window, token),
+                Settings.CoachingInstructions, deadline.Token).ConfigureAwait(false);
+            if (!request.IsCancellationRequested) BrowserResult?.Invoke(text, false);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (OperationCanceledException) { BrowserResult?.Invoke("The browser question timed out. Try again.", false); }
+        catch (Exception error)
+        {
+            Log.Warn($"Browser answer failed: {error.GetType().Name}");
+            BrowserResult?.Invoke(error is CloudAnswerException cloud ? cloud.UserMessage :
+                "Could not get an answer. Check your network and try again.", false);
+        }
+        finally
+        {
+            lock (_browserGate) _browserRequest = null;
+            if (thinking && !Pipeline.IsAnswerInProgress) _overlay.SetStatus(BuddyStatus.Idle);
+        }
+    }
+
     private async Task HandleSignalAsync(ShortcutSignal signal)
     {
         try
         {
+            if (signal == ShortcutSignal.Escape) EndLive();
+            if (_live != null && signal != ShortcutSignal.Escape) return;
+            if (signal is ShortcutSignal.Escape or ShortcutSignal.Pressed) CancelBrowser();
             if (signal == ShortcutSignal.Pressed && !IsCloudReady)
             {
                 Notice?.Invoke("Sign in to Thambi in Settings first.");
@@ -252,23 +363,57 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
     }
 
     /// <summary>Fetches the speech models in the background, one after the other, if they aren't here yet.</summary>
-    private async Task FetchSpeechModelsAsync()
+    public bool CanTranscribeRecording => _moonshine.IsReady;
+
+    public Task<string> TranscribeRecordingAsync(string path, IProgress<int> progress, CancellationToken token) =>
+        LectureReader.ReadAsync(path, _moonshine, progress, token);
+
+    public string SpeechModelStatus()
+    {
+        if (!SpeechEngine.IsAvailable) return "Using Windows speech on this device.";
+        string Status(LocalModel model) => _models.ReadyPath(model) is null ? "pending" : "ready";
+        return $"Voice (98 MB) · {Status(LocalModels.PocketVoice)}     Recognition (111 MB) · {Status(LocalModels.Moonshine)}";
+    }
+
+    public event Action? SpeechDownloadsFinished;
+    public event Action<LocalModel, double> SpeechDownloadProgress
+    {
+        add => _models.Progress += value;
+        remove => _models.Progress -= value;
+    }
+
+    public async Task FetchSpeechModelsAsync()
     {
         if (!SpeechEngine.IsAvailable) { Log.Info("This build has no on-device speech engine; the Windows voice and recogniser are used."); return; }
         try
         {
-            await _models.EnsureAsync(LocalModels.PocketVoice).ConfigureAwait(false);
             await _models.EnsureAsync(LocalModels.Moonshine).ConfigureAwait(false);
+            await _models.EnsureAsync(LocalModels.PocketVoice).ConfigureAwait(false);
         }
         catch (Exception error) { Log.Warn($"Fetching speech models failed: {error.GetType().Name}"); }
+        finally { SpeechDownloadsFinished?.Invoke(); }
+    }
+
+    private async Task EnsureDictationAsync()
+    {
+        if (!SpeechEngine.IsAvailable) return;
+        try { await _models.EnsureAsync(LocalModels.Moonshine).ConfigureAwait(false); }
+        catch (Exception error) { Log.Warn($"Recognition download failed: {error.GetType().Name}"); }
+        finally { SpeechDownloadsFinished?.Invoke(); }
     }
 
     private async Task WarmUpAsync()
     {
+        // Reading local notes and drawing should not start downloads or load a neural voice.
+        if (!IsCloudReady)
+        {
+            if (Settings.Current.DictationShortcut != DictationShortcutOption.Off) await EnsureDictationAsync().ConfigureAwait(false);
+            return;
+        }
         _ = FetchSpeechModelsAsync();
         try
         {
-            _speech.WarmUp();
+            if (!Settings.Current.LowPower) _speech.WarmUp();
             if (IsCloudReady) await _model.WarmUpAsync().ConfigureAwait(false);
             if (_assemblyAI.HasKey && !Settings.Current.QuestionSpeechOnDevice) await _assemblyAI.PrefetchTokenAsync().ConfigureAwait(false);
         }
@@ -419,6 +564,8 @@ public sealed class ThambiHost : IDisposable, INotesPresenter
         Friends.Dispose();
         OnlineFriends.Dispose();
         Focus.Dispose();
+        CancelBrowser();
+        EndLive();
         _hook.Dispose();
         _tray.Dispose();
         _microphone.Dispose();

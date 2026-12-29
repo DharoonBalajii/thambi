@@ -320,9 +320,6 @@ real sockets and real encryption, but no broadcast discovery. Online friends are
 fake server; the chat encryption was also checked both ways against the Mac app (a box sealed on
 one side opened on the other).
 
-Nothing in `Thambi.Platform.Windows` or `Thambi.App` has run yet, and the WinUI project has not
-been compiled (its XAML compiler only runs on Windows; the XAML files are checked to be well
-formed). That includes the computer-control device, dictation typing, captions on screen, the
-three new pages, discovery on a real network, screenshot painting, the drawing surface and the
-online friends panel. `WINDOWS-CHECKLIST.md` lists what to check on a
-real PC, in order.
+The WinUI shell has been compiled and smoke-tested on Windows 11 x64. See
+[Windows validation](fixes-made-for-windows.md) for measured coverage and
+[the release checklist](WINDOWS-CHECKLIST.md) for remaining hardware and service checks.

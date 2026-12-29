@@ -150,8 +150,20 @@ public sealed class FriendsTests : IDisposable
         var buffer = new byte[256];
         var total = 0;
         // Ravi sends its key, then hangs up on the bad one.
-        for (var read = 1; read > 0 && total < 4_096; total += read)
-            read = await stream.ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            int read;
+            while ((read = await stream.ReadAsync(buffer, timeout.Token)) > 0)
+            {
+                total += read;
+                Assert.True(total < 4_096, "Peer kept sending data after the invalid handshake.");
+            }
+        }
+        catch (IOException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset })
+        {
+            // Closing with unread input can produce a reset instead of EOF on Windows.
+        }
         Assert.Empty(ravi.Store.IncomingRequests);
     }
 

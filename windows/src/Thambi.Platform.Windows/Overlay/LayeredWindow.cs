@@ -69,6 +69,9 @@ internal sealed class LayeredWindow : IDisposable
         }
     }
 
+    public bool Move(int x, int y) => _visible &&
+        SetWindowPos(_hwnd, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+
     public void Hide()
     {
         if (!_visible) return;

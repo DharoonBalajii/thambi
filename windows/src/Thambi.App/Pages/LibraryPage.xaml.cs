@@ -59,9 +59,30 @@ public sealed partial class LibraryPage : Page
         if (material.PagesReadFromPictures > 0) detail += $" · {material.PagesReadFromPictures} read from pictures";
         text.Children.Add(new TextBlock { Text = detail, Style = (Style)Application.Current.Resources["ThambiHintStyle"] });
         grid.Children.Add(text);
+        var read = new Button { Content = "Read" };
+        read.Click += async (_, _) =>
+        {
+            var pages = App.Host.Library.Passages(null, material.Id).GroupBy(item => item.Passage.Page)
+                .Select(group => (Page: group.Key, Text: string.Join("\n\n", group.Select(item => item.Passage.Text)))).ToArray();
+            if (pages.Length == 0) return;
+            var selector = new ComboBox { ItemsSource = pages.Select(item => item.Page is { } n ? $"Page {n}" : "Full text").ToArray(), SelectedIndex = 0 };
+            var body = new TextBlock { Text = pages[0].Text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+            var scroll = new ScrollViewer { MaxHeight = 320, Content = body };
+            selector.SelectionChanged += (_, _) =>
+            {
+                if (selector.SelectedIndex < 0) return;
+                body.Text = pages[selector.SelectedIndex].Text;
+                scroll.ChangeView(null, 0, null);
+            };
+            var panel = new StackPanel { Spacing = 12, Children = { selector, scroll } };
+            await new ContentDialog { XamlRoot = XamlRoot, Title = material.Title, Content = panel, CloseButtonText = "Close" }.ShowAsync();
+        };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(read, 1);
+        grid.Children.Add(read);
         var remove = new Button { Content = "Remove" };
         remove.Click += (_, _) => App.Host.Library.Remove(material.Id);
-        Grid.SetColumn(remove, 1);
+        Grid.SetColumn(remove, 2);
         grid.Children.Add(remove);
         return grid;
     }

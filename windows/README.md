@@ -8,8 +8,8 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 [ARCHITECTURE.md](ARCHITECTURE.md). What still has to be checked on a real PC is in
 [WINDOWS-CHECKLIST.md](WINDOWS-CHECKLIST.md).
 
-> **Status:** written and unit-tested on a Mac. The portable layers and the Windows platform
-> layer compile there and 466 tests pass. The app itself has not yet been built or run on Windows.
+> **Status:** Built and smoke-tested on Windows 11 x64. See the
+> [Windows test report](fixes-made-for-windows.md) for coverage and outstanding release checks.
 
 ## What it does today
 
@@ -32,8 +32,27 @@ This folder is a separate .NET solution next to the Mac app. Why it is built the
 | Friends | Off by default. **Online**: add friends anywhere by friend code and chat through your Thambi server, encrypted end to end (the server can't read messages), with who is online and a safety code to check. Works with Thambi on a Mac too. **Same Wi-Fi**: see what friends are studying, chat, focus together and share notes, drawings and cards, PC to PC with no server (PCs only). |
 | Thambi Cloud | Sign in with a Thambi account in Settings (it opens your browser), or paste an access token. Answers come through the Thambi server, which chooses the model. No AI key on your PC. |
 | Erase everything | Settings, Privacy: removes your online friends profile from the server, every token and key from Credential Manager, and the whole Thambi folder, then closes. |
+| Board | Draw with a pen, text and nine marks. Replay your steps, make a mind map, comparison or chart, and export a PNG. Export before closing the app to keep a copy. |
+| Recorded lectures | In Notes, choose a WAV, MP3 or M4A file you have permission to transcribe. Windows decodes it locally and Moonshine adds timestamps. Save the draft to Library. |
+| Offline study | Search saved material, read extracted text, make cards and compare a teach-back response with the answer's keywords. Rate your own answer. |
 
-Not yet on Windows: barge-in, reading an open PDF, teach-back, lecture capture and iPhone import.
+Settings includes explanation depth, language, optional target snapping and low-power mode.
+
+### Voice preview for Windows x64
+
+In **Settings → English voice**, use **Preview voice** to compare the installed voices. Calm prefers Microsoft Hazel, then another installed female English voice, then the Windows default. Calm slightly lowers pitch and pace. The speed slider still applies. Lite and English screen answers use one continuous playback stream per answer. Pocket remains selectable for screen answers.
+
+Open **Voice** and choose **Test mic locally** to see your transcript without a Cloud account. Sign in for **Start voice**. Lite uses Windows speech. Balanced tests Kokoro first. Use headphones to interrupt by speaking. On speakers, listening pauses during playback. Escape ends the session. The Voice page sends only text to the answer service. Existing push-to-talk and screen answers keep their own settings.
+
+Read the [voice benchmark and remaining checks](tools/VoiceBench/README.md).
+
+### Ask from a browser
+
+Sign in through Settings. Under **Shortcut → Ctrl + Enter in browsers**, choose **Answer the visible question**. In Chrome, Edge, Firefox, Brave, Vivaldi or Opera, focus a regular page and press **Ctrl + Enter**. Thambi sends an image of the browser area on its main display to Thambi Cloud and shows the answer in Ask. Keep sensitive content and floating windows out of that area. Press Escape to cancel.
+
+The default **Show setup** opens Settings without sending an image. Choose **Leave it to the browser** to restore normal browser behavior. Ctrl + Enter inside the Thambi question box still submits typed text.
+
+Live lecture capture, hands-free interruption, reading an open PDF and iPhone import remain open.
 See ARCHITECTURE.md §7.
 
 ## What you need
@@ -61,10 +80,12 @@ set **Thambi.App** as the startup project and press F5 (Visual Studio deploys th
 the command line:
 
 ```powershell
-dotnet publish src/Thambi.App -c Release -p:Platform=x64 -p:GenerateAppxPackageOnBuild=true
+dotnet publish src/Thambi.App -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:GenerateAppxPackageOnBuild=true
 ```
 
-A package needs a signing certificate whose subject matches `Publisher` in
+This bundles .NET. The package still requires Windows App Runtime 1.8.
+For local package inspection only, add `-p:AppxPackageSigningEnabled=false`.
+Installation needs a trusted signing certificate whose subject matches `Publisher` in
 `src/Thambi.App/Package.appxmanifest` before it can be installed.
 
 ### Keys

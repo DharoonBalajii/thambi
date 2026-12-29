@@ -35,7 +35,13 @@ public sealed record ScreenCapture(
 public sealed record ResolvedPointTarget(int MonitorIndex, PointD LocalPoint, string? Label, ScreenBusynessMap? LayoutMap);
 
 /// <summary>A box, underline or circle placed on a real monitor, in logical units from its top-left corner.</summary>
-public sealed record ScreenMark(int MonitorIndex, MarkKind Kind, RectD LocalRect, string Label);
+public sealed record ScreenMark(int MonitorIndex, MarkKind Kind, RectD LocalRect, string Label)
+{
+    public PointD? Start { get; init; }
+    public PointD? End { get; init; }
+    public double Progress { get; init; } = 1;
+    public RectD? LabelRect { get; init; }
+}
 
 /// <summary>
 /// Port of CompanionManager.resolvePointTarget / resolveScreenMark (Mac): screenshot pixels to the
@@ -92,8 +98,23 @@ public static class ScreenMapping
         var capture = captures[index];
         if (capture.ScreenshotWidth <= 0 || capture.ScreenshotHeight <= 0) return null;
         RectD rect;
+        if (tag.Numbers.Count != (tag.Kind == MarkKind.Circle ? 3 : 4) || !Enum.IsDefined(tag.Kind) ||
+            tag.Numbers.Any(n => !double.IsFinite(n))) return null;
         switch (tag.Kind)
         {
+            case MarkKind.Arrow:
+            case MarkKind.Compare:
+            case MarkKind.Dashed:
+            case MarkKind.Curve:
+            {
+                var start = ToLocal(tag.Numbers[0], tag.Numbers[1], capture);
+                var end = ToLocal(tag.Numbers[2], tag.Numbers[3], capture);
+                if (start.DistanceTo(end) < 8) return null;
+                return new ScreenMark(index, tag.Kind, RectD.FromEdges(Math.Min(start.X, end.X), Math.Min(start.Y, end.Y),
+                    Math.Max(start.X, end.X), Math.Max(start.Y, end.Y)), tag.Label) { Start = start, End = end };
+            }
+            case MarkKind.Highlight:
+            case MarkKind.Bracket:
             case MarkKind.Box:
             case MarkKind.Underline:
             {
